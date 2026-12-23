@@ -56,7 +56,7 @@ irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1 |
 & ([scriptblock]::Create((irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1))) -Uninstall         # keeps the data; -DeleteData removes it
 ```
 
-A release needs the files from every job, both installers, and the jobs' `SHA256SUMS` joined into one. The installers check the download against that file, which catches a damaged download but not a tampered release, since both come from the same place. They install for the current user, need no administrator, and never touch the data.
+To release, run the `release` workflow with the id of a finished `desktop` run and a tag. It checks every file, joins the jobs' `SHA256SUMS` into one and drafts the release; publish it from the draft. The installers check the download against that file, which catches a damaged download but not a tampered release, since both come from the same place. They install for the current user, need no administrator, and never touch the data.
 
 **If you downloaded the file in a browser instead:**
 

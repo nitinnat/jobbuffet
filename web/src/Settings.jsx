@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { post, useResource } from './api'
+import Info from './Info'
 import LinkedInImport from './LinkedInImport'
 import Modal, { Close, input, Notice } from './Modal'
 import { Answers, Routine, SecContact, WorkAuthorization } from './Preferences'
@@ -8,6 +9,7 @@ import { closeSettings } from './routes'
 import { mayLeave } from './Saved'
 import Sources from './Sources'
 import Targets from './Targets'
+import { short } from './stages'
 import { Failure, Segmented } from './ui'
 import VoiceSettings from './voice/VoiceSettings'
 import { Tile, button } from './ui/bento'
@@ -23,18 +25,9 @@ const sections = [
 const aliases = { preferences: 'profile', sources: 'advanced' }
 const sectionOf = (name) => aliases[name] ?? (sections.some(([key]) => key === name) ? name : 'profile')
 const about = {
-  anthropic: [
-    'Turns on every AI feature: the fit read, résumé import and edits, form-answer drafts, prep and Vet summaries.',
-    'Billed per use to your Anthropic account, usually cents a day. The daily cap stops it at the amount you set.',
-  ],
-  codex: [
-    'Turns on the same features through your ChatGPT plan instead of an API key.',
-    'Nothing beyond your plan: it uses the plan’s Codex allowance.',
-  ],
-  jev: [
-    'A quick yes-or-no pre-screen of every role, so the fit read skips clear mismatches. It writes no text.',
-    'Billed per call to your TypeSafe account, a small fraction of a cent each, with its own daily cap.',
-  ],
+  anthropic: ['The fit read, web search, résumé import and edits, form-answer drafts, prep and Vet summaries.', 'Pay per use, usually cents a day'],
+  codex: ['The same features as the Claude API.', 'Uses your ChatGPT plan'],
+  jev: ['A quick yes-or-no check of every role, so the fit read skips clear mismatches. It writes no text.', 'A fraction of a cent per role'],
 }
 const keyLinks = { anthropic: 'https://console.anthropic.com/settings/keys', jev: 'https://docs.typesafe.ai' }
 const ready = (provider) => ('set' in provider ? provider.set : provider.status === 'signed-in')
@@ -167,37 +160,26 @@ function Provider({ provider, role, signIn, desktop, test, save }) {
   return (
     <Tile className="flex flex-col">
       <h2 className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">
-        {provider.label}
+        <span>
+          {provider.label}
+          <Info label={provider.label}>{enables}</Info>
+        </span>
         <span className="rounded-full bg-page px-2 py-0.5 text-[11px] font-medium text-muted">{role}</span>
         <span className="ml-auto">
           <Pill dot={dot}>{status}</Pill>
         </span>
       </h2>
-      <p className="mt-1 text-[12.5px]">{enables}</p>
-      <p className="mt-1 text-[12px] text-muted">
-        <b className="font-semibold text-ink">Cost:</b> {costs}
-      </p>
-      {keyed && (
-        <p className="mt-1 text-[12px] text-muted">
-          {provider.source === 'environment'
-            ? `Using the key ending in ${provider.last4} from the app’s environment. A key saved here takes its place.`
-            : provider.set
-              ? `Key ending in ${provider.last4}, kept on this computer and never shown again.`
-              : 'Paste a key below. It stays on this computer and is never shown again.'}
-        </p>
-      )}
-      {!keyed && provider.status === 'signed-in' && <p className="mt-1 text-[12px] text-muted">Signed in with ChatGPT. No key is stored here.</p>}
+      <p className="mt-1 text-muted">{costs}</p>
+      {provider.source === 'environment' && <p className="mt-1 text-muted">Key ending in {provider.last4}, from the app’s environment</p>}
       {!keyed && <CodexSignIn provider={provider} signIn={signIn} desktop={desktop} save={save} />}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <span className="font-medium">
           Send your data
-          <span className="block text-[12px] font-normal text-muted">
-            {!provider.allowed
-              ? 'Off: it receives nothing about you. Test sends one fixed sentence.'
-              : provider.decides
-                ? 'Allowed: your role titles and dates, skills and work authorization line, with each posting, for the pre-screen. Also messages you paste to check and commands you type or say.'
-                : 'Allowed: the fit-read profile and postings, and your résumé when you ask for an edit. Also messages you paste to check, which it may look up on the web, and commands you type or say.'}
-          </span>
+          <Info label={`what ${provider.label} receives`}>
+            {provider.decides
+              ? 'Your role titles and dates, skills and work authorization line, with each posting. Also messages you paste to check and commands you type or say.'
+              : 'The fit-read profile and postings, your résumé when you ask for an edit, messages you paste to check, which it may look up on the web, and commands you type or say. Data & privacy shows the exact profile.'}
+          </Info>
         </span>
         <Segmented
           label={`Send data to ${provider.label}`}
@@ -345,6 +327,7 @@ function Limit({ label, used, value, step, limited, onSave }) {
 
 const featureLabels = {
   'judge-new': 'Fit read, new roles',
+  'web-search': 'Web search',
   'judge-refresh': 'Fit read, refreshes',
   prescreen: 'Jev pre-screen',
   'prep-outline': 'Drafts',
@@ -376,7 +359,7 @@ function useAiSettings() {
   const [error, setError] = useState(null)
   const data = settings.data
   const signingIn = data?.providers.some((provider) => ['starting', 'waiting'].includes(provider.login?.state))
-  const busy = data && (data.judge.running || data.judge.pool === null || signingIn || Object.values(data.tests).some((test) => test.running))
+  const busy = data && (data.judge.running || data.judge.pool === null || data.web.running || signingIn || Object.values(data.tests).some((test) => test.running))
   useEffect(() => {
     if (!busy) return
     const timer = setInterval(settings.reload, signingIn ? 3000 : 1500)
@@ -405,6 +388,52 @@ function Loading({ settings, height = 'h-56' }) {
   )
 }
 
+function WebSearch({ web, save }) {
+  return (
+    <Tile aria-labelledby="web-title">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="web-title" className="text-heading font-black tracking-[-0.03em]">
+            Search the web for jobs
+            <Info label="the web search">
+              Looks once a day for postings the job boards don’t have, and lists the ones whose page is open. It sends the kind of work, level and places you want.
+            </Info>
+          </h2>
+          <p className="mt-1 text-muted">About ${(web.searches * 0.01).toFixed(2)} a day on the Claude API. Your name and résumé aren’t sent.</p>
+        </div>
+        <Segmented
+          label="Search the web for jobs"
+          value={web.on}
+          options={[
+            [true, 'On'],
+            [false, 'Off'],
+          ]}
+          onChange={(webSearch) => save({ webSearch })}
+        />
+      </div>
+      {web.on && !web.ready && <p className="mt-4 text-amber-900">Set up and allow Claude or Codex below to start.</p>}
+      {web.on && web.ready && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" disabled={web.running} onClick={() => post('/settings/web-search', {}).then(save.reload, save.failed)} className={`${button('quiet')} disabled:opacity-50`}>
+            {web.running ? 'Searching…' : 'Search now'}
+          </button>
+          <p role="status" className="text-muted">
+            {web.running ? 'This takes a few minutes.' : web.at && `${web.new ?? 0} new, ${web.listed ?? 0} listed · ${short(web.at)}, ${ago(web.at)}`}
+          </p>
+          {web.listed > 0 && !web.running && (
+            <a href="#find?research=1" className="font-semibold underline underline-offset-2">
+              See them
+            </a>
+          )}
+        </div>
+      )}
+      <div className="mt-3 empty:hidden">
+        <Notice>{web.on && !web.running && web.error && `The last search stopped early. ${web.error}`}</Notice>
+      </div>
+    </Tile>
+  )
+}
+
 function Ai() {
   const { settings, data, error, save } = useAiSettings()
   if (!data) return <Loading settings={settings} height="h-96" />
@@ -427,7 +456,7 @@ function Ai() {
               AI fit read
             </h2>
             <p className="mt-1 max-w-[62ch] text-muted">
-              Re-ranks your top 100 matches against your résumé after each scan. Nothing about you goes to a provider you haven’t allowed.
+              Re-ranks your top 100 matches against your résumé after each scan.
             </p>
           </div>
           <Segmented
@@ -440,7 +469,7 @@ function Ai() {
             onChange={(enabled) => save({ enabled })}
           />
         </div>
-        {missing.length > 0 ? (
+        {missing.length > 0 && (
           <div className="mt-4 rounded-[14px] bg-amber-50 px-4 py-3 text-amber-900 ring-1 ring-amber-200">
             <p className="font-semibold">{data.enabled ? 'On, but nothing can run yet. To start:' : 'Before it can run:'}</p>
             <ol className="mt-1.5 list-decimal pl-5 text-[12.5px]">
@@ -449,8 +478,6 @@ function Ai() {
               ))}
             </ol>
           </div>
-        ) : (
-          !data.enabled && <p className="mt-4 text-[12.5px] text-muted">A provider is ready. Switch it on to start.</p>
         )}
         {data.enabled && (
           <>
@@ -480,7 +507,6 @@ function Ai() {
               <Limit label="Jev spend today, daily cap in USD" used={`$${(data.costsToday.jev ?? 0).toFixed(3)}`} value={data.jevBudget} step="0.05" limited={limited('jev')} onSave={(jevBudget) => save({ jevBudget })} />
               <Limit label="Jev calls today, daily cap" used={data.callsToday.jev ?? 0} value={data.jevCalls} step="100" limited={limited('jev')} onSave={(jevCalls) => save({ jevCalls })} />
             </div>
-            <p className="mt-2 text-[12px] text-muted">At a cap, reads pause until midnight.</p>
             <Features counts={data.featuresToday} />
           </>
         )}
@@ -524,6 +550,7 @@ function Ai() {
           </div>
         )}
       </Tile>
+      <WebSearch web={data.web} save={save} />
       <div className="grid gap-4 lg:grid-cols-2">
         {data.providers.map((provider) => (
           <Provider

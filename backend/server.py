@@ -53,6 +53,7 @@ import backup
 import db
 import importer
 import voice_commands
+import websearch
 
 scan_lock = Lock()
 tests = {}
@@ -96,11 +97,12 @@ def warm():
 
 
 def housekeeping():
-    """Hourly: the research files a daily task rewrote, then the day's backup."""
+    """Hourly: the research files a daily task rewrote, the day's backup and the day's web search."""
     while True:
         try:
             importer.refresh()
             backup.daily()
+            websearch.start(due=True)
         except (OSError, ValueError, sqlite3.Error) as error:
             print('[backup] failed, trying again in an hour:', type(error).__name__, error)
         sleep(3600)
@@ -145,7 +147,7 @@ def judge_pool():
 
 def settings():
     shown = llm.public()
-    return dict(shown, judge=judge.status(), tests=tests, outbound=judge.profile(shown['profile'] == 'full'))
+    return dict(shown, judge=judge.status(), web=websearch.status(), tests=tests, outbound=judge.profile(shown['profile'] == 'full'))
 
 
 def run_test(name):
@@ -536,7 +538,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return self.send_error(error.args[0])
         module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands) if m.route.fullmatch(self.path)), None)
-        if not self.allowed() or not (self.path in ('/leads','/preferences','/refresh','/document','/kit','/decision','/settings','/settings/test','/settings/codex-login','/profile') or module) or self.headers.get('Origin') != 'http://' + self.headers['Host'] or self.headers.get('Content-Type') != 'application/json':
+        if not self.allowed() or not (self.path in ('/leads','/preferences','/refresh','/document','/kit','/decision','/settings','/settings/test','/settings/codex-login','/settings/web-search','/profile') or module) or self.headers.get('Origin') != 'http://' + self.headers['Host'] or self.headers.get('Content-Type') != 'application/json':
             return self.send_error(403)
         try:
             item = self.body()
@@ -553,11 +555,13 @@ class Dashboard(BaseHTTPRequestHandler):
                 return self.send_json(dict(error='damaged_pdf', reason=str(error)), 500)
             except (ValueError, TypeError):
                 return self.send_error(422)
-        if self.path in ('/settings', '/settings/test', '/settings/codex-login'):
+        if self.path in ('/settings', '/settings/test', '/settings/codex-login', '/settings/web-search'):
             try:
                 if self.path == '/settings/codex-login':
                     llm.start_login() if item.get('action') == 'start' else llm.cancel_login()
                     return self.send_json(settings())
+                if self.path == '/settings/web-search':
+                    return self.send_json(settings(), 202 if websearch.start() else 200)
                 if self.path == '/settings/test':
                     if item.get('provider') not in llm.providers:
                         return self.send_error(422)
@@ -569,6 +573,8 @@ class Dashboard(BaseHTTPRequestHandler):
                 for name in {*(item.get('keys') or {}), *(item.get('models') or {})}:
                     tests.pop(name, None)
                 judge.start(judge_pool, judge_feed)
+                if item.get('webSearch'):
+                    websearch.start(due=True)
                 return self.send_json(settings())
             except (ValueError, AttributeError, TypeError):
                 return self.send_error(422)

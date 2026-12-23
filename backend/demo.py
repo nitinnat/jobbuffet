@@ -115,7 +115,7 @@ def build(now):
         sources.append(dict(feed['sources'][0], name=f'Greenhouse · {company}', key=f'demo-{slug}-', ids=[str(n)],
                             url=f'https://boards.example.com/{slug}/jobs', checked=now.isoformat(), result='1 potential match'))
     feed.update(checked=now.isoformat(), nextScan=(now + timedelta(hours=6)).isoformat(), jobs=feed['jobs'] + jobs, sources=feed['sources'] + sources)
-    for path in research.job_files:
+    for path in (path for path in research.job_files if path.stem in researched):
         path.write_text(json.dumps(dict(sources=[], jobs=[dict(job, stage='Saved', posted=day(3)[:10]) for job in researched[path.stem]]), indent=2))
     research.notes_file.write_text(json.dumps([dict(source=source, date=day(back)[:10], title=title, insight=insight, action=action, url='https://forum.example.com/notes')
                                                for back, source, title, insight, action in community], indent=2))

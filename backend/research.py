@@ -14,9 +14,9 @@ import score
 import sponsors
 import user
 
-# what a daily research agent found on the wider web: jobs in three files and community tips in a fourth. Every field is
+# what a daily research agent and the app's own web search (websearch.py) found: jobs in four files and community tips in a fifth. Every field is
 # untrusted text
-job_files = tuple(Path(f'{name}.json') for name in ('boardsearch', 'marketsearch', 'startupsearch'))
+job_files = tuple(Path(f'{name}.json') for name in ('boardsearch', 'marketsearch', 'startupsearch', 'websearch'))
 notes_file = Path('community.json')
 limits = dict(company=200, title=300, location=300, pay=200, visa=600, notes=2000, next=600, source=200, description=12000,
               insight=2000, action=1000, date=40, url=2000)
@@ -33,7 +33,7 @@ formats = (('day', ('%Y-%m-%d', '%b %d, %Y', '%B %d, %Y')), ('month', ('%Y-%m', 
 def stamp():
     """The content of each job file as last imported; empty without any."""
     return tuple(tuple(row) for row in db.connect().execute(
-        'SELECT store, file FROM imports WHERE file IS NOT NULL AND store IN (?, ?, ?) ORDER BY store', [path.name for path in job_files]))
+        'SELECT store, file FROM imports WHERE file IS NOT NULL AND store IN (?, ?, ?, ?) ORDER BY store', [path.name for path in job_files]))
 
 
 def text(entry, name):

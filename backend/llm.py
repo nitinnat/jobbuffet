@@ -19,12 +19,12 @@ import paths
 import pipeline
 import store
 
-config = dict(timeout=60, retries=2, searches=5, max_tokens=(4000, 12000), codex_timeout=180, status_timeout=10, status_seconds=15,
+config = dict(timeout=60, search_timeout=240, retries=2, searches=5, max_tokens=(4000, 12000), codex_timeout=180, status_timeout=10, status_seconds=15,
               usage_days=30, jev_timeout=20)
 prices = json.loads(paths.config('llm-prices.json').read_text())
 settings_path = Path('llm-settings.json')
 # nothing leaves until the owner allows a provider, and the fallback is off until they add it
-defaults = dict(enabled=False, order=['anthropic'], allowed={}, profile='short',
+defaults = dict(enabled=False, webSearch=False, order=['anthropic'], allowed={}, profile='short',
                 models=dict(anthropic='claude-haiku-5-5', codex='', jev='jev-latest'), keys={}, budget=1.0, calls=200,
                 jevBudget=0.25, jevCalls=3000)
 sign_in = 'codex login --device-auth' if paths.desktop else 'docker compose run --rm dashboard codex login --device-auth'
@@ -224,7 +224,7 @@ def anthropic_reason(error):
 
 
 def call_anthropic(current, system, user, schema, model, search=False):
-    client = anthropic.Anthropic(api_key=key(current, 'anthropic')[0], timeout=config['timeout'],
+    client = anthropic.Anthropic(api_key=key(current, 'anthropic')[0], timeout=config['search_timeout' if search else 'timeout'],
                                  max_retries=config['retries'])
     usage = dict(input=0, cacheWrite=0, cacheRead=0, output=0)
     # thinking counts toward max_tokens, so a cut-off reply gets one more try with a higher limit
@@ -266,7 +266,7 @@ def call_codex(current, system, user, schema, model, search=False):
         except OSError:
             raise Unavailable('The Codex CLI is not installed.') from None
         try:
-            output, errors = process.communicate(prompt, timeout=config['codex_timeout'])
+            output, errors = process.communicate(prompt, timeout=config['search_timeout' if search else 'codex_timeout'])
         except subprocess.TimeoutExpired:
             end(process, 'SIGKILL')
             process.communicate()
@@ -343,7 +343,12 @@ def exhausted(current, name):
 def usable(current=None):
     """Whether a call carrying the owner's data has a provider it may go to."""
     current = current or load()
-    return current['enabled'] and any(current['allowed'].get(name) and providers[name]['ready'](current) for name in current['order'])
+    return current['enabled'] and reachable(current)
+
+
+def reachable(current):
+    """Whether a generative provider is allowed and set up, whatever the fit read's switch says."""
+    return any(current['allowed'].get(name) and providers[name]['ready'](current) for name in current['order'])
 
 
 def ask(system, user, schema, purpose, only=None, capped=True, private=True, search=False):
@@ -483,10 +488,11 @@ def public():
 def update(item):
     with lock:
         current = load()
-        if 'enabled' in item:
-            if not isinstance(item['enabled'], bool):
-                raise ValueError('enabled')
-            current['enabled'] = item['enabled']
+        for name in ('enabled', 'webSearch'):
+            if name in item:
+                if not isinstance(item[name], bool):
+                    raise ValueError(name)
+                current[name] = item[name]
         if 'order' in item:
             order = item['order']
             if not isinstance(order, list) or not order or len(set(order)) != len(order) or set(order) - set(generative):

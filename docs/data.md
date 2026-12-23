@@ -5,7 +5,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | In `DATA_DIR` | What it is |
 | --- | --- |
 | `jobbasaur.db` | the database |
-| `boardsearch.json`, `marketsearch.json`, `startupsearch.json`, `community.json`, `updates.json`, `feedback.json`, `opportunity-evidence.json` | research files another program writes; the app reads them again when they change |
+| `boardsearch.json`, `marketsearch.json`, `startupsearch.json`, `websearch.json` (written by the app's own web search), `community.json`, `updates.json`, `feedback.json`, `opportunity-evidence.json` | research files another program writes; the app reads them again when they change |
 | other `*.json`, `resume-history/`, `vetted/`, `applications/` | originals from versions before the database, imported once; the app never changes or deletes them |
 | `resumes/` | résumé PDFs; the `pdfs` table holds each file's name and SHA-256 |
 | `uploads/`, `models/`, `research/` | imported files, speech models, downloads |

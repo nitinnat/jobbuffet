@@ -9,7 +9,7 @@ import unittest
 from http.server import HTTPServer
 from pathlib import Path
 from threading import Event, Thread
-from time import sleep
+from time import monotonic, sleep
 from unittest import mock
 
 FAKES = Path(__file__).resolve().parent / 'fakes'
@@ -244,6 +244,23 @@ class Codex(Providers):
                 break
             sleep(0.1)
         self.assertEqual([pid for pid in pids if alive(pid)], [])
+
+    def test_stopping_ends_the_cli_and_starts_no_other(self):
+        self.addCleanup(llm.stopping.clear)
+        self.mode('hang')
+        asked = Thread(target=lambda: self.assertRaises(llm.Unavailable, self.ask))
+        asked.start()
+        for _ in range(200):
+            if (self.home / 'fake-pids').exists():
+                break
+            sleep(0.05)
+        llm.stop()
+        asked.join(5)
+        self.assertFalse(asked.is_alive())
+        started = monotonic()
+        self.assertRaises(llm.Unavailable, self.ask)
+        self.assertLess(monotonic() - started, 5)
+        self.assertEqual(llm.processes, set())
 
     def test_status(self):
         self.assertEqual(llm.codex_status(), 'signed-in')

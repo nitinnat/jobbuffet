@@ -15,6 +15,18 @@ Jobbasaur is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
 
 The résumé PDFs use reportlab's built-in Helvetica (one of the PDF standard 14 fonts; metrics only, nothing embedded).
 
+## In the desktop app
+
+The desktop app (`docs/desktop.md`) carries the web app, the Python packages above, and:
+
+| Component | Version | License | Where the text is |
+|---|---|---|---|
+| Electron, with Chromium and Node.js | 45.8.2 | MIT; Chromium's components under their own licenses | `LICENSE.electron.txt` and `LICENSES.chromium.html` beside the app |
+| CPython, as built by python-build-standalone (includes OpenSSL, SQLite, zlib, libffi, XZ and others) | 3.12.16 (20261215) | PSF-2.0; the libraries under their own permissive licenses | `server/python` in the app's resources |
+| tzdata (Windows only) | 2026.6 | Apache-2.0; the time zone data is public domain | `tzdata-2026.6.dist-info` in site-packages |
+
+It has no Codex CLI, ffmpeg or speech model.
+
 ## In the web app
 
 | Component | Version | License | Where the text is |

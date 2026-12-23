@@ -95,7 +95,7 @@ def named(value):
 
 
 def shown(day):
-    return f'{date.fromisoformat(day):%b %-d, %Y}' if day else 'undated'
+    return f'{(found := date.fromisoformat(day)):%b} {found.day}, {found.year}' if day else 'undated'
 
 
 def mentions(phrase, text):

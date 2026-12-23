@@ -69,7 +69,16 @@ class Transcribe(Voice):
         self.say(clip(0.5))
         self.assertEqual(self.loads, ['parakeet-v3'])
         self.assertEqual(self.call('GET', '/voice/status')[1],
-                         dict(enabled=True, model='parakeet-v3', state='loaded', progress=1.0, error=None))
+                         dict(enabled=True, model='parakeet-v3', state='loaded', wav=False, progress=1.0, error=None))
+
+    def test_without_ffmpeg_the_page_is_told_to_record_wav_and_only_that_is_read(self):
+        self.enterContext(mock.patch.object(voice.shutil, 'which', lambda name: None))
+        self.assertTrue(self.call('GET', '/voice/status')[1]['wav'])
+        self.assertEqual(self.say(clip(0.5))[1]['text'], 'parakeet-v3 heard 8000 samples')
+        for audio, reason in ((clip(0.5, rate=48000), 'ffmpeg is not installed, so only 16 kHz mono 16-bit WAV can be read'),
+                              (b'not audio at all', 'the recording could not be read')):
+            status, found = self.say(audio)
+            self.assertEqual((status, found['reason']), (422, reason))
 
     def test_a_model_left_idle_is_unloaded_and_loaded_again_on_the_next_recording(self):
         self.say(clip(0.2))

@@ -34,7 +34,8 @@ RUN tar -xJf /tmp/ffmpeg.tar.xz -C /tmp && cd /tmp/ffmpeg-9.1 && ./configure --d
     --enable-filter=aresample,aformat,anull,atrim && make -j"$(nproc)" ffmpeg && strip ffmpeg && install -D ffmpeg /out/ffmpeg
 
 FROM python:3.12-slim
-RUN pip install --no-cache-dir reportlab==5.1.3 pypdfium2==5.15.2 anthropic==2.21.0 sherpa-onnx==2.0.4 sherpa-onnx-core==2.0.4
+COPY backend/requirements.txt /tmp/
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY --from=codex /out/ /usr/local/bin/
 COPY --from=ffmpeg /out/ /usr/local/bin/
 COPY --from=web /web/dist /srv/web

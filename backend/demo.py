@@ -9,6 +9,7 @@ from threading import Thread
 from time import sleep
 
 import application
+import desktop
 import fixtures
 import kit
 import paths
@@ -93,6 +94,12 @@ def enter():
     print('[demo] on in', Path.cwd())
 
 
+def discard():
+    folder = Path.cwd()
+    os.chdir(home)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def build(now):
     """The persona's data files and résumé in the working directory, with a fresh feed of fictional openings and leads."""
     day = lambda back: (now - timedelta(days=back)).isoformat()
@@ -136,10 +143,10 @@ def switch(on):
     def restart():
         sleep(0.5)
         if not on:
-            folder = Path.cwd()
-            os.chdir(home)
-            shutil.rmtree(folder)
+            discard()
         print('[demo] restarting', 'into the demo' if on else 'into', home)
+        if paths.desktop:
+            desktop.leave(desktop.restarts[on])
         os.execve(sys.executable, [sys.executable, '-u', str(paths.backend / 'server.py')], env)
 
     Thread(target=restart, daemon=True).start()

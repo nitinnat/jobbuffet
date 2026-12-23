@@ -8,7 +8,7 @@ import tempfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from time import monotonic
 
 import anthropic
@@ -27,7 +27,7 @@ settings_path = Path('llm-settings.json')
 defaults = dict(enabled=False, order=['anthropic'], allowed={}, profile='short',
                 models=dict(anthropic='claude-haiku-5-5', codex='', jev='jev-latest'), keys={}, budget=1.0, calls=200,
                 jevBudget=0.25, jevCalls=3000)
-sign_in = 'docker compose run --rm dashboard codex login --device-auth'
+sign_in = 'codex login --device-auth' if paths.desktop else 'docker compose run --rm dashboard codex login --device-auth'
 lock = store.lock
 statuses = {401: 'The key was rejected.', 403: 'The key does not have access to this model.', 404: 'Model id not found.',
             408: 'Timed out.', 429: 'Rate limited. Try again shortly.'}
@@ -47,10 +47,15 @@ checked = {}
 refreshing = Lock()
 # the device sign-in started from Settings: its state, the link and one-time code the CLI prints, and the process
 login = dict(state='idle')
+# what a Windows program needs besides PATH; none of these is set in the container
+windows = ('SYSTEMROOT', 'COMSPEC', 'PATHEXT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP')
 ansi = re.compile(r'\x1b\[[0-9;]*m')
 kinds = dict(string=str, integer=int, number=(int, float), boolean=bool)
 # calls sent and not yet recorded, counted against the daily call cap so parallel callers cannot all pass the last slot
 flying = Counter()
+# the CLI processes still running, ended when the desktop app quits
+processes = set()
+stopping = Event()
 
 
 class Unavailable(Exception):
@@ -77,7 +82,7 @@ def save_private(path, value):
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
         json.dump(value, file, indent=2)
     os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    paths.replace(tmp, path)
 
 
 def key(current, name):
@@ -89,7 +94,32 @@ def key(current, name):
 
 
 def codex_env():
-    return {name: os.environ[name] for name in ('PATH', 'HOME', 'CODEX_HOME') if name in os.environ}
+    return {name: os.environ[name] for name in ('PATH', 'HOME', 'CODEX_HOME', *windows) if name in os.environ}
+
+
+def start_codex(arguments, **options):
+    """In its own session, so end() also ends anything the CLI started. Windows finds an npm install (codex.cmd) by its full path only."""
+    process = subprocess.Popen([shutil.which('codex') or 'codex', *arguments], stdout=subprocess.PIPE, text=True, env=codex_env(),
+                               start_new_session=True, **options)
+    processes.add(process)
+    if stopping.is_set():
+        end(process, 'SIGKILL')
+    return process
+
+
+def end(process, name):
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(process.pid)], stdin=subprocess.DEVNULL, capture_output=True)
+    else:
+        os.killpg(process.pid, getattr(signal, name))
+
+
+def stop():
+    """Ends every CLI process and any started later, for good."""
+    stopping.set()
+    for process in list(processes):
+        if process.poll() is None:
+            end(process, 'SIGKILL')
 
 
 def refresh_codex():
@@ -108,7 +138,7 @@ def codex_status(fresh=True):
             Thread(target=refresh_codex, daemon=True, name='codex-status').start()
         return checked.get('status', 'signed-out')
     try:
-        done = subprocess.run(['codex', 'login', 'status'], capture_output=True, timeout=config['status_timeout'],
+        done = subprocess.run([shutil.which('codex'), 'login', 'status'], capture_output=True, timeout=config['status_timeout'],
                               env=codex_env(), stdin=subprocess.DEVNULL)
         status = 'signed-out' if done.returncode else 'signed-in'
     except (subprocess.TimeoutExpired, OSError):
@@ -126,6 +156,7 @@ def watch_login(process):
             login.update(code=found[0], state='waiting')
             print('[codex.login] code shown, waiting for the sign-in')
     code = process.wait()
+    processes.discard(process)
     if login.get('process') is not process:
         return
     status = codex_status()
@@ -139,8 +170,7 @@ def start_login():
     if not shutil.which('codex'):
         raise ValueError('codex')
     cancel_login()
-    process = subprocess.Popen(['codex', 'login', '--device-auth'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                               text=True, env=codex_env(), start_new_session=True)
+    process = start_codex(['login', '--device-auth'], stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     login.clear()
     login.update(state='starting', process=process)
     Thread(target=watch_login, args=(process,), daemon=True, name='codex-login').start()
@@ -151,7 +181,7 @@ def cancel_login():
     if process := login.get('process'):
         login.clear()
         login['state'] = 'idle'
-        os.killpg(process.pid, signal.SIGTERM)
+        end(process, 'SIGTERM')
         print('[codex.login] cancelled', process.pid)
 
 
@@ -228,21 +258,21 @@ def call_codex(current, system, user, schema, model, search=False):
         work.mkdir()
         shape.write_text(json.dumps(schema))
         flags = [flag.replace('"disabled"', '"live"') for flag in codex_flags] if search else codex_flags
-        command = ['codex', *(['--search'] if search else []), 'exec', *flags, '--output-schema', str(shape), '-o', str(answer), '-C', str(work),
+        arguments = [*(['--search'] if search else []), 'exec', *flags, '--output-schema', str(shape), '-o', str(answer), '-C', str(work),
                    *(['-m', model] if model else []), '-']
         prompt = f"{system}\n\n{user}\n\nAnswer with the JSON object only. Do not run commands or use tools{' other than web search' if search else ''}."
         try:
-            # its own session, so a timeout can end the CLI together with anything it started
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       text=True, cwd=work, env=codex_env(), start_new_session=True)
+            process = start_codex(arguments, stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work)
         except OSError:
             raise Unavailable('The Codex CLI is not installed.') from None
         try:
             output, errors = process.communicate(prompt, timeout=config['codex_timeout'])
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            end(process, 'SIGKILL')
             process.communicate()
             raise Unavailable('Timed out.') from None
+        finally:
+            processes.discard(process)
         if process.returncode:
             raise Unavailable('Not signed in. Sign in to Codex in Settings.' if 'not logged in' in errors.lower()
                               else f'The CLI failed with exit code {process.returncode}.')
@@ -444,7 +474,7 @@ def public():
         else:
             entry.update(status=codex_status(fresh=False), login={key: value for key, value in login.items() if key != 'process'})
         listed.append(entry)
-    return dict(enabled=current['enabled'], order=current['order'], profile=current['profile'], signIn=sign_in, budget=current['budget'], calls=current['calls'],
+    return dict(enabled=current['enabled'], order=current['order'], profile=current['profile'], signIn=sign_in, desktop=paths.desktop, budget=current['budget'], calls=current['calls'],
                 jevBudget=current['jevBudget'], jevCalls=current['jevCalls'], spentToday=round(day['usd'], 4),
                 costsToday={name: round(cost, 4) for name, cost in day['costs'].items()}, callsToday=day['calls'], featuresToday=day['features'],
                 providers=listed)

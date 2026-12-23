@@ -149,6 +149,8 @@ The first scan of the job boards takes a few minutes. After that the app scans o
 
 To run the demo on its own: `DEMO=1 docker compose up -d`.
 
+A desktop app for macOS, Windows and Linux that needs no Docker is being built; see [docs/desktop.md](docs/desktop.md).
+
 ## AI providers
 
 AI is optional. Without it you still get the scan, eligibility screening, rule-based scoring, the queue and its reasons, the pipeline, deterministic résumé tailoring, sponsor data, insights, the LinkedIn import, prep practice and the rule-based Vet checks. Turn providers on in Settings.

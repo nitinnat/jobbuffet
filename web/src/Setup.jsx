@@ -269,7 +269,7 @@ function Roles({ setup, values, set, back, next }) {
 const providers = [
   ['none', 'No AI', 'Everything except the AI reads and drafts works without one. Nothing about you is sent anywhere.'],
   ['anthropic', 'Claude API key', 'Reads your résumé into the editor, and later the fit read, answers and prep drafts. Billed to your Anthropic account.'],
-  ['codex', 'Codex sign-in', 'Uses your ChatGPT plan through the Codex CLI in this app’s container. No key is stored here.'],
+  ['codex', 'Codex sign-in', 'Uses your ChatGPT plan through the Codex CLI. No key is stored here.'],
   ['jev', 'TypeSafe Jev key', 'A cheap yes-or-no pre-screen of every role. It writes no text, so it cannot read your résumé.'],
 ]
 
@@ -313,7 +313,7 @@ function Ai({ back, next }) {
         ))}
       </div>
       {keyed && (
-        <Field label="API key" hint={`or set ${choice === 'jev' ? 'TYPESAFE_API_KEY' : 'ANTHROPIC_API_KEY'} in .env`}>
+        <Field label="API key" hint={!settings.data?.desktop && `or set ${choice === 'jev' ? 'TYPESAFE_API_KEY' : 'ANTHROPIC_API_KEY'} in .env`}>
           <input
             type="password"
             value={key}
@@ -332,10 +332,14 @@ function Ai({ back, next }) {
               <b className="font-semibold">Signed in.</b> <span className="text-muted">Codex is ready.</span>
             </p>
           ) : codex?.status === 'missing' ? (
-            <p className="text-muted">This container was built without the Codex CLI. Rebuild without --build-arg CODEX=0 to use it.</p>
+            <p className="text-muted">
+              {settings.data.desktop
+                ? 'Codex isn’t installed on this computer. Install the Codex CLI, then reopen Jobbasaur, or continue without it.'
+                : 'This container was built without the Codex CLI. Rebuild without --build-arg CODEX=0 to use it.'}
+            </p>
           ) : (
             <>
-              <p className="text-muted">Sign in once from the project folder, then check again:</p>
+              <p className="text-muted">Sign in once from {settings.data?.desktop ? 'a terminal' : 'the project folder'}, then check again:</p>
               <code className="mt-2 block font-mono text-[12px] break-words">{settings.data?.signIn}</code>
               <button type="button" onClick={settings.reload} className={`${quiet} mt-3 bg-white`}>
                 Check again

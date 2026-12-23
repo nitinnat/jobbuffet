@@ -8,6 +8,7 @@ from collections import Counter
 from functools import cache
 from hashlib import sha256
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from socketserver import TCPServer
 from pathlib import Path
 from datetime import date, datetime, timezone
 from threading import Thread, Lock
@@ -46,6 +47,7 @@ import vet
 import user
 import setup
 import demo
+import desktop
 import voice
 import backup
 import db
@@ -276,13 +278,15 @@ demo_reads = ('/kit', '/document/draft', '/setup/demo', '/triage', '/triage/gate
 web = Path(os.environ.get('WEB_ROOT','/srv/web'))
 web_files = {'/'+path.relative_to(web).as_posix(): path for path in web.rglob('*') if path.is_file()}
 web_files['/'] = web/'index.html'
+# the built-in table only: the Windows registry can give .js a type the browser refuses to run
+types = mimetypes.MimeTypes()
 compressible = ('application/json', 'application/javascript', 'text/', 'image/svg+xml')
 
 
 @cache
 def web_file(path):
     body = path.read_bytes()
-    kind = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
+    kind = types.guess_type(path.name)[0] or 'application/octet-stream'
     return body, kind, gzip.compress(body, 9) if kind.startswith(compressible) else None
 
 
@@ -304,6 +308,12 @@ def document_request(item):
 class Server(ThreadingHTTPServer):
     daemon_threads = False  # server_close waits for the requests in flight, so a reload never cuts one off
     request_queue_size = 64  # a screen opens several requests at once; the default backlog of 5 resets the rest
+    allow_reuse_address = os.name != 'nt'  # on Windows it lets two programs listen on one port
+
+    def server_bind(self):
+        """Without HTTPServer's lookup of this machine's name, which nothing uses and which can take seconds on macOS."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -658,8 +668,8 @@ if __name__ == '__main__':
     if demo.active():
         demo.enter()
     init()
-    httpd = Server(('',8000),Dashboard)
-    Thread(target=watch_code, args=(httpd,), daemon=True, name='code-watch').start()
+    httpd = Server(('127.0.0.1', int(port)) if paths.desktop else ('', 8000), Dashboard)
+    Thread(target=desktop.watch if paths.desktop else watch_code, args=(httpd,), daemon=True, name='watch').start()
     Thread(target=warm, daemon=True, name='warm').start()
     if not demo.active():
         Thread(target=housekeeping, daemon=True, name='housekeeping').start()
@@ -667,4 +677,8 @@ if __name__ == '__main__':
     judge.start(judge_pool, judge_feed)
     httpd.serve_forever()
     httpd.server_close()
+    if paths.desktop:
+        if demo.active():
+            demo.discard()
+        desktop.leave()
     print('[health] exiting for restart')

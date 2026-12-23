@@ -79,12 +79,17 @@ function Field({ label, hint, children }) {
   )
 }
 
-function CodexSignIn({ provider, signIn, save }) {
+function CodexSignIn({ provider, signIn, desktop, save }) {
   const login = provider.login
   const [copied, setCopied] = useState(null)
   const act = (action) => post('/settings/codex-login', { action }).then(save.reload, save.failed)
   if (provider.status === 'signed-in') return null
-  if (provider.status === 'missing') return <p className="mt-3 text-[12px] text-muted">This app was built without the Codex CLI, so Codex can’t be used here.</p>
+  if (provider.status === 'missing')
+    return (
+      <p className="mt-3 text-[12px] text-muted">
+        {desktop ? 'Codex isn’t installed on this computer. Install the Codex CLI, then reopen Jobbasaur.' : 'This app was built without the Codex CLI, so Codex can’t be used here.'}
+      </p>
+    )
   const waiting = login.state === 'starting' || login.state === 'waiting'
   return (
     <div className="mt-4 rounded-[14px] bg-page px-4 py-3">
@@ -110,7 +115,9 @@ function CodexSignIn({ provider, signIn, save }) {
         </>
       ) : (
         <p className="text-[12px] text-muted">
-          {login.state === 'failed' ? login.error : 'Signs in with your ChatGPT account. The sign-in stays in this app, apart from any Codex you use elsewhere.'}
+          {login.state === 'failed'
+            ? login.error
+            : `Signs in with your ChatGPT account. The sign-in ${desktop ? 'is shared with Codex on this computer.' : 'stays in this app, apart from any Codex you use elsewhere.'}`}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -135,7 +142,7 @@ function CodexSignIn({ provider, signIn, save }) {
   )
 }
 
-function Provider({ provider, role, signIn, test, save }) {
+function Provider({ provider, role, signIn, desktop, test, save }) {
   const [model, setModel] = useState(provider.model)
   const [key, setKey] = useState('')
   const [saving, setSaving] = useState(null)
@@ -180,7 +187,7 @@ function Provider({ provider, role, signIn, test, save }) {
         </p>
       )}
       {!keyed && provider.status === 'signed-in' && <p className="mt-1 text-[12px] text-muted">Signed in with ChatGPT. No key is stored here.</p>}
-      {!keyed && <CodexSignIn provider={provider} signIn={signIn} save={save} />}
+      {!keyed && <CodexSignIn provider={provider} signIn={signIn} desktop={desktop} save={save} />}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <span className="font-medium">
           Send your data
@@ -525,6 +532,7 @@ function Ai() {
             provider={provider}
             role={provider.decides ? 'Pre-screen' : provider.name === first ? 'Used first' : provider.name === second ? 'Backup' : 'Not used'}
             signIn={data.signIn}
+            desktop={data.desktop}
             test={data.tests[provider.name]}
             save={save}
           />

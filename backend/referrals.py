@@ -75,7 +75,7 @@ def drafts(contact, role, company, document, team=None):
     opener = {'alumni': f'We both went to {via}. ', 'second': f'We are both connected to {via}. '}.get(relationship, '') if via else ''
     opener += f'I saw you work on {team}, the team this role is on. ' if team else ''
     recruiting = 'Are you recruiting for it? If not, could you tell me who is?'
-    earlier = f'my note from {date.fromisoformat(contact["contactedOn"]):%b %-d}' if contact['contactedOn'] else 'my earlier note'
+    earlier = f'my note from {(sent := date.fromisoformat(contact["contactedOn"])):%b} {sent.day}' if contact['contactedOn'] else 'my earlier note'
     first_ask = dict(
         colleague=f'''Hi {first},
 

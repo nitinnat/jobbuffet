@@ -4,7 +4,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import wave
 from array import array
+from io import BytesIO
 from pathlib import Path
 from threading import Lock, Thread
 from time import monotonic, sleep
@@ -78,7 +80,7 @@ def status():
     state = ('downloading' if download['model'] == model else 'error' if download['error'] and download.get('failed') == model
              else 'loaded' if engine['model'] == model else 'ready' if downloaded(model) else 'missing')
     progress = 1.0 if state in ('ready', 'loaded') else download['done'] / download['total'] if state == 'downloading' and download['total'] else 0.0
-    return dict(enabled=chosen['enabled'], model=model, state=state, progress=round(progress, 3),
+    return dict(enabled=chosen['enabled'], model=model, state=state, wav=not shutil.which('ffmpeg'), progress=round(progress, 3),
                 error=download['error'] if state == 'error' else None)
 
 
@@ -170,16 +172,32 @@ def watch_idle():
         expire()
 
 
-def decode(content, kind, seconds):
-    with tempfile.NamedTemporaryFile(suffix=kinds[kind]) as source:
+def pcm(content):
+    """The one format readable without ffmpeg: the 16 kHz mono 16-bit WAV that the page records when status() says wav."""
+    try:
+        with wave.open(BytesIO(content)) as audio:
+            if (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) != (rate, 1, 2):
+                raise Failed('ffmpeg is not installed, so only 16 kHz mono 16-bit WAV can be read')
+            return array('f', (sample / 32768 for sample in array('h', audio.readframes(audio.getnframes()))))
+    except (wave.Error, EOFError, ValueError):
+        raise Failed('the recording could not be read') from None
+
+
+def ffmpeg(content, kind, seconds):
+    with tempfile.NamedTemporaryFile(suffix=kinds[kind], delete_on_close=False) as source:
         source.write(content)
-        source.flush()
+        source.close()
         done = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', source.name, '-t', str(seconds + 1),
-                               '-ac', '1', '-ar', str(rate), '-f', 'f32le', 'pipe:1'], capture_output=True, timeout=30)
+                               '-ac', '1', '-ar', str(rate), '-f', 'f32le', 'pipe:1'], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
     if done.returncode or not done.stdout:
         raise Failed('the recording could not be read')
     samples = array('f')
     samples.frombytes(done.stdout[:len(done.stdout) // 4 * 4])
+    return samples
+
+
+def decode(content, kind, seconds):
+    samples = ffmpeg(content, kind, seconds) if shutil.which('ffmpeg') else pcm(content)
     if len(samples) > seconds * rate:
         raise Failed(f'recordings are limited to {seconds} seconds')
     return samples

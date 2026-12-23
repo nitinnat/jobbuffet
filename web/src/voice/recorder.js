@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useVoice } from '../api'
 
 const encoded = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm']
 const reasons = {
-  NotAllowedError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, then try again.',
-  SecurityError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, then try again.',
+  NotAllowedError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, or for Jobbasaur in your computer’s privacy settings, then try again.',
+  SecurityError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, or for Jobbasaur in your computer’s privacy settings, then try again.',
   NotFoundError: 'No microphone found. Connect one and try again.',
   NotReadableError: 'Another app is using the microphone.',
 }
@@ -21,7 +22,7 @@ function mediaRecorder(stream, mimeType) {
     })
 }
 
-// 16 kHz mono 16-bit PCM, for browsers whose MediaRecorder makes neither WebM nor Ogg
+// 16 kHz mono 16-bit PCM, for browsers whose MediaRecorder makes neither WebM nor Ogg and servers without ffmpeg
 function wavRecorder(context, source) {
   const processor = context.createScriptProcessor(4096, 1, 1)
   const chunks = []
@@ -55,7 +56,7 @@ function wavRecorder(context, source) {
 }
 
 // opens the microphone and records until stop() (resolves to the audio Blob) or cancel(); onLevel gets 0-1 every frame
-export async function startRecording(onLevel = () => {}) {
+export async function startRecording(onLevel = () => {}, wav = false) {
   if (!navigator.mediaDevices?.getUserMedia) throw Error('The microphone needs a secure page: open the app at localhost or over HTTPS.')
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
   const context = new AudioContext()
@@ -70,7 +71,7 @@ export async function startRecording(onLevel = () => {}) {
     onLevel(Math.min(1, Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length) * 5))
     frame = requestAnimationFrame(meter)
   })
-  const type = window.MediaRecorder && encoded.find((candidate) => MediaRecorder.isTypeSupported(candidate))
+  const type = !wav && window.MediaRecorder && encoded.find((candidate) => MediaRecorder.isTypeSupported(candidate))
   const capture = type ? mediaRecorder(stream, type) : wavRecorder(context, source)
   const close = () => {
     cancelAnimationFrame(frame)
@@ -90,6 +91,7 @@ export async function transcribe(audio) {
 // start() opens the mic; stop() sends the audio through send (transcribe by default) and resolves to its result, or null
 // when recording or sending failed, with the reason in error
 export function useRecorder(send = transcribe) {
+  const wav = useVoice()?.wav
   const [state, setState] = useState({ status: 'idle', error: null })
   const [level, setLevel] = useState(0)
   const session = useRef(null)
@@ -102,11 +104,11 @@ export function useRecorder(send = transcribe) {
   const start = useCallback(() => {
     if (session.current) return
     setState({ status: 'recording', error: null })
-    session.current = startRecording(setLevel).catch((error) => {
+    session.current = startRecording(setLevel, wav).catch((error) => {
       session.current = null
       setState({ status: 'error', error: reason(error) })
     })
-  }, [])
+  }, [wav])
   const stop = useCallback(async () => {
     const recording = await take()
     if (!recording) return null

@@ -1,0 +1,127 @@
+# builds and checks the desktop app; runs by hand and on desktop-v* tags, and creates no release
+name: desktop
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-v*']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: mac-arm64, os: macos-15}
+          - {name: mac-x64, os: macos-15-intel}
+          - {name: windows-x64, os: windows-2025}
+          - {name: linux-x64, os: ubuntu-22.04}
+          - {name: linux-arm64, os: ubuntu-22.04-arm}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # the installers fetch this run's own build from the runner itself
+      JOBBASAUR_URL: http://127.0.0.1:8099
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Web app
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Server folder
+        run: $(command -v python3 || command -v python) desktop/build.py
+      - name: Package
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund && npm run build -- -c.extraMetadata.homepage="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+      - name: Installer, checksums and sizes
+        run: |
+          cd desktop/dist/app
+          shopt -s nullglob
+          $(command -v sha256sum || echo shasum -a 256) *.dmg *.exe *.AppImage *.deb | sed 's/ \*/  /' | tee SHA256SUMS
+          installer=${{ runner.os == 'Windows' && 'install.ps1' || 'install.sh' }}
+          sed "s#@RELEASES@#$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download#" ../../../scripts/$installer > $installer
+          ls -l *.dmg *.exe *.AppImage *.deb && du -sm ../server */
+      - name: Virtual display and a spoken sentence (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy xvfb espeak-ng sox desktop-file-utils >/dev/null
+          espeak-ng -w spoken.wav 'Show me the remote roles in Austin.' && sox spoken.wav -r 16000 -c 1 -b 16 desktop/speech.wav
+          echo 'XVFB=xvfb-run -a' >> "$GITHUB_ENV"
+      - name: Install, update and refuse a bad download
+        if: runner.os != 'Windows'
+        run: $XVFB desktop/check-install.sh
+      - name: A spoken sentence (macOS)
+        if: runner.os == 'macOS'
+        run: say -o desktop/speech.wav --data-format=LEI16@16000 'Show me the remote roles in Austin.'
+      - name: Install, update and refuse a bad download, and a spoken sentence (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          desktop/check-install.ps1
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')
+          $voice.SetOutputToWaveFile("$PWD/desktop/speech.wav", $format)
+          $voice.Speak('Show me the remote roles in Austin.')
+          $voice.Dispose()
+      - name: Start, use and quit the installed app
+        timeout-minutes: 10
+        working-directory: desktop
+        run: |
+          case "$RUNNER_OS" in
+            macOS) app="$HOME/Applications/Jobbasaur.app/Contents/MacOS/Jobbasaur" ;;
+            Windows) app="$LOCALAPPDATA/Programs/jobbasaur/Jobbasaur.exe" ;;
+            Linux) app="$HOME/.local/opt/jobbasaur/jobbasaur" ;;
+          esac
+          $XVFB node smoke.js "$app" --voice speech.wav
+      - name: Uninstall
+        if: runner.os != 'Windows'
+        run: $XVFB desktop/check-install.sh uninstall
+      - name: Uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: desktop/check-install.ps1 uninstall
+      - name: The .deb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -qy ./desktop/dist/app/*.deb >/dev/null
+          cd desktop && $XVFB node smoke.js /opt/Jobbasaur/jobbasaur
+      - name: Other distributions
+        if: matrix.name == 'linux-x64'
+        run: desktop/check-distros.sh
+      - name: Server log
+        if: failure()
+        run: cat "$HOME/Library/Logs/Jobbasaur/server.log" "$HOME/.config/Jobbasaur/logs/server.log" "$LOCALAPPDATA/Jobbasaur/logs/server.log" 2>/dev/null | grep -v 'HTTP/1' | tail -60 || true
+      # the tests are written for Linux; this shows what differs, and a failure doesn't fail the build
+      - name: Unit tests on Windows
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          PYTHONPATH: backend
+        run: desktop/dist/server/python/python.exe -B -X utf8 -m unittest discover -v -s tests > tests.log 2>&1
+      - name: Unit test results
+        if: always() && runner.os == 'Windows'
+        run: |
+          grep -E '^(Ran|OK|FAILED)' tests.log || tail -n 1 tests.log
+          grep -E ' \.\.\. (ERROR|FAIL)$' tests.log | sed 's/ (.*//' || true
+          grep -E '^[A-Za-z.]*(Error|Exception)\b' tests.log | sed -E 's/tmp[a-z0-9_]+/TMP/g' | sort | uniq -c | sort -rn | head -n 60
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: jobbasaur-${{ matrix.name }}
+          path: |
+            desktop/dist/app/*.dmg
+            desktop/dist/app/*.exe
+            desktop/dist/app/*.AppImage
+            desktop/dist/app/*.deb
+            desktop/dist/app/SHA256SUMS
+            desktop/dist/app/install.*
+            desktop/dist/smoke
+            desktop/dist/quarantined.png
+          retention-days: 14
+          compression-level: 0

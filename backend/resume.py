@@ -40,7 +40,7 @@ def save_file(path, content):
         file.write(content)
         file.flush()
         os.fsync(file.fileno())
-    tmp.replace(path)
+    paths.replace(tmp, path)
 
 
 class Damaged(Exception):

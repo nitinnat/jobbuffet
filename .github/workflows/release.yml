@@ -1,0 +1,46 @@
+# drafts a release from a finished desktop run: checks every file against its checksum and joins the lists into one
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Id of the desktop run to release
+        required: true
+      tag:
+        description: Tag to create, such as v0.1.0
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: The run passed on every system
+        run: |
+          [[ $RUN =~ ^[0-9]+$ && $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh run view "$RUN" --json conclusion,workflowName -q '.workflowName + " " + .conclusion' | grep -x 'desktop success'
+          echo "SHA=$(gh run view "$RUN" --json headSha -q .headSha)" >> "$GITHUB_ENV"
+      - name: Collect and check the files
+        run: |
+          gh run download "$RUN" -D built
+          mkdir release
+          find built -name SHA256SUMS -exec cat {} + | tr -d '\r' | sort -u > release/SHA256SUMS
+          find built \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \) -path '*/app/*' -exec mv {} release/ \;
+          for installer in install.sh install.ps1; do
+            [ "$(find built -name $installer -exec sha256sum {} + | cut -d' ' -f1 | sort -u | wc -l)" = 1 ]
+            find built -name $installer -print -quit | xargs -I{} cp {} release/
+            grep -q "$GITHUB_REPOSITORY/releases/latest/download" release/$installer
+          done
+          cd release
+          sha256sum -c SHA256SUMS
+          [ "$(wc -l < SHA256SUMS)" = "$(ls | grep -cvE '^(SHA256SUMS|install\..*)$')" ]
+          ls -l
+      - name: Draft the release
+        run: gh release create "$TAG" --draft --target "$SHA" --title "Jobbuffet ${TAG#v}" --generate-notes release/*

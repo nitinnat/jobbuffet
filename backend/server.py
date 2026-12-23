@@ -83,7 +83,6 @@ def init():
     pipeline.migrate()
     immigration.migrate()
     migrate_preferences()
-    vet.migrate()
     links.run(scored.openings()['jobs'])
     people.migrate()
     llm.codex_status(fresh=False)
@@ -221,7 +220,7 @@ libraries = {}
 
 def library():
     """The targets' previews change only with the résumé history and, through "present" in a role's dates, the day."""
-    key = (store.stamp(resume.folder, Path('resume-targets.json')), date.today())
+    key = (tuple(row for row in importer.stamp('resumes') if row[0] != 'pdfs'), repr(importer.stamp('resume-targets')), date.today())
     if (found := libraries.get(key)) is None:
         found = kit.library() if resume.versions() else []
         libraries.clear()
@@ -230,8 +229,7 @@ def library():
 
 
 def master():
-    numbers = resume.versions()
-    return resume.folder / f'{numbers[0]}.pdf' if numbers else None
+    return resume.pdf(resume.latest()) if resume.versions() else None
 
 
 def stored(posting_id):
@@ -272,7 +270,7 @@ def publish(item):
 
 # the URL and file names of the two lengths; tailor and the stored applications call them short and long
 lengths = (('one-page', 'short'), ('with-projects', 'long'))
-files = {'/resume': (None, 'application/pdf'), '/preferences': ('preferences.json', 'application/json')}
+files = {'/preferences': ('preferences.json', 'application/json')}
 
 
 port = os.environ.get('PORT') or '8741'
@@ -350,6 +348,12 @@ class Dashboard(BaseHTTPRequestHandler):
         self.send_body(json.dumps(value).encode(), 'application/json', status=status)
 
     def do_GET(self):
+        try:
+            self.answer()
+        except resume.Damaged as error:
+            self.send_json(dict(error='damaged_pdf', reason=str(error)), 500)
+
+    def answer(self):
         if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path) or immigration.get(self.path)
                                   or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path)):
             return self.send_json(*found)
@@ -389,11 +393,13 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.allowed() and (sent := application.pdf(self.path)):
             self.send_response(200)
             self.send_header('Content-Type', 'application/pdf')
-            self.send_header('Content-Disposition', f'attachment; filename="{sent[1]}"')
+            self.send_header('Content-Disposition', f'inline; filename="{sent[1]}"')
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(sent[0])
             return
+        if self.allowed() and self.path == '/resume':
+            return self.send_body(pdf, 'application/pdf') if (pdf := master()) else self.send_error(404)
         if self.allowed() and self.path == '/resume/library':
             counts = Counter(kit.target_for(job['title'].lower())[0] for job in scored.current()['queue'])
             return self.send_json([item if item['key'] == 'master' else dict(item, roles=counts[item['key']]) for item in library()])
@@ -455,7 +461,7 @@ class Dashboard(BaseHTTPRequestHandler):
             self.send_header('Location', '/')
             self.end_headers()
             return
-        name = master() if self.path == '/resume' else Path(files[self.path][0]) if self.path in files else None
+        name = Path(files[self.path][0]) if self.path in files else None
         if not self.allowed() or not name or not name.exists():
             return self.send_error(404)
         self.send_body(name.read_bytes(), files[self.path][1])
@@ -539,6 +545,8 @@ class Dashboard(BaseHTTPRequestHandler):
                                         else module.post(self.path, item, stored) if module is editor else module.post(self.path, item)))
             except resume.Missing:
                 return self.send_json(no_master, 422)
+            except resume.Damaged as error:
+                return self.send_json(dict(error='damaged_pdf', reason=str(error)), 500)
             except (ValueError, TypeError):
                 return self.send_error(422)
         if self.path in ('/settings', '/settings/test', '/settings/codex-login'):
@@ -602,6 +610,8 @@ class Dashboard(BaseHTTPRequestHandler):
                 return self.send_json(publish(item))
             except FileExistsError:
                 return self.send_error(409)
+            except resume.Damaged as error:
+                return self.send_json(dict(error='damaged_pdf', reason=str(error)), 500)
             except quality.Rejected as error:
                 return self.send_json(dict(violations=error.args[0]),422)
             except (KeyError, ValueError, TypeError, FileNotFoundError, IndexError):

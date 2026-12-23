@@ -1,9 +1,12 @@
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from threading import Thread
 from unittest import mock
 
+import db
 import editor
 import llm
 import quality
@@ -114,10 +117,23 @@ class Edit(Editing):
         self.assertIn('Change only these lines: 0.2\n\nInstruction:', self.fake.seen[0]['body']['messages'][0]['content'])
         self.assertEqual(self.edit([])[1]['changes'][1]['line'], '0.3')
         self.assertEqual(self.edit(['9.9'])[0], 422)
-        rows = json.loads(studio.history.read_text())
+        rows = studio.history()
         self.assertEqual([(row['target'], row['lines'], row['base'], len(row['changes'])) for row in rows],
                          [('Whole résumé', [], 1, 2), ('Owned RAG for meter search', ['0.2'], 1, 1)])
         self.assertEqual(self.request('/studio/history', None)[1], rows)
+        db.ready.clear()
+        self.assertEqual(studio.history(), rows)
+
+
+class History(unittest.TestCase):
+    def test_the_json_history_comes_first_to_last_and_new_edits_go_in_front(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+        old = [dict(base=2, status=200, note=None, changes=[]), dict(base=1, status=503, note='No provider', changes=[])]
+        Path('studio-history.json').write_text(json.dumps(old))
+        for base in (3, 4):
+            studio.record(dict(base=base, status=200, changes=[]))
+        self.assertEqual(studio.history(), [dict(base=4, status=200, changes=[]), dict(base=3, status=200, changes=[]), *old])
 
 
 if __name__ == '__main__':

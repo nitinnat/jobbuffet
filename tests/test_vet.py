@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Event, Thread
 from unittest import mock
 
+import db
 import outbound
 import server
 import test_prep
@@ -230,17 +231,46 @@ class Stored(unittest.TestCase):
         return dict(key=key, input=key, identity=dict(name='Acme', domain=domain), status='done', started='2026-12-16T00:00:00', finished=None,
                     sections=dict(wiki=dict(status=wiki, **(dict(website=dict(value=website)) if website else {}))), evidence={}, timeline=[])
 
-    def test_old_dossiers_are_rekeyed_on_their_site_or_cleared_when_their_wikidata_match_is_unverified(self):
-        for row in (self.dossier('acme', None), self.dossier('acme-com', 'acme.com'), self.dossier('acme-io', 'acme.io', wiki='empty'),
-                    self.dossier('acme-labs', 'acmelabs.com', 'https://www.acmelabs.com/')):
-            vet.save(row)
-        vet.migrate()
-        self.assertEqual(sorted(file.name for file in vet.folder.glob('*.json')), ['acme-io.json', 'acmelabs-com.json'])
-        self.assertEqual(vet.load('acmelabs-com')['key'], 'acmelabs-com')
-        backup, = vet.folder.glob('backup-*')
-        self.assertEqual(sorted(file.name for file in backup.iterdir()), ['acme-com.json', 'acme-labs.json', 'acme.json'])
-        vet.migrate()
-        self.assertEqual(len(list(vet.folder.glob('backup-*'))), 1)
+    def test_every_saved_report_is_listed_and_kept_through_a_restart(self):
+        Path('vetted').mkdir()
+        old = [self.dossier('acme', None), self.dossier('acme-io', 'acme.io')]
+        for row in old:
+            Path(f'vetted/{row["key"]}.json').write_text(json.dumps(row))
+        for n in range(70):
+            vet.save(dict(self.dossier(f'other-{n}', None), started='2026-12-15T00:00:00'))
+        vet.save(self.dossier('acme-com', 'acme.com'))
+        db.ready.clear()
+        self.assertEqual([vet.load(row['key']) for row in old], old)
+        listed = vet.history()
+        self.assertEqual((len(listed), {row['key'] for row in listed[:3]}, {row['name'] for row in listed}), (73, {'acme', 'acme-io', 'acme-com'}, {'Acme'}))
+
+    def test_each_finished_part_is_saved_while_the_rest_is_built(self):
+        seen = []
+
+        def part(*_):
+            seen.append(sorted(vet.load('acme')['sections']))
+            return dict(status='empty')
+        with mock.patch.multiple(vet, wiki=part, trust=lambda *_: (dict(status='empty'), None, None), gdelt=part, google_news=part, hacker_news=part,
+                                 sec=part, github=part, blog=part, contact=lambda: None):
+            vet.build('acme', 'Acme')
+        self.assertEqual(seen[0], [])
+        self.assertTrue(all('wiki' in sections for sections in seen[1:]))
+        self.assertIn('trust', seen[-1])
+        self.assertEqual((vet.load('acme')['status'], len(vet.load('acme')['sections'])), ('done', 8))
+
+    def test_an_ai_read_never_overwrites_a_rebuild_started_meanwhile(self):
+        vet.save(self.dossier('acme', None))
+
+        def slow(dossier):
+            vet.save(dict(dossier, status='running', started='2026-12-17T00:00:00'))
+            return dict(verdict='fine')
+        with mock.patch.object(vet, 'ai_read', slow):
+            self.assertEqual(vet.post('/vet/acme/read', {}), (dict(verdict='fine'), 200))
+        self.assertEqual((vet.load('acme')['status'], vet.load('acme').get('read')), ('running', None))
+        with mock.patch.object(vet, 'ai_read', lambda dossier: dict(verdict='fine')):
+            vet.save(self.dossier('acme', None))
+            vet.post('/vet/acme/read', {})
+        self.assertEqual(vet.load('acme')['read'], dict(verdict='fine'))
 
     def test_a_new_dossier_is_on_record_as_building_before_the_request_returns(self):
         release = Event()

@@ -23,10 +23,8 @@ class Persona(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.object(resume, 'folder', Path('resume-history').absolute()))
         self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf').absolute()))
         self.enterContext(fixtures.targets())
-        resume.folder.mkdir()
         fixtures.install(Path.cwd())
         Path('sponsors.json').write_text('[]')
 

@@ -6,39 +6,51 @@ line takes the new generated text, and a line both changed is a conflict that ke
 A section whose lines were reordered, added or removed keeps its whole sequence; lines the master adds later are placed
 after the line that precedes them in the generation."""
 import copy
-import json
 import secrets
 from datetime import datetime, timezone
 from hashlib import sha256
 
-import resume
+import db
 import store
 
 fields = ('headline', 'summary')
 
 
 def folder(target=None, posting=None):
-    return resume.folder / ('postings/' + sha256(posting.encode()).hexdigest()[:16] if posting else f'targets/{target}')
+    """The name a target's or a posting copy's versions are kept under."""
+    return 'postings/' + sha256(posting.encode()).hexdigest()[:16] if posting else f'targets/{target}'
 
 
-def versions(path):
-    return sorted((int(p.stem) for p in path.glob('*.json')), reverse=True)
+def history(copy):
+    """Every version of one copy, newest first."""
+    return db.rows('resume_layers', 'WHERE _copy = ? ORDER BY number DESC', copy)
 
 
-def read(path, number):
-    return json.loads((path / f'{number}.json').read_text())
+def versions(copy):
+    return [entry['number'] for entry in history(copy)]
 
 
-def latest(path):
-    numbers = versions(path)
-    return read(path, numbers[0]) if numbers else None
+def read(copy, number):
+    if not (found := db.rows('resume_layers', 'WHERE _copy = ? AND number = ?', copy, number)):
+        raise FileNotFoundError(f'no version {number} of {copy}')
+    return found[0]
+
+
+def latest(copy):
+    return next(iter(history(copy)), None)
+
+
+def postings():
+    """The latest version of each posting's own copy."""
+    return db.rows('resume_layers', '''AS own WHERE _copy LIKE 'postings/%'
+        AND number = (SELECT max(number) FROM resume_layers WHERE _copy = own._copy)''')
 
 
 @store.locked
-def record(path, **entry):
-    path.mkdir(parents=True, exist_ok=True)
-    entry = dict(number=max(versions(path), default=0) + 1, created=datetime.now(timezone.utc).isoformat(), **entry)
-    resume.save_file(path / f'{entry["number"]}.json', json.dumps(entry, ensure_ascii=False, indent=2).encode())
+def record(copy, **entry):
+    entry = dict(number=max(versions(copy), default=0) + 1, created=datetime.now(timezone.utc).isoformat(), **entry)
+    with db.transaction():
+        db.put('resume_layers', entry, _copy=copy)
     return entry
 
 

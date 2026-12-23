@@ -338,7 +338,7 @@ export default function Resume() {
       )}
       {library.error ? (
         <Tile>
-          <Failure what="the résumé library" retry={library.retry} />
+          <Failure what="the résumé library" reason={library.error.body?.reason} retry={library.retry} />
         </Tile>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy={library.loading}>

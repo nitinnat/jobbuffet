@@ -5,6 +5,7 @@ from unittest import mock
 
 import fixtures
 import llm
+import pipeline
 import test_jev_decisions
 import test_prep
 import test_security
@@ -65,7 +66,7 @@ class Store(test_prep.Server):
         super().setUp()
         self.enterContext(fixtures.profile())
         Path('openings.json').write_text(json.dumps(dict(jobs=JOBS)))
-        Path('leads.json').write_text(json.dumps(LEADS))
+        pipeline.save(LEADS)
         Path('sponsors.json').write_text('[]')
 
     def say(self, text, context=None):

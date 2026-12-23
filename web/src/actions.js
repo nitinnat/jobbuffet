@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { post } from './api'
+import { post, reasonOf } from './api'
 
 export const undoWindow = 5000
 const reinstate = (job) => post('/decision', { key: job.key, action: 'restore' })
@@ -8,8 +8,9 @@ const fields = ({ score, factors, sponsor, reasons, caveat, key, version, lead, 
 const save = (job) => post('/leads', { ...fields(job), stage: 'Saved' }).then(() => 1)
 const address = (job, route) => `/leads/${encodeURIComponent(job.id)}/${route}`
 // one request creates the lead if needed and records the application; resending the same requestId after a lost
-// response changes nothing, and undo withdraws only what that request recorded, including the résumé kept with it
-const apply = (job, { at, lead, resume } = {}) => {
+// response changes nothing, and undo withdraws only what that request recorded, including the résumé kept with it. Recorded today without choosing a
+// résumé, it keeps the one tailored for the role when that can be built; a past date keeps none
+const apply = (job, { at, lead, resume = at ? null : 'auto' } = {}) => {
   const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   const send = () => post(address(job, 'apply'), { requestId, at, version: lead?.version, job: fields(job), resume })
   return send()
@@ -61,7 +62,7 @@ export function useVerdicts({ where, onAct, onReturn, onChange }) {
       restore(job, previous)
       setToasts((all) => [
         ...all.filter((toast) => toast.id !== id),
-        ...(error.body?.error === 'demo' ? [] : [{ id, error: `Couldn’t save ${job.company}. It is back in ${where}.` }]),
+        ...(error.body?.error === 'demo' ? [] : [{ id, error: kind === 'apply' && reasonOf(error) ? `${job.company} was not recorded: ${reasonOf(error)}` : `Couldn’t save ${job.company}. It is back in ${where}.` }]),
       ])
     })
   }

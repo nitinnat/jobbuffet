@@ -181,14 +181,13 @@ def page(doc):
 def copies(stored):
     """The latest version of each posting's own copy, newest first, with the role it was made for."""
     found = []
-    for path in (resume.folder / 'postings').glob('*'):
-        if entry := layers.latest(path):
-            try:
-                job = stored(entry['posting'])
-            except KeyError:
-                job = {}
-            found.append(dict(posting=entry['posting'], target=entry['target'], number=entry['number'], label=entry['label'],
-                              created=entry['created'], company=job.get('company'), title=job.get('title')))
+    for entry in layers.postings():
+        try:
+            job = stored(entry['posting'])
+        except KeyError:
+            job = {}
+        found.append(dict(posting=entry['posting'], target=entry['target'], number=entry['number'], label=entry['label'],
+                          created=entry['created'], company=job.get('company'), title=job.get('title')))
     return sorted(found, key=lambda entry: entry['created'], reverse=True)
 
 
@@ -247,7 +246,7 @@ def get(path, stored):
     except (ValueError, FileNotFoundError):
         return dict(reason='No such résumé or version.'), 404
     entry = made['edits']['entry']
-    history = [{key: value for key, value in layers.read(folder, n).items() if key != 'layer'} for n in layers.versions(folder)]
+    history = [{key: value for key, value in version.items() if key != 'layer'} for version in layers.history(folder)]
     found = dict(name=made['info']['targetName'], target=job['target'], number=entry['number'] if entry else 0,
                  master=made['info']['version'], document=doc, generated=made['edits']['base'],
                  conflicts=made['edits']['conflicts'], history=history)
@@ -262,9 +261,10 @@ def save(item, stored):
     if (set(item) - {'requestId'} not in map(set, saves)
             or not all(isinstance(item[key], fields[key]) and (type(item[key]) is bool) == (fields[key] is bool) for key in item)):
         raise ValueError('copy body')
-    numbers = layers.versions(folder)
+    history = layers.history(folder)
+    numbers = [entry['number'] for entry in history]
     if item.get('requestId'):
-        for entry in (layers.read(folder, n) for n in numbers):
+        for entry in history:
             if entry.get('requestId') == item['requestId']:
                 return entry, 200
     if item['base'] != (numbers[0] if numbers else 0):

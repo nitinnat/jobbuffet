@@ -1,8 +1,10 @@
 import base64
 import ctypes
-import json
+import os
 import re
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
@@ -14,11 +16,13 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
+import db
+import importer
 import paths
 import quality
 import user
 
-folder = Path('resume-history')
+folder = Path('resumes')
 # PDFium is not thread-safe: every use of it holds this
 pdf_lock = Lock()
 navy = '#142D43'
@@ -32,24 +36,70 @@ def master_pdf():
 
 def save_file(path, content):
     tmp = path.with_suffix('.tmp')
-    tmp.write_bytes(content)
+    with tmp.open('wb') as file:
+        file.write(content)
+        file.flush()
+        os.fsync(file.fileno())
     tmp.replace(path)
+
+
+class Damaged(Exception):
+    """A stored PDF that is missing or no longer the file that was saved."""
+
+
+@contextmanager
+def keeping(name, content):
+    """A transaction that adds a PDF along with what refers to it. The file is in place before the commit, and is removed
+    when that fails."""
+    path, written = folder / name, False
+    try:
+        with db.transaction() as connection:
+            connection.execute('INSERT INTO pdfs VALUES (?, ?)', (name, sha256(content).hexdigest()))
+            folder.mkdir(exist_ok=True)
+            save_file(path, content)
+            written = True
+            yield
+    except BaseException:
+        if written:
+            path.unlink()
+        raise
+
+
+def stored(name):
+    row = db.connect().execute('SELECT sha256 FROM pdfs WHERE file = ?', (name,)).fetchone()
+    path = folder / name
+    if not row or not path.exists():
+        raise Damaged(f'The file {path} is missing. Copy it back from the latest folder in backups/daily.')
+    if sha256(content := path.read_bytes()).hexdigest() != row['sha256']:
+        raise Damaged(f'The file {path} is not the one that was saved. Copy it back from the latest folder in backups/daily.')
+    return content
+
+
+def discard(name):
+    """Deletes a PDF unless a version or an application still refers to it. Call it once the change that let go of it is
+    committed."""
+    with db.transaction() as connection:
+        gone = connection.execute('''DELETE FROM pdfs WHERE file = :name AND file NOT IN (
+            SELECT _pdf FROM resume_versions WHERE _pdf NOTNULL UNION SELECT resumePdf FROM lead_events WHERE resumePdf NOTNULL
+            UNION SELECT file || '.pdf' FROM lead_resumes WHERE file NOTNULL)''', dict(name=name)).rowcount
+    if gone:
+        (folder / name).unlink(missing_ok=True)
 
 
 def record(number, document, label, content, request_id=None):
     entry = dict(number=number, label=label, created=datetime.now(timezone.utc).isoformat(),
                  document=document, requestId=request_id)
-    save_file(folder / f'{number}.pdf', content)
-    save_file(folder / f'{number}.json', json.dumps(entry, ensure_ascii=False, indent=2).encode())
+    name = f'master-{number}.pdf'
+    with keeping(name, content):
+        db.put('resume_versions', entry, _pdf=name)
     save_file(master_pdf(), content)
     return entry
 
 
 def bootstrap():
     """Seeds version 1 from the private original when there is one; a clean clone starts with no versions."""
-    folder.mkdir(exist_ok=True)
-    if not (folder / '1.json').exists() and Path('original.json').exists() and master_pdf().exists():
-        record(1, json.loads(Path('original.json').read_text()), 'Original résumé', master_pdf().read_bytes())
+    if not versions() and (original := importer.document('original')) and master_pdf().exists():
+        record(1, original, 'Original résumé', master_pdf().read_bytes())
 
 
 class Missing(FileNotFoundError):
@@ -63,11 +113,21 @@ def latest():
 
 
 def versions():
-    return sorted((int(p.stem) for p in folder.glob('*.json')), reverse=True)
+    return [row['number'] for row in db.connect().execute('SELECT number FROM resume_versions ORDER BY number DESC').fetchall()]
 
 
 def read(number):
-    return json.loads((folder / f'{number}.json').read_text())
+    if not (found := db.rows('resume_versions', 'WHERE number = ?', number)):
+        raise FileNotFoundError(f'no master version {number}')
+    return found[0]
+
+
+def pdf(number):
+    """The exact PDF saved with a master version."""
+    row = db.connect().execute('SELECT _pdf FROM resume_versions WHERE number = ?', (number,)).fetchone()
+    if not row['_pdf']:
+        raise Damaged(f'Master version {number} was imported without its PDF.')
+    return stored(row['_pdf'])
 
 
 def page_image(page):
@@ -118,8 +178,9 @@ def preview(number=None):
     number = number or numbers[0]
     entry = read(number)
     entry['latest'] = numbers[0]
-    entry['history'] = [{k:v for k,v in read(n).items() if k != 'document'} for n in numbers]
-    with pdf_lock, pdfium.PdfDocument(folder / f'{number}.pdf') as file:
+    entry['history'] = [{k:v for k,v in row.items() if k != 'document'} for row in db.rows('resume_versions', 'ORDER BY number DESC')]
+    content = pdf(number)
+    with pdf_lock, pdfium.PdfDocument(content) as file:
         page = file[0]
         entry['image'] = page_image(page)
         entry['lines'] = [span for span in spans(page) if span['text'].strip()]
@@ -284,7 +345,7 @@ def publish(item):
     if 'restore' in item:
         number=int(item['restore'])
         document=read(number)['document']
-        content=(folder / f'{number}.pdf').read_bytes()
+        content=pdf(number)
         label=f'Restored version {number}'
     else:
         document=clean(item['document'])

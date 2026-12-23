@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { get, post, useResource, useSponsored } from './api'
+import { get, post, reasonOf, useResource, useSponsored } from './api'
 import { verbs } from './actions'
 import { AddRole, addRole, useCapture } from './Capture'
 import Confirm from './Confirm'
@@ -9,6 +9,7 @@ import FollowUps from './FollowUps'
 import Funnel from './Funnel'
 import Modal, { Notice, input, primary, quiet } from './Modal'
 import Toasts from './Toast'
+import useSentResume from './SentResume'
 import Tailor from './Tailor'
 import Triage from './Triage'
 import { Failure, Initial } from './ui'
@@ -224,14 +225,16 @@ function Column({ stage, leads, total, filtered, collapsed, hidden, onToggle, ac
 
 function AppliedPrompt({ lead, notice, onSubmit, onClose }) {
   const [at, setAt] = useState(today)
-  const late = at > today() || notice?.status === 422
+  const [resume, picker] = useSentResume(`mt-1 ${input}`)
+  const refused = notice?.status === 422 && notice.reason
+  const late = at > today() || refused?.startsWith('at must')
   return (
     <Modal label={`Applied to ${lead.company}`} onClose={onClose}>
       <form
         className="rounded-[20px] bg-white p-[22px] shadow-deck"
         onSubmit={(event) => {
           event.preventDefault()
-          onSubmit(at)
+          onSubmit(at, resume)
         }}
       >
         <h2 className="text-[16px] font-semibold tracking-[-0.01em]">When did you apply?</h2>
@@ -257,8 +260,14 @@ function AppliedPrompt({ lead, notice, onSubmit, onClose }) {
             Pick {short(today())} or earlier. Dates follow your timezone in Settings, {zone()}.
           </p>
         )}
+        {picker && (
+          <label className="mt-4 block text-[12px] font-medium text-muted">
+            Résumé you sent
+            {picker}
+          </label>
+        )}
         <div className="mt-3 empty:hidden">
-          <Notice>{notice?.status !== 422 && notice?.error}</Notice>
+          <Notice>{!late && (refused ? `Nothing was recorded: ${refused}` : notice?.error)}</Notice>
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onClose} className={quiet}>
@@ -346,7 +355,7 @@ export default function Pipeline() {
     setNotice(null)
     const failure = await write().then(
       () => null,
-      (error) => ({ id: Date.now(), status: error.status, error: messages[error.status] ?? 'Could not save that change. Try again.' }),
+      (error) => ({ id: Date.now(), status: error.status, reason: reasonOf(error), error: messages[error.status] ?? 'Could not save that change. Try again.' }),
     )
     await load()
     setNotice(failure ?? (done && { id: Date.now(), text: done }))
@@ -618,7 +627,7 @@ export default function Pipeline() {
           lead={find(applying)}
           notice={notice}
           onClose={() => setApplying(null)}
-          onSubmit={(at) => record(find(applying), { type: 'applied', at }).then((saved) => saved && setApplying(null))}
+          onSubmit={(at, resume) => run(() => verbs.apply.save(find(applying), { at, lead: find(applying), resume })).then((saved) => saved && setApplying(null))}
         />
       )}
       {adding && (
@@ -630,7 +639,7 @@ export default function Pipeline() {
           onSubmit={(fields, applied) =>
             run(async () => {
               const lead = await addRole(fields)
-              if (applied) await post(address(lead, 'event'), { type: 'applied', at: applied, version: lead.version ?? 0 })
+              if (applied) await verbs.apply.save(lead, { at: applied === today() ? undefined : applied, lead })
             }).then((saved) => saved && setAdding(false))
           }
         />

@@ -5,13 +5,13 @@ from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone
 from html import unescape
-from pathlib import Path
 from threading import Lock, Thread
 from time import sleep
 from urllib.parse import quote, quote_plus, urljoin, urlsplit
 from xml.etree import ElementTree
 
 import companies
+import db
 import dol
 import importer
 import llm
@@ -19,15 +19,13 @@ from jev_client import choice, noul
 import outbound
 import paths
 import people
-import resume
 import scored
 import sponsors
 import store
 import triage
 
-config = dict(workers=8, gdelt_gap=5.5, gdelt_waits=(15, 30, 60), articles=40, filings=8, forms=6, years=6, input=8000, history=60, hn=40,
+config = dict(workers=8, gdelt_gap=5.5, gdelt_waits=(15, 30, 60), articles=40, filings=8, forms=6, years=6, input=8000, hn=40,
               posts=8, repos=3, young=90, new=365, sec_limit=40 << 20, icon=48 << 10, jev=dict(pick=0.8, news=(0.2, 0.65), sign=0.85, options=6))
-folder = Path('vetted')
 route = re.compile(r'/vet(?:/([a-z0-9-]{1,80})(?:/(refresh|read))?)?')
 # business, company and enterprise on Wikidata: an entity counts as a company when it is an instance of one or a subclass
 business = ('Q4830453', 'Q783794', 'Q6881511')
@@ -936,19 +934,13 @@ def linkable(value):
     return [linkable(item) for item in value] if isinstance(value, list) else value
 
 
-def path_of(key):
-    return folder / f'{key}.json'
-
-
 def load(key):
-    found = path_of(key)
-    return json.loads(found.read_text()) if found.exists() else None
+    return next(iter(db.rows('reports', 'WHERE key = ?', key)), None)
 
 
-@store.locked
 def save(dossier):
-    folder.mkdir(exist_ok=True)
-    resume.save_file(path_of(dossier['key']), json.dumps(dossier, ensure_ascii=False, indent=1).encode())
+    with db.transaction():
+        db.put('reports', dossier)
 
 
 def timeline(dossier):
@@ -1084,29 +1076,8 @@ def entry(dossier):
                 started=dossier['started'], finished=dossier['finished'])
 
 
-def migrate():
-    """Dossiers built before identities were checked: one whose Wikidata item is not the company's site is cleared, and
-    one keyed by name moves to its site's key, so "podium" and "podium.com" are one dossier. Each original is copied to
-    vetted/backup-<time>/ first."""
-    backup = folder / f"backup-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}"
-    for file in sorted(folder.glob('*.json')) if folder.exists() else []:
-        dossier = json.loads(file.read_text())
-        found, domain = dossier['sections'].get('wiki') or {}, dossier['identity'].get('domain')
-        unverified = found.get('status') == 'ok' and not (domain and host((found.get('website') or {}).get('value') or '') == domain)
-        key = slug(domain) if domain else dossier['key']
-        if not unverified and key == dossier['key']:
-            continue
-        backup.mkdir(parents=True, exist_ok=True)
-        resume.save_file(backup / file.name, file.read_bytes())
-        file.unlink()
-        if not unverified and not path_of(key).exists():
-            save(dict(dossier, key=key))
-        print('[vet.migrate]', dossier['key'], 'cleared (unverified Wikidata match)' if unverified else f'moved to {key}', 'backup', backup)
-
-
 def history():
-    rows = [json.loads(file.read_text()) for file in folder.glob('*.json')] if folder.exists() else []
-    return sorted((entry(row) for row in rows), key=lambda row: row['started'], reverse=True)[:config['history']]
+    return [entry(row) for row in db.rows('reports', 'ORDER BY started DESC')]
 
 
 def evidence_lines(dossier):
@@ -1184,11 +1155,14 @@ def post(url, item):
         if dossier['status'] != 'done':
             return dict(error='the dossier is still being built'), 409
         try:
-            dossier['read'] = ai_read(dossier)
+            read = ai_read(dossier)
         except llm.Unavailable as error:
             return dict(error=str(error)), 503
         except llm.Rejected as error:
             return dict(error=f'The model answer was unusable ({error}).'), 502
-        save(dossier)
-        return dossier['read'], 200
+        with store.lock:
+            # a rebuild started while the model was reading has its own facts
+            if load(match[1])['started'] == dossier['started']:
+                save(dict(dossier, read=read))
+        return read, 200
     return dict(error='unknown action'), 404

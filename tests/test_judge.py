@@ -4,11 +4,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+import db
 import eligibility
 import fixtures
 import judge
 import llm
-import resume
 import score
 import server
 from test_llm import KEY, Providers
@@ -70,12 +70,11 @@ def copies(*rows):
 class Fixture(Providers):
     def setUp(self):
         super().setUp()
-        resume.folder.mkdir()
-        (resume.folder / '3.json').write_text(json.dumps(MASTER))
         Path('research').mkdir()
         Path('research/RESEARCH.md').write_text(FACTS)
         Path('preferences.json').write_text(json.dumps(PREFERENCES))
         Path('leads.json').write_text(json.dumps([dict(id='lead', company='Initech', title='Engineer', notes=' '.join(LEAKS))]))
+        fixtures.master(3, MASTER)
         judge.cache.clear()
         judge.state.update(pool=None, pending=None, error=None)
 
@@ -110,7 +109,7 @@ class Profile(Fixture):
         document['headline'] = 'Senior AI Engineer | 9 years building agent platforms'
         document['sections'][0]['blocks'].append(dict(kind='role', text='Staff Engineer, Contoso AI ($3B fintech)', date='2019 - 2021'))
         document['sections'][2]['blocks'] = [dict(kind='paragraph', text='Python, 5 years LangGraph, 10+ years Python, MCP')]
-        (resume.folder / '3.json').write_text(json.dumps(figures))
+        fixtures.master(3, figures)
         self.assertEqual(judge.profile().splitlines()[:6], [
             'Senior AI Engineer',
             'EXPERIENCE',
@@ -170,7 +169,7 @@ class Profile(Fixture):
             self.assertEqual(judge.scrub(line, 'Avery Quill'), expected)
 
     def test_works_without_local_data(self):
-        (resume.folder / '3.json').unlink()
+        db.connect().execute('DELETE FROM resume_versions')
         Path('preferences.json').unlink()
         self.assertEqual(judge.profile(), 'PREFERENCES\nLevel: senior or staff individual contributor.\nPreferred locations: Remote, NYC, Seattle, Bay Area, Boston.')
 
@@ -213,7 +212,7 @@ class Cache(Fixture):
         llm.update(dict(models=dict(anthropic='claude-sonnet-5-5')))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
         self.assertEqual(json.loads(judge.path.read_text())[CREATIVE['id']]['model'], 'claude-sonnet-5-5')
-        (resume.folder / '3.json').write_text(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust'))
+        fixtures.master(3, json.loads(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust')))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
         Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='opt'))))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
@@ -229,17 +228,17 @@ class Cache(Fixture):
                                                 for block in section['blocks']])
                           for section in MASTER['document']['sections']]))
             reworded['document']['sections'][2]['blocks'][0]['text'] = 'Kubernetes, LangGraph,  Python, 12 000 QPS'
-            (resume.folder / '3.json').write_text(json.dumps(reworded))
+            fixtures.master(3, reworded)
             Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, locations=['Remote'], floor='changed')))
             self.assertEqual(self.run_judge(), 0, mode)
             self.assertFalse(any(item['judge']['stale'] for item in self.ranked()[1].values()), mode)
-            (resume.folder / '3.json').write_text(json.dumps(MASTER))
+            fixtures.master(3, MASTER)
             Path('preferences.json').write_text(json.dumps(PREFERENCES))
 
     def test_a_skills_or_status_change_refreshes_in_pool_order_within_the_daily_slice(self):
         self.run_judge()
         before = len(self.fake.seen)
-        for change in (lambda: (resume.folder / '3.json').write_text(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust')),
+        for change in (lambda: fixtures.master(3, json.loads(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust'))),
                        lambda: Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='citizen'))))):
             change()
             llm.usage_path.unlink()

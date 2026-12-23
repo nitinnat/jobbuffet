@@ -81,10 +81,12 @@ export function Initial({ name, size = 28, radius = 8 }) {
   )
 }
 
-export function Failure({ what, retry, dark }) {
+export function Failure({ what, reason, retry, dark }) {
   return (
     <div className="flex h-full min-h-28 flex-col items-center justify-center gap-3 text-center" role="alert">
-      <p className={dark ? 'text-deck-body' : 'text-muted'}>Couldn’t load {what}.</p>
+      <p className={`max-w-[60ch] break-words ${dark ? 'text-deck-body' : 'text-muted'}`}>
+        Couldn’t load {what}.{reason && ` ${reason}`}
+      </p>
       <button
         onClick={retry}
         className={`rounded-full px-4 py-1.5 font-semibold transition-colors ${

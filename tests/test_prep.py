@@ -51,13 +51,12 @@ class Server(unittest.TestCase):
         for name, value in {'sponsors.json': SPONSORS, 'openings.json': dict(jobs=JOBS), 'leads.json': LEADS,
                             'opportunity-decisions.json': {}}.items():
             Path(name).write_text(json.dumps(value))
-        Path('resume-history').mkdir()
         self.publish(1, master())
         self.httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)
         self.addCleanup(self.httpd.server_close)
 
     def publish(self, number, document):
-        Path(f'resume-history/{number}.json').write_text(json.dumps(dict(document=document)))
+        fixtures.master(number, dict(document=document))
 
     def request(self, path, body=None):
         Thread(target=self.httpd.handle_request, daemon=True).start()
@@ -208,7 +207,7 @@ class Routes(Server):
         self.assertEqual(self.request('/prep/roles/nobody', dict(notes='x'))[0], 404)
 
     def test_the_prep_file_comes_back_equal_and_an_update_survives_a_restart(self):
-        Path('prep.json').write_text(json.dumps(dict(stories=dict(s=dict(bullet='b', version=1)), practice=dict(p=dict(rating='ok', count=1)))))
+        fixtures.imported('prep', dict(stories=dict(s=dict(bullet='b', version=1)), practice=dict(p=dict(rating='ok', count=1))))
         self.assertEqual(prep.load(), dict(stories=dict(s=dict(bullet='b', version=1)), companies={}, practice=dict(p=dict(rating='ok', count=1))))
         self.request('/prep/practice/b-conflict', dict(rating='work'))
         before = prep.load()

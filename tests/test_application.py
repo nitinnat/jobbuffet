@@ -11,16 +11,25 @@ from unittest import mock
 import pypdfium2 as pdfium
 
 import application
+import db
 import fixtures
 import kit
 import pipeline
 import resume
 import server
+import user
 from test_resume import bullet, fixture, fixture_summary, plainer, sound
 
 HEADERS = {'Host': 'localhost:8741', 'Origin': 'http://localhost:8741', 'Content-Type': 'application/json'}
 JOB = dict(id='gh-initech-1', company='Initech AI', title='Senior Agent Engineer (Remote)', url='https://example.com/initech/1',
            location='Remote', description='Build agent platforms in Python and SQL.')
+
+
+def kept():
+    """The sent copies in resumes/, each with its row."""
+    files = sorted(path.name for path in resume.folder.iterdir())
+    assert files == [row['file'] for row in db.connect().execute('SELECT file FROM pdfs ORDER BY file')]
+    return [name for name in files if not name.startswith('master-')]
 
 
 def text(pdf):
@@ -40,15 +49,13 @@ class Http(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.object(resume, 'folder', Path('history').absolute()))
         self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf').absolute()))
-        resume.folder.mkdir()
         self.enterContext(fixtures.targets())
         fixture_summary(self)
-        self.publish(1, fixture([bullet(sound), bullet(plainer)]))
         Path('leads.json').write_text('[]')
         Path('opportunity-decisions.json').write_text('{}')
         Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=[JOB])))
+        self.publish(1, fixture([bullet(sound), bullet(plainer)]))
         self.server = HTTPServer(('127.0.0.1', 0), server.Dashboard)
         Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -127,10 +134,10 @@ class Sent(Http):
         self.assertEqual(lead['events'][-1]['note'], f'Résumé: {kit.profiles["genai"]["name"]}, one page, master v1')
         status, pdf, response = self.call('GET', f'/applications/{record["file"]}.pdf')
         self.assertEqual(status, 200)
-        self.assertEqual(response.getheader('Content-Disposition'), f'attachment; filename="{record["fileName"]}"')
+        self.assertEqual(response.getheader('Content-Disposition'), f'inline; filename="{record["fileName"]}"')
         self.assertIn('Ada Example', text(pdf))
         self.assertEqual(self.apply('r1', resume=self.choice)[1], lead)
-        self.assertEqual(len(list(application.folder.iterdir())), 1)
+        self.assertEqual(kept(), [f'{lead["sent"][0]["file"]}.pdf'])
 
     def test_the_pinned_master_version_is_the_one_built(self):
         self.publish(2, fixture([bullet(sound.replace('40 minutes', '12 minutes')), bullet(plainer)]))
@@ -142,41 +149,73 @@ class Sent(Http):
     def test_undo_removes_the_stored_copy(self):
         lead = self.apply('r1', resume=self.choice)[1]
         self.assertEqual(self.call('POST', f'/leads/{JOB["id"]}/undo', dict(requestId='r1', version=lead['version']))[0], 200)
-        self.assertEqual(list(application.folder.iterdir()), [])
+        self.assertEqual(kept(), [])
         self.assertEqual(self.call('GET', f'/applications/{lead["sent"][0]["file"]}.pdf')[0], 404)
 
     def test_undo_keeps_the_stored_copy_when_the_save_fails(self):
         lead = self.apply('r1', resume=self.choice)[1]
         with mock.patch.object(pipeline, 'save', side_effect=OSError('disk full')), self.assertRaises(OSError):
             pipeline.post(f'/leads/{JOB["id"]}/undo', dict(requestId='r1', version=lead['version']), sent=application)
-        self.assertEqual(len(list(application.folder.iterdir())), 1)
+        self.assertEqual(kept(), [f'{lead["sent"][0]["file"]}.pdf'])
 
     def test_an_invalid_applied_date_stores_no_resume(self):
         self.assertEqual(self.apply('r1', resume=self.choice, at='2099-01-01')[0], 422)
-        self.assertEqual(list(application.folder.glob('*')), [])
+        self.assertEqual(kept(), [])
         self.assertEqual(pipeline.load(), [])
 
     def test_a_failed_save_stores_no_resume(self):
         with mock.patch.object(pipeline, 'save', side_effect=OSError('disk full')), self.assertRaises(OSError):
             pipeline.post(f'/leads/{JOB["id"]}/apply', dict(requestId='r1', job=JOB, resume=self.choice), sent=application)
-        self.assertEqual(list(application.folder.glob('*')), [])
+        self.assertEqual(kept(), [])
 
     def test_deleting_a_lead_deletes_its_stored_copies(self):
         lead = self.apply('r1', resume=self.choice)[1]
         self.assertEqual(self.call('POST', '/leads', dict(id=JOB['id'], version=lead['version'], deleted=True))[0], 204)
         self.assertEqual(pipeline.load(), [])
-        self.assertEqual(list(application.folder.iterdir()), [])
+        self.assertEqual(kept(), [])
 
     def test_a_resume_that_cannot_be_rebuilt_records_nothing(self):
         for choice in [dict(self.choice, version=9), dict(self.choice, target='nope'), dict(self.choice, length='tiny'),
                        dict(self.choice, version='1'), 'genai']:
             self.assertEqual(self.apply('r1', resume=choice)[0], 422, choice)
         self.assertEqual(pipeline.load(), [])
-        self.assertFalse(application.folder.exists())
+        self.assertEqual(kept(), [])
 
     def test_apply_without_a_resume_still_works(self):
         status, lead, _ = self.apply('r1')
         self.assertEqual((status, lead['stage'], lead['events'][-1]['note'], 'sent' in lead), (200, 'Applied', '', False))
+
+    def test_the_event_names_the_exact_pdf_through_a_restart(self):
+        lead = self.apply('r1', resume=self.choice)[1]
+        name = lead['events'][-1]['resumePdf']
+        self.assertEqual((name, [event.get('resumePdf') for event in lead['events'][:-1]]), (lead['sent'][0]['file'] + '.pdf', [None]))
+        content = self.call('GET', f'/applications/{name}')[1]
+        self.publish(2, fixture([bullet(plainer)]))
+        db.ready.clear()
+        self.assertEqual(pipeline.load()[0]['events'], lead['events'])
+        self.assertEqual(self.call('GET', f'/applications/{name}')[1], content)
+        (resume.folder / name).write_bytes(content + b' ')
+        self.assertEqual(self.call('GET', f'/applications/{name}')[0], 500)
+
+    def test_the_master_or_a_target_is_kept_as_it_was_chosen(self):
+        lead = self.apply('r1', resume=dict(kind='master'))[1]
+        self.assertEqual(self.call('GET', f'/applications/{lead["events"][-1]["resumePdf"]}')[1], resume.pdf(1))
+        self.assertEqual((lead['sent'][0]['fileName'], lead['events'][-1]['note']), ('latest.pdf', 'Résumé: Master résumé, master v1'))
+        lead = self.call('POST', f'/leads/{JOB["id"]}/undo', dict(requestId='r1', version=lead['version'])) and self.apply('r2', resume=dict(kind='target', target='genai'))[1]
+        self.assertEqual((lead['sent'][0]['target'], lead['sent'][0]['fileName']), ('genai', user.file_stem('genai', 'one-page') + '.pdf'))
+        self.assertEqual((kept(), resume.versions(), bool(resume.pdf(1))), ([lead['events'][-1]['resumePdf']], [1], True))
+
+    def test_auto_keeps_the_tailored_resume_and_never_blocks_an_application(self):
+        lead = self.apply('r1', resume='auto')[1]
+        self.assertEqual((lead['sent'][0]['fileName'], len(kept())), ('Ada-Example-Initech-AI-Senior-Agent-Engineer.pdf', 1))
+        self.call('POST', f'/leads/{JOB["id"]}/undo', dict(requestId='r1', version=lead['version']))
+        with mock.patch.object(kit, 'tailor', side_effect=ValueError('Content exceeds one page')):
+            lead = self.apply('r2', resume='auto')[1]
+        self.assertEqual((lead['stage'], 'sent' in lead, 'resumePdf' in lead['events'][-1], kept()), ('Applied', False, False, []))
+
+    def test_a_pdf_something_else_refers_to_is_not_deleted(self):
+        resume.discard('master-1.pdf')
+        self.assertTrue(resume.pdf(1))
 
     def test_stored_copy_is_not_editable_or_served_elsewhere(self):
         lead = self.apply('r1', resume=self.choice)[1]

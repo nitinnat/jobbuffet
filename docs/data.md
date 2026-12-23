@@ -23,12 +23,19 @@ Everything you create is in one folder, `DATA_DIR`. The app is moving it from JS
 | AI | `judgments`, `screens`, `cascade_reads`, `usage` |
 | People and companies | `connections`, `conversations`, `team_reads`, `companies`, `contacts`, `captures`, document `network` |
 | Preparation | `answer_drafts`, `answer_edits`, `prep_stories`, `prep_companies`, `prep_practice`, `prep_questions` |
-| Company reports | `reports` |
-| Résumé | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
+| Company reports (in the database) | `reports` |
+| Résumé (in the database) | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
 | Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings |
 | Research the app does not show yet | `research_jobs`, `research_sources`, `community_notes`, `research_updates`, `feedback`, `opportunity_evidence` |
 
-`lead_events.resumePdf` is for the exact PDF sent with an application; nothing fills it yet.
+## Résumé PDFs
+
+A row of `pdfs` names a file in `resumes/` and holds its SHA-256. `resume.keeping` writes the file and then commits the row together with what refers to it, and removes the file if that fails, so a row never lacks its PDF. `resume.stored` checks the hash on every read: a file that is missing or altered is an error that names it, and is never served.
+
+- `master-<number>.pdf` is a master version, exactly as published. `resume_versions._pdf` names it.
+- `<hash>.pdf` is the résumé sent with one application. `lead_events.resumePdf` on its `applied` event names it, and `lead_resumes` holds its file name, target and master version and the posting as it was. Undoing the application or deleting the role deletes it, unless something else refers to it.
+
+Versions of a target's or a role's own edits are rows of `resume_layers`; their PDFs are rendered when asked for.
 
 ## Importing
 

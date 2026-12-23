@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -159,8 +160,8 @@ class Import(Folder):
         Path('judgments.json').write_text('{"a": ')
         with self.assertRaisesRegex(importer.Refused, 'judgments.json'):
             importer.run(['openings', 'decisions', 'judgments'])
-        stored = [row['store'] for row in db.connect().execute('SELECT store FROM imports')]
-        self.assertEqual((stored.count('leads'), 'judgments' in stored, 'openings' in stored), (1, False, False))
+        done = {row['store'] for row in db.connect().execute('SELECT store FROM imports')}
+        self.assertEqual(done, {name for name, found in importer.stores.items() if found.ported})
         self.write('leads.json', [LEAD, LEAD])
         Path('jobbasaur.db').unlink()
         db.here.path = None
@@ -169,8 +170,21 @@ class Import(Folder):
             pipeline.load()
 
     def test_every_store_comes_back_from_its_tables(self):
-        resume.folder.mkdir()
         fixtures.install(Path.cwd())
+        resume.record(2, dict(name='Ada'), 'Second', b'%PDF second')
+        for number in (1, 2):
+            self.write(f'resume-history/{number}.json', resume.read(number))
+            shutil.copy(f'resumes/master-{number}.pdf', f'resume-history/{number}.pdf')
+        Path('resume-history/3.pdf').write_bytes(b'%PDF never published')
+        lead = dict(id='gh-9', events=[dict(at=None, type='saved', note=''), dict(at='2026-12-01', type='applied', note='', request='r1')], interviews=[],
+                    sent=[dict(file='abc', fileName='R.pdf', version=1, request='r1')])
+        self.write('leads.json', [lead])
+        Path('applications').mkdir()
+        Path('applications/abc.pdf').write_bytes(b'%PDF sent')
+        shutil.rmtree('resumes')
+        Path('jobbasaur.db').unlink()
+        db.here.path = None
+        db.ready.clear()
         keyed = {'judgments.json': ('judgments', dict(j=dict(fit='good', score=71, handsOn=True, flags=[], evidence={}, at='2026-12-01'))),
                  'screens.json': ('screens', dict(j=dict(fit='good', level=2.0, poor=0.0, handsOn=0.9, open=1.0))),
                  'cascade.json': ('cascade_reads', dict(k=dict(at='2026-12-01', model='m', level=0.5))),
@@ -200,11 +214,14 @@ class Import(Folder):
         self.assertEqual((db.keyed('companies'), db.lists('contacts', '_company')),
                          (dict(initech=dict(target=True, version=2), hooli=dict(note='x', contacts=[])), dict(initech=[contact])))
         self.assertEqual(db.rows('reports'), [json.loads(Path('vetted/acme.json').read_text())])
-        self.assertEqual(db.rows('resume_versions'), [json.loads(Path('resume-history/1.json').read_text())])
+        self.assertEqual(db.rows('resume_versions'), [json.loads(Path(f'resume-history/{number}.json').read_text()) for number in (1, 2)])
         self.assertEqual(db.connect().execute('SELECT _copy, number FROM resume_layers').fetchone()[:], ('targets/genai', 1))
-        self.assertEqual(Path('resumes/master-1.pdf').read_bytes(), Path('resume-history/1.pdf').read_bytes())
+        self.assertEqual([resume.pdf(1), resume.pdf(2), resume.stored('abc.pdf')],
+                         [Path(name).read_bytes() for name in ('resume-history/1.pdf', 'resume-history/2.pdf', 'applications/abc.pdf')])
+        self.assertEqual(sorted(path.name for path in Path('resumes').iterdir()), ['abc.pdf', 'master-1.pdf', 'master-2.pdf'])
+        self.assertEqual(pipeline.load(), [dict(lead, events=[lead['events'][0], dict(lead['events'][1], resumePdf='abc.pdf')])])
         self.assertEqual([self.count(table) for table in ('captures', 'answer_drafts', 'answer_edits', 'prep_stories', 'prep_practice', 'studio_edits', 'pdfs')],
-                         [2, 1, 1, 1, 1, 1, 1])
+                         [2, 1, 1, 1, 1, 1, 3])
         self.assertEqual(db.document('preferences'), json.loads(Path('preferences.json').read_text()))
         self.write('notes-of-mine.json', {})
         self.assertEqual(importer.unknown(), ['Jordan-Sample-Resume.pdf', 'notes-of-mine.json'])
@@ -248,7 +265,7 @@ class Backups(Folder):
         self.assertEqual([backup.daily(day), backup.daily(day + timedelta(hours=5))], [True, False])
         saved = backup.folder / '2026-12-01'
         self.assertEqual(sorted(path.relative_to(saved).as_posix() for path in saved.rglob('*') if path.is_file()),
-                         ['jobbasaur.db', 'preferences.json', 'resumes/a.pdf', 'vetted/acme.json'])
+                         ['jobbasaur.db', 'preferences.json', 'resumes/a.pdf'])
         for n in range(1, 16):
             backup.daily(day + timedelta(days=n))
         self.assertEqual([path.name for path in sorted(backup.folder.iterdir())], [f'2026-12-{n:02}' for n in range(3, 17)])

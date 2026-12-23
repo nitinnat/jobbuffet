@@ -251,15 +251,12 @@ class Concurrent(Http):
 
 class Master(Http):
     def test_download_is_the_latest_committed_version(self):
-        resume.folder.mkdir()
+        self.assertEqual(self.call('GET', '/resume')[0], 404)
         for number in (1, 2):
-            resume.save_file(resume.folder / f'{number}.pdf', b'%PDF version ' + bytes([48 + number]))
-            resume.save_file(resume.folder / f'{number}.json', b'{}')
-        resume.save_file(resume.folder / '3.pdf', b'%PDF never committed')
+            resume.record(number, {}, 'Fixture', b'%PDF version ' + bytes([48 + number]))
+        resume.save_file(resume.folder / 'master-3.pdf', b'%PDF never committed')
         resume.save_file(resume.master_pdf(), b'%PDF stale master')
         self.assertEqual(self.call('GET', '/resume'), (200, b'%PDF version 2'))
-        shutil.rmtree(resume.folder)
-        self.assertEqual(self.call('GET', '/resume')[0], 404)
 
 
 class Legacy(test_pipeline.Store):
@@ -332,7 +329,7 @@ print(json.dumps(found))
             self.assertEqual(found['/pipeline/summary'][1]['total'], 0)
             self.assertEqual((found['/document'][1], found['/preferences'][1]), (dict(latest=None, history=[]), {}))
             self.assertEqual((found['/prep'][1]['master'], found['/prep'][1]['stories'], found['/prep'][1]['roles']), (None, [], []))
-            self.assertEqual(sorted(path.name for path in Path(data, 'resume-history').iterdir()), [])
+            self.assertFalse(Path(data, 'resumes').exists() and list(Path(data, 'resumes').iterdir()))
             self.assertEqual(sorted(code.rglob('*')), shipped)
 
 

@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import unquote
 from uuid import uuid4
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import db
 import importer
+import resume
 import store
 import user
 
@@ -438,7 +440,8 @@ def get(url, now=None):
 
 def apply(leads, lead, lead_id, item, now, posting, sent):
     """Creates the lead if needed and records the application in one write. A retry with the same requestId changes
-    nothing, so an interrupted request can be resent. With `resume`, the résumé sent is kept with the lead."""
+    nothing, so an interrupted request can be resent. With `resume`, the résumé sent is kept with the lead: its PDF is
+    returned as a name and content, for the caller to store in the same transaction."""
     stamp(item.get('at'), now)
     if lead is None:
         job = item.get('job', {})
@@ -449,11 +452,15 @@ def apply(leads, lead, lead_id, item, now, posting, sent):
         lead['events'] = []
         record(lead, 'saved', now, request=item['requestId'])
         leads.insert(0, lead)
-    kept = item.get('resume') and sent.keep(lead, item['resume'], item['requestId'])
+    kept, content = item.get('resume') and sent.keep(lead, item['resume'], item['requestId']) or (None, None)
     if kept:
         lead.setdefault('sent', []).append(kept)
     record(lead, 'applied', now, item.get('at'), sent.note(kept) if kept else '', request=item['requestId'])
-    return lead
+    if not kept:
+        return lead, None
+    pdf = f'{kept["file"]}.pdf'
+    lead['events'][-1]['resumePdf'] = pdf
+    return lead, (pdf, content)
 
 
 def undo(leads, lead, item):
@@ -483,7 +490,7 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
     lead = find(leads, match[1])
     if not lead and match[2] != 'apply':
         return dict(error='unknown lead'), 404
-    dropped = []
+    dropped, pdf = [], None
     try:
         if not isinstance(item, dict):
             raise ValueError('body must be an object')
@@ -498,7 +505,7 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
         if lead and item.get('version', lead.get('version', 0)) != lead.get('version', 0):
             raise LookupError('changed elsewhere')
         if match[2] == 'apply':
-            lead = apply(leads, lead, unquote(match[1]), item, now, posting, sent)
+            lead, pdf = apply(leads, lead, unquote(match[1]), item, now, posting, sent)
         elif match[2] == 'undo':
             lead, dropped = undo(leads, lead, item)
         elif match[2] == 'interview':
@@ -518,14 +525,8 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
         return dict(error=str(error)), 422
     if not lead.get('deleted'):
         lead['version'] = lead.get('version', 0) + 1
-    try:
+    with resume.keeping(*pdf) if pdf else nullcontext():
         save(leads)
-    except Exception:
-        if match[2] == 'apply':
-            for kept in lead.get('sent', []):
-                if kept['request'] == item['requestId']:
-                    sent.drop(kept)
-        raise
     for kept in dropped:
         sent.drop(kept)
     print('[pipeline.post]', match[2], lead['id'], item.get('type') or item.get('action'), 'stage', lead.get('stage'))

@@ -255,7 +255,7 @@ def library():
     entry = resume.read(latest)
     located = quality.located(entry['document'])
     items = [dict(key='master', name='Master résumé', detail=entry['label'], version=latest, created=entry['created'], fileName=user.file_stem('Resume') + '.pdf',
-                  pages=pages((resume.folder / f'{latest}.pdf').read_bytes()), gate=gate([v['text'] for v in located], located))]
+                  pages=pages(resume.pdf(latest)), gate=gate([v['text'] for v in located], located))]
     for key, profile in profiles.items():
         item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], None
         for length, field in (('short', 'pages'), ('long', 'longPages')):

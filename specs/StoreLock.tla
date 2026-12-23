@@ -2,7 +2,7 @@
 (* Read-modify-write of the stores through store.lock (store.py), the re-entrant lock every writer holds.
    A JSON store is read whole, one record changes and the file is replaced through a fixed temporary name
    (resume.save_file, llm.save_private), so two unlocked writers of one file can lose a record or collide on its `.tmp`.
-   A store in the database (Tables) is read whole too and pipeline.save makes its table equal to the changed list in one
+   A store in the database (Tables) is read too, and pipeline.save or resume.record writes what changed in one
    transaction: no `.tmp`, but the read comes before the transaction, so an unlocked writer can still lose a record. SQLite's
    own write lock is left out: db.transaction takes store.lock first, so it is only ever waited on by another process.
    A record's content is the set of writes that reached it and its version.
@@ -11,8 +11,9 @@
      lead2           POST /leads/r2/event, no version sent: pipeline.post
      pref            POST /preferences from the version the client read: server.Dashboard.write
      pub1, pub2      résumé publish on the base the editor opened: server.publish, writing version base + 1
-                     (resume.publish); a restore that updates the targets writes their edit layers (editor.align) inside
-                     the same hold, files no other writer here touches
+                     (resume.publish) with its PDF, a file no other version uses and gone again if the transaction fails
+                     (resume.keeping); a restore that updates the targets writes their edit layers (editor.align) inside
+                     the same hold, rows no other writer here touches
      judgeA, judgeB  the fit judge's two saves of judgments.json (judge.save), from rows it read at the start of its run
                      (judge.load) and kept since. judge.start lets one judge run at a time (JudgeCache.tla), and nothing
                      else writes judgments.json, so it is a single writer.
@@ -25,7 +26,7 @@ Writes == {"lead1a", "lead1b", "lead2", "pref", "pub1", "pub2", "judgeA", "judge
 Requests == Active \ {"judgeA", "judgeB"}
 Judge == Active \cap {"judgeA", "judgeB"}
 Files == {"leads", "preferences", "history", "judgments"}
-Tables == {"leads"}
+Tables == {"leads", "history"}
 Recs == {"r1", "r2", "p", "v", "a", "b"}
 File == [lead1a |-> "leads", lead1b |-> "leads", lead2 |-> "leads", pref |-> "preferences", pub1 |-> "history",
          pub2 |-> "history", judgeA |-> "judgments", judgeB |-> "judgments"]
@@ -93,7 +94,7 @@ Read(w) ==
 \* the store as read, with this write's record changed, version + 1
 Changed(w) == [seen[w] EXCEPT ![Rec[w]] = [ver |-> @.ver + 1, by |-> @.by \cup {w}]]
 
-\* pipeline.save: one transaction
+\* pipeline.save, resume.record: one transaction
 Commit(w) ==
     /\ pc[w] = "commit"
     /\ content' = [content EXCEPT ![File[w]] = Changed(w)]

@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import socket
+import sqlite3
 import tempfile
 import unittest
 from datetime import date
@@ -17,6 +18,7 @@ import pypdfium2.raw as pdfium_c
 from PIL import Image
 from reportlab.lib.utils import simpleSplit
 
+import db
 import fixtures
 import kit
 import quality
@@ -153,7 +155,13 @@ class Gate(unittest.TestCase):
         self.assertEqual([fact['at'] for fact in quality.facts(variant, quality.strings(master))], ['summary', '0.1', '0.1'])
 
 
-class Tailoring(unittest.TestCase):
+class Empty(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+
+
+class Tailoring(Empty):
     def tailor(self, doc, **profile):
         profile = dict(name='Billing', focus='ledger invoice', projects=['query-eval'], question='', **profile)
         with (mock.patch.object(resume, 'read', return_value=dict(document=copy.deepcopy(doc))),
@@ -250,9 +258,9 @@ class Targets(unittest.TestCase):
 class PersonaMaster(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
-        cls.enterClassContext(mock.patch.object(resume, 'folder', cls.folder))
-        cls.enterClassContext(mock.patch.object(resume, 'master_pdf', lambda: cls.folder / 'latest.pdf'))
+        cls.addClassCleanup(os.chdir, os.getcwd())
+        os.chdir(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        cls.enterClassContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf')))
         cls.master = fixtures.load('original.json')
         resume.record(1, cls.master, 'Original résumé', resume.render(cls.master))
 
@@ -295,9 +303,9 @@ class PersonaMaster(unittest.TestCase):
 
 class Publishing(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.object(resume, 'folder', self.folder))
-        self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: self.folder / 'latest.pdf'))
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf')))
         self.doc = fixture([bullet(sound), bullet(plainer)])
         resume.record(1, self.doc, 'Fixture', resume.render(self.doc))
 
@@ -309,6 +317,41 @@ class Publishing(unittest.TestCase):
             resume.publish(self.edited('Moved meter ingestion to an event queue that seamlessly bills late readings.'))
         self.assertEqual(resume.versions(), [1])
         self.assertEqual(resume.publish(self.edited(plainer+' Verified on one region first.'))['number'], 2)
+
+    def test_every_version_keeps_its_exact_pdf_and_restores_from_it(self):
+        first = resume.pdf(1)
+        resume.publish(self.edited(plainer+' Verified on one region first.'))
+        self.assertNotEqual(resume.pdf(2), first)
+        self.assertEqual(resume.publish(dict(base=2, restore=1))['label'], 'Restored version 1')
+        db.ready.clear()
+        self.assertEqual((resume.pdf(3), resume.read(3)['document'], resume.versions()), (first, resume.read(1)['document'], [3, 2, 1]))
+
+    def test_a_failed_write_leaves_no_version_no_row_and_no_file(self):
+        for broken in (mock.patch.object(db, 'put', side_effect=OSError('disk full')), mock.patch.object(resume, 'save_file', side_effect=OSError('disk full'))):
+            with broken, self.assertRaises(OSError):
+                resume.record(2, self.doc, 'Fixture', b'%PDF second')
+            self.assertEqual((resume.versions(), [path.name for path in resume.folder.iterdir()]), ([1], ['master-1.pdf']))
+        self.assertEqual(db.connect().execute('SELECT count(*) FROM pdfs').fetchone()[0], 1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            resume.record(1, self.doc, 'Again', b'%PDF another')
+        self.assertTrue(resume.pdf(1))
+
+    def test_a_missing_or_altered_pdf_is_reported_and_never_served(self):
+        path = resume.folder / 'master-1.pdf'
+        content = path.read_bytes()
+        for damage, reason in ((lambda: path.write_bytes(content + b' '), 'not the one that was saved'), (path.unlink, 'is missing')):
+            damage()
+            httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)
+            self.addCleanup(httpd.server_close)
+            for url, body in (('/resume', None), ('/document', None), ('/resume/library', None), ('/document', dict(base=1, restore=1))):
+                Thread(target=httpd.handle_request, daemon=True).start()
+                request = Request(f'http://127.0.0.1:{httpd.server_port}{url}', body and json.dumps(body).encode(),
+                                  {'Host': 'localhost:8741', 'Origin': 'http://localhost:8741', 'Content-Type': 'application/json'})
+                with self.assertRaises(HTTPError) as raised:
+                    urlopen(request)
+                self.assertEqual(raised.exception.code, 500, url)
+                self.assertIn(reason, json.load(raised.exception)['reason'], url)
+        self.assertEqual(resume.versions(), [1])
 
     def test_post_document_returns_422_and_creates_no_version(self):
         httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)
@@ -353,8 +396,9 @@ def career():
     return doc
 
 
-class Coverage(unittest.TestCase):
+class Coverage(Empty):
     def setUp(self):
+        super().setUp()
         clock = self.enterContext(mock.patch.object(kit, 'date'))
         clock.today.return_value = date(2026, 12, 15)
 
@@ -499,18 +543,17 @@ class Screen(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.object(resume, 'folder', Path('history').absolute()))
+        server.libraries.clear()
         self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf').absolute()))
-        resume.folder.mkdir()
         fixture_summary(self)
-        self.publish(fixture([bullet(sound), bullet(plainer)]))
         Path('leads.json').write_text(json.dumps([dict(id='gh-acme-1', stage='Saved', version=3, events=[], notes='Mine')]))
         Path('openings.json').write_text(json.dumps(dict(jobs=[
             dict(id='gh-acme-1', company='Acme', title='Billing Engineer', url='https://example.com/1', description=posting),
             dict(id='gh-acme-2', company='Acme', title='Ledger Engineer', url='https://example.com/2', description='')])))
+        self.publish(fixture([bullet(sound), bullet(plainer)]))
 
     def publish(self, doc):
-        resume.record(1, doc, 'Fixture', resume.render(doc))
+        resume.record(max(resume.versions(), default=0) + 1, doc, 'Fixture', resume.render(doc))
 
     def request(self, path, body=None):
         httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)

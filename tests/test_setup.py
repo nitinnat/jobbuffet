@@ -13,6 +13,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import db
 import demo
 import fixtures
 import kit
@@ -44,10 +45,8 @@ class Folder(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.object(resume, 'folder', Path('resume-history').absolute()))
         self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf').absolute()))
         self.addCleanup(kit.reload)
-        resume.folder.mkdir()
         kit.reload()
 
     def request(self, path, body=None):
@@ -71,7 +70,7 @@ class Wizard(Folder):
         self.assertTrue(self.request('/setup')['needed'])
         resume.record(1, fixtures.load('original.json'), 'Original résumé', b'%PDF')
         self.assertFalse(self.request('/setup')['needed'])
-        resume.folder.joinpath('1.json').unlink()
+        db.connect().execute('DELETE FROM resume_versions')
         Path('profile.json').write_text(json.dumps(fixtures.load('profile.json')))
         self.assertFalse(self.request('/setup')['needed'])
 
@@ -222,7 +221,7 @@ class Demo(Folder):
         self.assertTrue(all(job['url'].startswith('https://boards.example.com/') for job in feed['jobs']))
         self.assertEqual({lead['stage'] for lead in pipeline.load()}, {'Saved', 'Recruiter', 'Applied', 'Interview', 'Offer', 'Closed'})
         self.assertEqual(resume.versions(), [1])
-        kit.reload()
+        self.assertEqual([bool(resume.stored(event['resumePdf'])) for lead in pipeline.load() for event in lead['events'] if event.get('resumePdf')], [True])
         self.assertTrue(score.pick(scored.current()['queue'], feed['jobs'], now)['jobs'])
         self.assertEqual([len(self.request('/community')['notes']), len(self.request('/feed')['leftOut'])], [3, 1])
         self.assertEqual(sum('researchId' in job for job in scored.openings()['jobs']), 4)

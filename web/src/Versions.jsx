@@ -211,7 +211,7 @@ export default function Versions({ stamp, onRestored, copy }) {
           ))}
         </div>
       ) : versions.error ? (
-        <Failure what="the versions" retry={versions.retry} />
+        <Failure what="the versions" reason={versions.error.body?.reason} retry={versions.retry} />
       ) : (
         <>
           <ol className="mt-2">

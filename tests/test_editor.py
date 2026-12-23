@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'fakes'))
 
 import anthropic_api
+import db
 import editor
 import fixtures
 import llm
@@ -37,9 +38,7 @@ class Editing(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.object(resume, 'folder', Path('history').absolute()))
         self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf').absolute()))
-        resume.folder.mkdir()
         self.enterContext(fixtures.targets())
         os.environ.pop('ANTHROPIC_API_KEY', None)
         resume.record(1, master(), 'Fixture', resume.render(master()))
@@ -130,8 +129,8 @@ class Draft(Editing):
 
 class Empty(Editing):
     def test_no_master_yet(self):
-        for path in resume.folder.iterdir():
-            path.unlink()
+        db.connect().execute('DELETE FROM resume_versions')
+        db.connect().execute('DELETE FROM pdfs')
         self.assertEqual(self.request('/document', None), (200, dict(latest=None, history=[])))
         status, found = self.request('/document/draft', dict(document=master()))
         self.assertEqual((status, found['latest']), (200, None))

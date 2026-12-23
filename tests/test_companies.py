@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 import companies
 import db
+import fixtures
 import immigration
 import quality
 import referrals
@@ -158,8 +159,7 @@ class Routes(unittest.TestCase):
         for name, value in {'sponsors.json': SPONSORS, 'openings.json': dict(jobs=JOBS), 'leads.json': LEADS,
                             'opportunity-decisions.json': DECISIONS, 'careers.json': CAREERS, 'sources.json': SOURCES}.items():
             Path(name).write_text(json.dumps(value))
-        Path('resume-history').mkdir()
-        Path('resume-history/1.json').write_text(json.dumps(dict(document=RESUME)))
+        fixtures.master(1, dict(document=RESUME))
         self.httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)
         self.addCleanup(self.httpd.server_close)
 
@@ -193,7 +193,7 @@ class Routes(unittest.TestCase):
         self.assertEqual(list(companies.load()), ['initech'])
 
     def test_companies_json_comes_back_equal_and_an_update_survives_a_restart(self):
-        Path('companies.json').write_text(json.dumps(dict(hooli=dict(note='y', contacts=[]), initech=dict(target=True, version=2, contacts=[CONTACT]))))
+        fixtures.imported('companies', dict(hooli=dict(note='y', contacts=[]), initech=dict(target=True, version=2, contacts=[CONTACT])))
         self.assertEqual(companies.load(), json.loads(Path('companies.json').read_text()))
         self.assertEqual(self.request('/companies/hooli', dict(note='kept', version=0))[0], 200)
         self.assertEqual(self.request('/companies/initech/contacts', dict((key, value) for key, value in CONTACT.items() if key != 'id')
@@ -284,7 +284,7 @@ Riley""")
         self.assertEqual(self.request(f'/companies/initech/drafts?contact={contact}&role=lead-1')[1]['drafts'][0]['text'].count('Agent Engineer, Memory'), 1)
         for query in (f'contact={contact}&role=g1', 'contact=nope&role=i1', ''):
             self.assertEqual(self.request(f'/companies/initech/drafts?{query}')[0], 404, query)
-        Path('resume-history/1.json').unlink()
+        db.connect().execute('DELETE FROM resume_versions')
         self.assertEqual(self.request(f'/companies/initech/drafts?contact={contact}&role=i1')[0], 404)
 
     def test_drafts_follow_the_relationship(self):

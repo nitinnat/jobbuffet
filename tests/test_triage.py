@@ -407,9 +407,8 @@ class Drafts(Store):
     def test_owner_facts_come_from_local_files(self):
         triage.owner = self.owner
         Path('preferences.json').write_text(json.dumps(dict(TRANSFER, floor='$150k')))
-        Path('resume-history').mkdir()
-        Path('resume-history/2.json').write_text(json.dumps(dict(document=dict(
-            name='Ada Example', headline='Senior Software Engineer  /  Applied AI & ML Systems', contact=['ada@example.com']))))
+        fixtures.master(2, dict(document=dict(
+            name='Ada Example', headline='Senior Software Engineer  /  Applied AI & ML Systems', contact=['ada@example.com'])))
         self.assertEqual(triage.owner(), dict(name='Ada', role='senior software engineer', focus='applied AI and ML systems',
                                               floor=220_000, status=OWNER['status']))
         self.assertNotIn('example.com', json.dumps(self.propose('inhouse')['drafts']))

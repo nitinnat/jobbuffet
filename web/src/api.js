@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 export async function get(path) {
   const response = await fetch(path)
-  if (!response.ok) throw Object.assign(Error(`${path} ${response.status}`), { status: response.status })
+  if (!response.ok) throw Object.assign(Error(`${path} ${response.status}`), { status: response.status, body: await response.json().catch(() => null) })
   return response.json()
 }
 
@@ -59,6 +59,9 @@ function shared(path) {
   }
   return [reload, use, () => state.data]
 }
+
+// what the server says is wrong, for a problem the user can act on
+export const reasonOf = (error) => error.body?.reason ?? (error.status === 422 ? error.body?.error : undefined)
 
 // the work-authorization status decides which views show visa details
 export const [reloadImmigration, useImmigration] = shared('/immigration')

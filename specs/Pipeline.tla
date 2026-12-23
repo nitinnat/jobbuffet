@@ -106,7 +106,8 @@ SetStage(s) ==
     /\ Did("stage", s, None) /\ UNCHANGED <<exists, sent, snap>>
 
 \* POST /leads/<id>/apply: pipeline.post 483-484 (a retried request changes nothing) and pipeline.apply (430-447),
-\* which creates the lead with a `saved` event when needed and keeps the résumé sent when one is named
+\* which creates the lead with a `saved` event when needed and keeps the résumé sent when one is named:
+\* its PDF and record, and its name on the `applied` event, which Undo withdraws with the event
 Apply(r) ==
     /\ Len(events) + 2 <= MaxEvents
     /\ IF exists /\ \E i \in 1..Len(events) : events[i].req = r

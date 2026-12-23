@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import companies
 import db
+import fixtures
 import judge
 import people
 import referrals
@@ -228,7 +229,7 @@ class Routes(test_prep.Server):
     def test_existing_contacts_migrate(self):
         legacy = dict(id='c1', name='Dana Whitfield', relationship='colleague', via='Globex', url='https://www.linkedin.com/in/example',
                       status='agreed', contactedOn='2026-11-02', notes='Sat two desks over')
-        Path('companies.json').write_text(json.dumps(dict(initech=dict(contacts=[legacy], version=3))))
+        fixtures.imported('companies', dict(initech=dict(contacts=[legacy], version=3)))
         self.assertEqual(people.migrate(), 1)
         self.assertEqual(companies.load()['initech']['contacts'][0], legacy | dict(headline='', degree='', source='manual', roles={}))
         self.assertEqual(people.migrate(), 0)
@@ -397,7 +398,7 @@ class Connections(test_prep.Server):
     def setUp(self):
         super().setUp()
         Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=test_prep.JOBS)))
-        Path('network.json').write_text(json.dumps(self.NETWORK))
+        fixtures.imported('network', self.NETWORK)
 
     def test_profiles_match_the_employer_through_its_name_variants_and_parent(self):
         key = people.employer_key()

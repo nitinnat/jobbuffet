@@ -9,6 +9,7 @@ import { Badge, Breakdown, explained } from './Score'
 import Sponsor, { disclosed, tierChips, tierOf } from './Sponsor'
 import { short, today } from './stages'
 import Tailor from './Tailor'
+import useSentResume from './SentResume'
 import { number, plural } from './terms'
 import Toasts from './Toast'
 import { Arrow, Failure, Researched } from './ui'
@@ -208,11 +209,12 @@ function Notes({ job, lead, onChange, onSave }) {
 
 function Applied({ onRecord, onCancel }) {
   const [at, setAt] = useState(today)
+  const [resume, picker] = useSentResume(`${input} w-auto max-w-[220px] text-ink`)
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        onRecord(at === today() ? undefined : at)
+        onRecord(at === today() ? undefined : at, resume)
       }}
       className="flex flex-wrap items-center gap-2"
     >
@@ -220,6 +222,12 @@ function Applied({ onRecord, onCancel }) {
         Applied on
         <input type="date" required max={today()} value={at} onChange={(event) => setAt(event.target.value)} className={`${input} w-[150px] text-ink`} />
       </label>
+      {picker && (
+        <label className="flex flex-wrap items-center gap-2 font-semibold">
+          Résumé you sent
+          {picker}
+        </label>
+      )}
       <Button type="submit">Record</Button>
       <Button variant="ghost" onClick={onCancel} className="text-page hover:bg-white/10">
         Cancel
@@ -364,9 +372,9 @@ export default function Role({ id, onClose }) {
           {applying ? (
             <Applied
               onCancel={() => setApplying(false)}
-              onRecord={(at) => {
+              onRecord={(at, resume) => {
                 setApplying(false)
-                act('apply', job, { at, lead })
+                act('apply', job, { at, lead, resume })
               }}
             />
           ) : (

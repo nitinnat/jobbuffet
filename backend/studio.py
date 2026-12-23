@@ -1,16 +1,14 @@
-import json
 import re
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pypdfium2 as pdfium
 
+import db
 import editor
 import resume
-import store
 
 route = re.compile(r'/studio/(layout|target|edit)')
-history = Path('studio-history.json')
+shown = 200
 grace = 2
 
 
@@ -50,11 +48,15 @@ def rectangles(value):
     return rects
 
 
-@store.locked
+def history():
+    return db.rows('studio_edits', 'ORDER BY _order LIMIT ?', shown)
+
+
 def record(entry):
-    rows = json.loads(history.read_text()) if history.exists() else []
-    rows.insert(0, entry)
-    resume.save_file(history, json.dumps(rows[:200], ensure_ascii=False, indent=2).encode())
+    """Newest first: each edit goes in front of the ones before it."""
+    with db.transaction() as connection:
+        first = connection.execute('SELECT min(_order) FROM studio_edits').fetchone()[0] or 0
+        db.put('studio_edits', entry, _order=first - 1)
 
 
 def edit(item):
@@ -76,7 +78,7 @@ def edit(item):
 
 def get(url):
     if url == '/studio/history':
-        return (json.loads(history.read_text()) if history.exists() else []), 200
+        return history(), 200
 
 
 def post(url, item):

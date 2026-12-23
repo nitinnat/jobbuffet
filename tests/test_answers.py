@@ -9,10 +9,10 @@ from urllib.request import Request, urlopen
 
 import answers
 import claims
+import fixtures
 import judge
 import llm
 import quality
-import resume
 import server
 from test_judge import LEAKS, MASTER, SECRETS, Fixture
 from test_score import job
@@ -213,7 +213,7 @@ class Provider(Answers):
         self.draft()
         self.draft()
         self.assertEqual(len(self.fake.seen), 1)
-        (resume.folder / '4.json').write_text(json.dumps(dict(MASTER, number=4)))
+        fixtures.master(4, MASTER)
         self.draft()
         self.assertEqual(len(self.fake.seen), 2)
         self.assertEqual(list(answers.load()['drafts']), ['north-1'])
@@ -264,7 +264,7 @@ class Fallback(Answers):
         self.assertTrue(found['why_company']['draft'] and not found['why_company']['edited'])
         changed = dict(NORTHWIND, description=NORTHWIND['description'] + ' ')
         Path('openings.json').write_text(json.dumps(dict(jobs=[changed])))
-        (resume.folder / '4.json').write_text(json.dumps(dict(MASTER, number=4)))
+        fixtures.master(4, MASTER)
         self.assertEqual(self.open()['answers'][1]['text'], 'At Initech AI I cut costs by 73%.')
 
     def test_text_equal_to_the_draft_or_empty_clears_the_edit(self):

@@ -80,6 +80,12 @@ export function Timeline({ events }) {
             </time>
           </div>
           {event.note && <Clamp text={event.note} className="mt-0.5 text-[12.5px] text-muted" />}
+          {event.resumePdf && (
+            <a href={`/applications/${event.resumePdf}`} target="_blank" rel="noopener" className={`mt-1 inline-block text-[12.5px] ${link}`}>
+              Résumé you sent
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
         </li>
       ))}
     </ol>
@@ -269,9 +275,12 @@ function Sent({ record, at }) {
     <div className="flex flex-col gap-2.5 border-t border-line pt-3 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
-          <p className="font-medium break-all">{record.fileName}</p>
+          <a href={`/applications/${record.file}.pdf`} target="_blank" rel="noopener" className={`break-all ${link}`}>
+            {record.fileName}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
           <p className="mt-0.5 text-[12px] text-muted">
-            {record.targetName} · {record.length === 'short' ? 'One page' : 'With projects'} · master v{record.version}
+            {record.targetName} · {record.length && `${record.length === 'short' ? 'One page' : 'With projects'} · `}master v{record.version}
             {at && ` · sent ${short(at)}`}
           </p>
         </div>
@@ -432,7 +441,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
           </Section>
 
           {lead.sent?.length > 0 && (
-            <Section title="Résumé sent">
+            <Section title="Résumé you sent">
               <div className="flex flex-col gap-3">
                 {lead.sent.toReversed().map((record) => (
                   <Sent key={record.file} record={record} at={lead.events?.find((event) => event.type === 'applied' && event.request === record.request)?.at} />

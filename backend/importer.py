@@ -85,7 +85,7 @@ for name, ported in {
         'portfolio': False,
         'insights-inputs': False,
         'voice-settings': False,
-        'original': False}.items():
+        'original': True}.items():
     @moves(name, f'{name}.json', ported=ported)
     def single(name=name):
         if (value := read(f'{name}.json')) is not None:
@@ -183,31 +183,46 @@ def prep():
     keep('prep_questions', read('prep-likely.json', {}))
 
 
-@moves('reports', 'vetted/*.json', tables=('reports',))
+@moves('reports', 'vetted/*.json', tables=('reports',), ported=True)
 def reports():
     for path in matching('reports'):
-        db.put('reports', read(path))
+        db.put('reports', read(path) | dict(key=path.stem))
 
 
 @moves('resumes', 'resume-history/*.json', 'resume-history/*.pdf', 'resume-history/targets/*/*.json', 'resume-history/postings/*/*.json',
-       'applications/*.pdf', tables=('pdfs', 'resume_versions', 'resume_layers'))
+       'applications/*.pdf', tables=('pdfs', 'resume_versions', 'resume_layers'), ported=True)
 def resumes():
-    """The PDFs are copied into resumes/ beside the database: masters as master-<number>.pdf, sent copies under their name."""
+    """The PDFs are copied into resumes/ beside the database: masters as master-<number>.pdf, sent copies under their name,
+    linked to the application that sent them. A PDF without its version was never published and is left out."""
     folder = db.file.absolute().parent / 'resumes'
-    folder.mkdir(exist_ok=True)
+
+    def add(path, name):
+        folder.mkdir(exist_ok=True)
+        shutil.copyfile(path, folder / name)
+        content = path.read_bytes()
+        if (folder / name).read_bytes() != content:
+            raise Refused(f'{path} could not be copied')
+        db.connect().execute('INSERT INTO pdfs VALUES (?, ?)', (name, sha256(content).hexdigest()))
+
+    for path in Path('applications').glob('*.pdf'):
+        add(path, path.name)
     for path in matching('resumes'):
-        if path.suffix == '.pdf':
-            name = f'master-{path.name}' if path.parent.name == 'resume-history' else path.name
-            shutil.copyfile(path, folder / name)
-            db.connect().execute('INSERT INTO pdfs VALUES (?, ?)', (name, sha256(path.read_bytes()).hexdigest()))
-    for path in matching('resumes'):
-        if path.suffix == '.json' and path.parent.name == 'resume-history':
-            db.put('resume_versions', read(path), _pdf=f'master-{path.stem}.pdf' if path.with_suffix('.pdf').exists() else None)
-        elif path.suffix == '.json':
-            db.put('resume_layers', read(path), _copy=path.parent.relative_to('resume-history').as_posix())
+        if path.suffix != '.json':
+            continue
+        entry = read(path) | dict(number=int(path.stem))
+        if path.parent.name != 'resume-history':
+            db.put('resume_layers', entry, _copy=path.parent.relative_to('resume-history').as_posix())
+        elif path.with_suffix('.pdf').exists():
+            add(path.with_suffix('.pdf'), f'master-{path.stem}.pdf')
+            db.put('resume_versions', entry, _pdf=f'master-{path.stem}.pdf')
+        else:
+            db.put('resume_versions', entry)
+    db.connect().execute('''UPDATE lead_events SET resumePdf = (
+        SELECT pdfs.file FROM lead_resumes AS sent JOIN pdfs ON pdfs.file = sent.file || '.pdf'
+        WHERE sent._lead = lead_events._lead AND sent.request = lead_events.request) WHERE type = 'applied' AND resumePdf IS NULL''')
 
 
-@moves('studio', 'studio-history.json', tables=('studio_edits',))
+@moves('studio', 'studio-history.json', tables=('studio_edits',), ported=True)
 def studio():
     db.fill('studio_edits', listed('studio-history.json', read('studio-history.json', [])))
 

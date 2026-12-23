@@ -8,11 +8,12 @@ from pathlib import Path
 from threading import Thread
 from time import sleep
 
+import application
 import fixtures
 import kit
 import paths
+import pipeline
 import research
-import resume
 
 # fictional companies and roles for the demo feed; the persona in backend/fixtures/persona is the person searching
 companies = ('Contoso', 'Fabrikam', 'Litware', 'Proseware', 'Woodgrove Bank', 'Alpine Ski House', 'Coho Winery', 'Lucerne Publishing',
@@ -71,7 +72,7 @@ community = (
     (24, 'Example Engineering Blog', 'Short take-homes are back', 'A hiring manager describes replacing a long take-home with a one-hour review of existing code.',
      'Practise explaining code you did not write.'),
     (200, 'Example Forum', 'Referrals sent before applying', 'Commenters report faster replies when the referral came first.', 'Ask a contact before you submit the form.'))
-pipeline = (('Interview', 'Final round on Friday', 4), ('Offer', 'Answer by next Wednesday', 6), ('Closed', '', 12))
+moved = (('Interview', 'Final round on Friday', 4), ('Offer', 'Answer by next Wednesday', 6), ('Closed', '', 12))
 # DEMO=1 runs the demo for good; DEMO=try is a demo started from the app, which can go back to the user's data
 mode = os.environ.get('DEMO', '')
 home = Path.cwd()
@@ -89,14 +90,11 @@ def enter():
     """A fresh copy of the demo data in a temporary directory, which becomes the working directory."""
     os.chdir(tempfile.mkdtemp(prefix='job-hunt-demo-'))
     build(datetime.now(timezone.utc))
-    kit.reload()
     print('[demo] on in', Path.cwd())
 
 
 def build(now):
     """The persona's data files and résumé in the working directory, with a fresh feed of fictional openings and leads."""
-    resume.folder.mkdir(exist_ok=True)
-    fixtures.install(Path.cwd())
     day = lambda back: (now - timedelta(days=back)).isoformat()
     feed = fixtures.load('openings.json')
     jobs, sources = [], []
@@ -110,18 +108,20 @@ def build(now):
         sources.append(dict(feed['sources'][0], name=f'Greenhouse · {company}', key=f'demo-{slug}-', ids=[str(n)],
                             url=f'https://boards.example.com/{slug}/jobs', checked=now.isoformat(), result='1 potential match'))
     feed.update(checked=now.isoformat(), nextScan=(now + timedelta(hours=6)).isoformat(), jobs=feed['jobs'] + jobs, sources=feed['sources'] + sources)
-    Path('openings.json').write_text(json.dumps(feed, indent=2))
     for path in research.job_files:
         path.write_text(json.dumps(dict(sources=[], jobs=[dict(job, stage='Saved', posted=day(3)[:10]) for job in researched[path.stem]]), indent=2))
     research.notes_file.write_text(json.dumps([dict(source=source, date=day(back)[:10], title=title, insight=insight, action=action, url='https://forum.example.com/notes')
                                                for back, source, title, insight, action in community], indent=2))
     leads = fixtures.load('leads.json')
-    for job, (stage, step, back) in zip(jobs[-len(pipeline):], pipeline):
+    for job, (stage, step, back) in zip(jobs[-len(moved):], moved):
         leads.append(dict(id=job['id'], company=job['company'], title=job['title'], location=job['location'], pay=job['pay'], visa='Unknown',
                           url=job['url'], next=step, notes='', draft='', stage=stage, source='Employer site', due='', version=1, interviews=[],
                           events=[dict(at=day(back + 7), type='stage', note='Applied', stage='Applied'),
                                   dict(at=day(back), type='stage', note=stage, stage=stage)]))
-    Path('leads.json').write_text(json.dumps(leads, indent=2))
+    fixtures.install(Path.cwd(), openings=feed, leads=leads)
+    kit.reload()
+    sent = jobs[-len(moved) - 1]
+    pipeline.post(f'/leads/{sent["id"]}/apply', dict(requestId='demo', job=sent, at=day(2)[:10], resume='auto'), now, sent=application)
 
 
 def switch(on):

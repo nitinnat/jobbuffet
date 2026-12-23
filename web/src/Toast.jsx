@@ -47,7 +47,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
     >
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13.5px]">
+          <p className={`text-[13.5px] ${toast.error ? '' : 'truncate'}`}>
             {toast.error ?? toast.text ?? (
               <>
                 {verbs[kind]} <b className="font-semibold">{job.company}</b>

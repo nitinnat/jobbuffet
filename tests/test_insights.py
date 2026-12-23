@@ -126,8 +126,7 @@ class Overview(unittest.TestCase):
         self.assertIn('Rust', {row['name'] for row in skills['rows']})
 
     def test_skills_with_a_master_use_coverage(self):
-        Path('resume-history').mkdir()
-        Path('resume-history/1.json').write_text(json.dumps(dict(document=RESUME)))
+        fixtures.master(1, dict(document=RESUME))
         skills = insights.overview(NOW)['skills']
         rows = {row['name']: row for row in skills['rows']}
         self.assertEqual(skills['source'], 'resume')

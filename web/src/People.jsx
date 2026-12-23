@@ -533,7 +533,7 @@ function Network({ role, onImported }) {
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      {network && !network.companies && <p className="mt-3 text-[12px] text-muted">This export has no company column, so connections are matched to people you add here by profile link and name.</p>}
+      {network && !network.companies && <p className="mt-3 text-[12px] text-muted">This export doesn’t say where people work (LinkedIn stopped including it on December 20, 2026), so connections are matched to people you add here by profile link and name.</p>}
     </Card>
   )
 }

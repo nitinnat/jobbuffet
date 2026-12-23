@@ -31,7 +31,7 @@ function Place({ name, value, places, onChange }) {
   return (
     <label className="flex flex-col gap-1">
       <span className={label}>{name}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className={`${field} appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22 viewBox=%220 0 10 10%22><path d=%22M2 4l3 3 3-3%22 fill=%22none%22 stroke=%22%235b616e%22 stroke-width=%221.5%22/></svg>')] bg-[position:right_12px_center] bg-no-repeat pr-8`}>
+      <select value={value} onChange={(event) => onChange(event.target.value)} className={field}>
         {Object.entries(places).map(([key, place]) => (
           <option key={key} value={key}>
             {place.label}

@@ -310,6 +310,17 @@ class Import(test_prep.Server):
         status, found = self.upload('messages.csv', self.messages(), 'text/csv')
         self.assertEqual((status, found['connections']), (200, 2))
 
+    def test_an_export_without_companies_keeps_the_ones_already_imported(self):
+        self.upload('Connections.csv', self.connections())
+        before = people.network()['connections']
+        lines = ['First Name,Last Name,URL,Connected On', *(f"{row['name'].split()[0]},{row['name'].split()[-1]},{row['url']},01 Dec 2026" for row in before),
+                 'New,Person,https://www.linkedin.com/in/new-person,21 Dec 2026']
+        status, found = self.upload('Connections.csv', '\n'.join(lines).encode())
+        after = people.network()['connections']
+        self.assertEqual((status, found['companies'], len(after)), (200, True, len(before) + 1))
+        self.assertEqual([(row['company'], row['position']) for row in after[:-1]], [(row['company'], row['position']) for row in before])
+        self.assertEqual(after[-1]['company'], '')
+
     def test_large_message_files(self):
         data = self.messages(extra=20000)
         self.assertGreater(len(data), 8 << 20)

@@ -38,12 +38,6 @@ const failures = {
   422: 'That was not accepted. A lead needs a company, and each field at most 300 characters.',
 }
 const wide = 'm-0 h-dvh max-h-none w-full max-w-none overflow-visible sm:m-auto sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[1180px]'
-const chevron = (
-  <svg className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" width="9" height="9" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="m1 2.5 3 3 3-3" />
-  </svg>
-)
-
 function Mark() {
   return (
     <span aria-hidden="true" className="warm-gradient flex size-10 flex-none items-center justify-center rounded-xl text-[#1a0f0a]">
@@ -72,13 +66,12 @@ function Field({ name, label, options, row, value, low, onChange }) {
       </label>
       {options ? (
         <span className="relative mt-1 block">
-          <select id={`triage-${name}`} value={value} onChange={(event) => onChange(name, event.target.value)} className={`${input} appearance-none pr-8 ${tone}`}>
+          <select id={`triage-${name}`} value={value} onChange={(event) => onChange(name, event.target.value)} className={`${input} ${tone}`}>
             <option value="">Not stated</option>
             {options.map((option) => (
               <option key={option}>{option}</option>
             ))}
           </select>
-          {chevron}
         </span>
       ) : (
         <input
@@ -618,14 +611,13 @@ export default function Triage({ seed, onClose, onSaved }) {
               <>
                 {result.leads.length > 1 && (
                   <span className="relative w-full sm:w-56">
-                    <select aria-label="Existing lead" value={target} onChange={(event) => setTarget(event.target.value)} className={`${input} appearance-none rounded-full py-2 pr-8`}>
+                    <select aria-label="Existing lead" value={target} onChange={(event) => setTarget(event.target.value)} className={`${input} rounded-full`}>
                       {result.leads.map((lead) => (
                         <option key={lead.id} value={lead.id}>
                           {lead.title} ({lead.stage})
                         </option>
                       ))}
                     </select>
-                    {chevron}
                   </span>
                 )}
                 <button

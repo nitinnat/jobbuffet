@@ -267,6 +267,10 @@ def keep(files, now):
     found = parse(files)
     current = network() or dict(connections=[], messages=[])
     kept = {key: found[key] if found[key] is not None else current.get(key, []) for key in ('connections', 'messages')}
+    # LinkedIn's export has left out companies and titles since December 20, 2026: a newer one keeps those already imported
+    known = {row['url']: row for row in current['connections'] if row['url'] and row['company']}
+    kept['connections'] = [row | {field: known[row['url']][field] for field in ('company', 'position')}
+                           if not row['company'] and row['url'] in known else row for row in kept['connections']]
     columns = bool(any(row['company'] for row in kept['connections']))
     network_ = dict(kept, imported=now.isoformat(), companies=columns)
     with db.transaction():

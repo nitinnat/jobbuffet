@@ -499,9 +499,9 @@ function LinkedIn({ back, next }) {
     <>
       <h1 className={heading}>Your LinkedIn network</h1>
       <p className="mt-2 max-w-[60ch] text-muted">
-        Optional. With your export, each role shows who you know there and who you have messaged. On LinkedIn: Settings, Data privacy, Get a
-        copy of your data, then choose the zip or its Connections.csv and messages.csv. Only names, profile links and dates are kept, on this
-        computer.
+        Optional. On LinkedIn: Settings, Data privacy, Get a copy of your data, then choose the zip or its Connections.csv and messages.csv. It
+        stays on this computer. Since December 20, 2026 LinkedIn leaves out where people work, so a newer export marks who you know and have
+        messaged but can’t list them by company. An older one can.
       </p>
       <label className={`${quiet} mt-5 inline-flex cursor-pointer items-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink`}>
         {state?.busy ? 'Importing…' : state?.done ? 'Import another file' : 'Choose the export'}

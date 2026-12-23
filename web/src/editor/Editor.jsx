@@ -1,0 +1,985 @@
+import { useEffect, useRef, useState } from 'react'
+import { get, post, useAi } from '../api'
+import Modal, { Close, Notice, input } from '../Modal'
+import { Failure, NoAi } from '../ui'
+import Ask from './Ask'
+import { blank, changes, describe, keyAt, paragraph, plain, read, role, same, withIds, write } from './doc'
+import Field, { Issues } from './Field'
+import { Marked, Request, useStudio } from './Studio'
+import { button } from '../ui/bento'
+
+const stored = 'resume-editor-draft'
+const leading = 14
+const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
+const lines = (points) => `${points} ${points === 1 ? 'line' : 'lines'}`
+
+function groups(blocks) {
+  const found = []
+  for (const block of blocks) {
+    if (block.kind !== 'paragraph' || !found.length) found.push({ head: block.kind === 'paragraph' ? null : block, items: [] })
+    if (block.kind === 'paragraph') found.at(-1).items.push(block)
+  }
+  return found
+}
+const flatten = (found) => found.flatMap((group) => (group.head ? [group.head, ...group.items] : group.items))
+
+function moved(blocks, id, to) {
+  const found = groups(blocks)
+  const group = found.find((item) => item.items.some((block) => block.id === id))
+  const from = group.items.findIndex((block) => block.id === id)
+  if (to < 0 || to >= group.items.length || to === from) return blocks
+  const items = [...group.items]
+  items.splice(to, 0, ...items.splice(from, 1))
+  group.items = items
+  return flatten(found)
+}
+
+function useBoldState() {
+  const [state, setState] = useState({ on: false, able: false })
+  useEffect(() => {
+    const sync = () => {
+      const able = Boolean(document.activeElement?.dataset?.bold)
+      setState({ able, on: able && document.queryCommandState('bold') })
+    }
+    document.addEventListener('selectionchange', sync)
+    document.addEventListener('focusin', sync)
+    return () => {
+      document.removeEventListener('selectionchange', sync)
+      document.removeEventListener('focusin', sync)
+    }
+  }, [])
+  return state
+}
+
+function Handle({ label, onMove, onDrag }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Move ${label}`}
+      aria-describedby="reorder-help"
+      onKeyDown={(event) => {
+        const delta = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+        if (delta) {
+          event.preventDefault()
+          onMove(delta, 'handle')
+        }
+      }}
+      onPointerDown={onDrag}
+      className="mt-[3px] flex h-6 w-5 flex-none cursor-grab touch-none items-center justify-center rounded-md text-muted/70 transition hover:bg-page hover:text-ink active:cursor-grabbing sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100"
+    >
+      <svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">
+        {[2, 7, 12].flatMap((y) => [<circle key={`a${y}`} cx="2" cy={y} r="1.3" />, <circle key={`b${y}`} cx="6" cy={y} r="1.3" />])}
+      </svg>
+    </button>
+  )
+}
+
+// confirm: what the second click deletes, for a block of several lines; a single line goes at once and Undo brings it back
+function Remove({ label, confirm, onClick }) {
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    if (!asking) return
+    const timer = setTimeout(() => setAsking(false), 4000)
+    return () => clearTimeout(timer)
+  }, [asking])
+  if (asking)
+    return (
+      <button
+        type="button"
+        autoFocus
+        onClick={onClick}
+        onBlur={() => setAsking(false)}
+        className="flex-none rounded-full bg-rose-50 px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100"
+      >
+        {confirm}
+      </button>
+    )
+  return (
+    <button
+      type="button"
+      onClick={confirm ? () => setAsking(true) : onClick}
+      aria-label={`Delete ${label}`}
+      title={`Delete ${label}`}
+      className="flex size-8 flex-none items-center justify-center rounded-md text-muted/70 transition hover:bg-rose-50 hover:text-rose-700 sm:mt-[3px] sm:size-6 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100"
+    >
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+      </svg>
+    </button>
+  )
+}
+
+function Rows({ doc, group, bullet, field, dragging, onMove, onDrag, onRemove, onAdd }) {
+  const list = useRef(null)
+  return (
+    <ol ref={list} className={bullet ? 'mt-1 space-y-0.5' : 'space-y-0.5'}>
+      {group.items.map((block, index) => {
+        const label = describe(block.id, doc)
+        return (
+          <li
+            key={block.id}
+            data-id={block.id}
+            className={`group flex items-start gap-1 rounded-lg transition-shadow sm:-ml-[26px] ${
+              dragging === block.id ? 'relative z-10 bg-white shadow-[0_12px_30px_-12px_#0a0f1e59,0_0_0_1px_#0000000f]' : ''
+            }`}
+          >
+            <Handle label={label} onMove={(delta, where) => onMove(block.id, index + delta, where)} onDrag={(event) => onDrag(event, block.id, list)} />
+            {bullet && <i aria-hidden="true" className="mt-[9.5px] size-[5px] flex-none rounded-full bg-[#006962]" />}
+            <div className="min-w-0 flex-1 pl-1">
+              {field(block.id, label, {
+                bold: true,
+                placeholder: bullet ? 'Describe what you built and what changed' : 'Label: items',
+                onEnter: () => onAdd(block.id),
+                onKeyDown: (event) => {
+                  const delta = event.altKey && { ArrowUp: -1, ArrowDown: 1 }[event.key]
+                  if (delta) {
+                    event.preventDefault()
+                    onMove(block.id, index + delta, 'field')
+                  }
+                  if (event.key === 'Backspace' && !event.currentTarget.textContent) {
+                    event.preventDefault()
+                    onRemove(block.id, group.items[index - 1]?.id)
+                  }
+                },
+              })}
+            </div>
+            <Remove label={label} onClick={() => onRemove(block.id, group.items[index + 1]?.id ?? group.items[index - 1]?.id)} />
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function Add({ onClick, children }) {
+  return (
+    <button
+      onClick={onClick}
+      className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] font-medium text-muted transition-colors hover:bg-page hover:text-ink"
+    >
+      <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+        <path d="M5 1v8M1 5h8" />
+      </svg>
+      {children}
+    </button>
+  )
+}
+
+function Contact({ doc, base, issues, problem, update }) {
+  const [open, setOpen] = useState(null)
+  const labels = doc.contact.flatMap((_, index) => issues[`contact.${index}`] ?? [])
+  return (
+    <>
+      <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-[12.5px] text-muted" role="group" aria-label="Contact">
+        {doc.contact.map((item, index) => (
+          <span key={index} className="group flex items-center">
+            {index > 0 && <i aria-hidden="true" className="mx-1.5 size-[3px] rounded-full bg-muted/50" />}
+            <Field
+              name={`contact.${index}`}
+              inline
+              label={`Contact ${index + 1}`}
+              value={item[0]}
+              placeholder={['City, State', 'Email', 'LinkedIn'][index] ?? 'Contact'}
+              onChange={(text) => update(`contact.${index}`, text)}
+              issues={issues[`contact.${index}`]}
+              changed={base.contact[index]?.[0] !== item[0]}
+              className={item[1] ? 'text-[#006962]' : ''}
+            />
+            <button
+              type="button"
+              onClick={() => setOpen(open === index ? null : index)}
+              aria-expanded={open === index || Boolean(issues[`contact.${index}.url`])}
+              aria-label={`Edit the link for contact ${index + 1}`}
+              title={item[1] || 'No link'}
+              className={`ml-0.5 flex size-6 items-center justify-center rounded-md transition hover:bg-page hover:text-ink ${
+                issues[`contact.${index}.url`] ? 'text-amber-600' : item[1] ? 'text-[#006962]/60' : 'text-muted/50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+              }`}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+              </svg>
+            </button>
+          </span>
+        ))}
+      </div>
+      <Issues issues={problem ? [...labels, problem] : labels} />
+      {doc.contact.map(
+        (item, index) =>
+          (open === index || issues[`contact.${index}.url`]) && (
+            <div key={index} className="mt-2 max-w-[440px] rounded-xl bg-page px-3 py-2.5">
+              <label htmlFor={`field-contact.${index}.url`} className="block truncate text-[11.5px] font-medium text-muted">
+                Link for “{plain(item[0]) || `contact ${index + 1}`}”
+              </label>
+              <input
+                id={`field-contact.${index}.url`}
+                value={item[1]}
+                onChange={(event) => update(`contact.${index}.url`, event.target.value.trim())}
+                placeholder="https://…, mailto:… or tel:…, or empty for plain text"
+                aria-invalid={Boolean(issues[`contact.${index}.url`]) || undefined}
+                aria-describedby={`issues-contact.${index}.url`}
+                className={`${input} mt-1 bg-white`}
+              />
+              <Issues id={`issues-contact.${index}.url`} issues={issues[`contact.${index}.url`]} />
+            </div>
+          ),
+      )}
+    </>
+  )
+}
+
+function Preview({ check, current, doc, number, studio, ai, length, className, onApply }) {
+  const [open, setOpen] = useState(false)
+  const room = check?.room
+  return (
+    <section id="editor-preview" aria-labelledby="preview-title" className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset p-[18px] sm:p-[22px] lg:sticky lg:top-[88px] ${className}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="preview-title" className="text-[15px] font-semibold tracking-[-0.01em]">
+          Live preview{length && <span className="font-normal text-muted"> · {length}</span>}
+        </h2>
+        <Fit check={check} current={current} />
+      </div>
+      <div className="mt-3 rounded-[14px] bg-page p-3 sm:p-4">
+        {check?.problem ? (
+          <p className="py-16 text-center text-muted">{check.problem}. Shorten it to see the page.</p>
+        ) : check && !check.image ? (
+          <p className="py-16 text-center text-muted">
+            {check.failed ? 'Couldn’t check this draft, so there is no page to show.' : 'Fix the marked lines to see the page.'}
+          </p>
+        ) : (
+          <div className={`relative ${open ? '' : 'max-lg:max-h-[340px] max-lg:overflow-hidden'}`}>
+            <Marked studio={studio} image={check?.image} stale={!current} tools={ai !== false} />
+            {room < 0 && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[8%] items-end justify-end bg-gradient-to-t from-rose-500/20 to-transparent p-2">
+                <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">Page ends here</span>
+              </div>
+            )}
+            {!open && <span className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-page to-transparent lg:hidden" />}
+          </div>
+        )}
+      </div>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className={`${button('quiet')} mt-3 w-full lg:hidden`}>
+        {open ? 'Show less' : 'Show the full page'}
+      </button>
+      {ai !== false && <Request studio={studio} doc={doc} number={number} onApply={onApply} />}
+    </section>
+  )
+}
+
+function Fit({ check, current, compact }) {
+  if (!check || check.failed || check.room === null || check.room === undefined) return null
+  const over = check.room < 0
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap ${
+        over ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-200' : 'bg-page'
+      } ${current ? '' : 'opacity-60'}`}
+    >
+      <i className={`size-1.5 rounded-full ${over ? 'bg-rose-500' : 'bg-lime'}`} />
+      {compact && <span className="sm:hidden">{over ? `+${lines(Math.ceil(-check.room / leading))}` : '1 page'}</span>}
+      <span className={compact ? 'max-sm:hidden' : ''}>{over ? `Over one page by about ${lines(Math.ceil(-check.room / leading))}` : 'Fits one page'}</span>
+    </span>
+  )
+}
+
+function Conflict({ conflict, onKeep, onTake }) {
+  const [text, date] = [conflict.master].flat()
+  return (
+    <div role="group" aria-label="Conflict with the master" className="mt-1.5 rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900 ring-1 ring-amber-200">
+      <p className="font-semibold">{conflict.master === null ? 'The master removed this line after you edited it.' : 'The master changed this line after you edited it.'}</p>
+      {conflict.master !== null && (
+        <p className="mt-1 leading-[1.5]">
+          <span className="mr-1.5 text-[10.5px] font-medium tracking-[0.08em] uppercase">Master now</span>
+          {plain(text)}
+          {date && <span className="text-amber-800/80"> · {date}</span>}
+        </p>
+      )}
+      <span className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" onClick={onKeep} className="rounded-full bg-amber-900 px-3 py-1 text-[12px] font-semibold text-white hover:bg-amber-800">
+          Keep mine
+        </button>
+        <button type="button" onClick={onTake} className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold ring-1 ring-amber-200 hover:bg-amber-100">
+          {conflict.master === null ? 'Remove it' : 'Use the master’s'}
+        </button>
+      </span>
+    </div>
+  )
+}
+
+function Publish({ number, base, doc, copy, name, onClose, onDone, onStale }) {
+  const [label, setLabel] = useState(() => (number ? changes(base, doc) : 'First version'))
+  const [state, setState] = useState({})
+  const [request] = useState(() => Date.now().toString(36) + Math.random().toString(36).slice(2))
+  function submit(event) {
+    event.preventDefault()
+    setState({ busy: true })
+    post(copy ? '/document/copy' : '/document', { ...copy, base: number, label: label.trim(), document: doc, requestId: request }).then(onDone, (error) =>
+      error.status === 409
+        ? onStale()
+        : setState({ error: error.body?.violations ?? ['Couldn’t publish. Check the gate and try again.'] }),
+    )
+  }
+  return (
+    <Modal label="Publish a new version" onClose={onClose}>
+      <form onSubmit={submit} className="rounded-tile bg-neutral p-5 shadow-deck">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Publish v{number + 1}</h2>
+            <p className="mt-1 text-[12.5px] text-muted">
+              {copy
+                ? `It becomes the ${name} résumé. Lines you did not edit keep following the master${number ? `, and v${number} stays in Versions` : ''}.`
+                : number
+                  ? `It becomes the master. Targets are rebuilt from it, and v${number} stays in Versions.`
+                  : 'It becomes your master résumé. Tailored copies for each role are built from it.'}
+            </p>
+          </div>
+          <Close onClick={onClose} />
+        </div>
+        <label htmlFor="publish-label" className="mt-4 block text-[12px] font-medium">
+          What changed
+        </label>
+        <input
+          id="publish-label"
+          autoFocus
+          onFocus={(event) => event.target.select()}
+          required
+          maxLength={80}
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          placeholder="Shortened the summary"
+          className={`${input} mt-1.5`}
+        />
+        {state.error && (
+          <div className="mt-3">
+            <Notice>{state.error.join(' ')}</Notice>
+          </div>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={button('quiet')}>
+            Cancel
+          </button>
+          <button disabled={!label.trim() || state.busy} className={`${button('primary')} disabled:opacity-50`}>
+            {state.busy ? 'Publishing…' : 'Publish'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+// copy: { target } for a target, { target, posting } for a posting's copy; none for the master
+export default function Editor({ stamp, onPublished, copy, start, goTo, name }) {
+  const query = copy && new URLSearchParams(copy).toString()
+  const saving = copy ? `${stored}:${query}` : stored
+  const [base, setBase] = useState(null)
+  const [source, setSource] = useState(null)
+  const [conflicts, setConflicts] = useState([])
+  const [settled, setSettled] = useState(0)
+  const [doc, setDoc] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const [check, setCheck] = useState(null)
+  const [dragging, setDragging] = useState(null)
+  const [publishing, setPublishing] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const [said, setSaid] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [round, setRound] = useState(0)
+  const [undo, setUndo] = useState(null)
+  const [view, setView] = useState('edit')
+  const focus = useRef(null)
+  const root = useRef(null)
+  const sequence = useRef(0)
+  const shown = useRef(null)
+  const bold = useBoldState()
+  const ai = useAi()
+  const studio = useStudio(ai !== false && check?.image && check.doc)
+
+  function undelete(entry) {
+    setDoc((previous) => ({
+      ...previous,
+      sections: previous.sections.map((section, i) =>
+        i === entry.s ? { ...section, blocks: [...section.blocks.slice(0, entry.index), ...entry.blocks, ...section.blocks.slice(entry.index)] } : section,
+      ),
+    }))
+    setUndo(null)
+    setSaid(`${entry.label} restored.`)
+  }
+  useEffect(() => {
+    if (!undo) return
+    const timer = setTimeout(() => setUndo(null), 10000)
+    const onKey = (event) => {
+      const typing = event.target.closest?.('input, textarea, [contenteditable]')
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z' && !typing) {
+        event.preventDefault()
+        undelete(undo)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => {
+      clearTimeout(timer)
+      removeEventListener('keydown', onKey)
+    }
+  }, [undo])
+
+  // a gate message links here with the line's key in the master (or its address in this document)
+  useEffect(() => {
+    if (!goTo || !doc || shown.current === goTo) return
+    shown.current = goTo
+    const [key, date] = goTo.split(/\.(?=date$)/)
+    const id = doc.sections.flatMap((section) => section.blocks).find((block) => block.key === key)?.id
+    const element = root.current?.querySelector(`[id="field-${id ? `${id}${date ? '.date' : ''}` : keyAt(goTo, doc)}"]`)
+    element?.scrollIntoView({ block: 'center' })
+    element?.focus({ preventScroll: true })
+  }, [goTo, doc])
+
+  function load(keep) {
+    setFailed(false)
+    return get(copy ? `/document/copy?${query}` : '/document').then(
+      (found) => {
+        const saved = keep && JSON.parse(localStorage.getItem(saving) ?? 'null')
+        if (found.latest === null && !saved) return start ? begin() : setFailed('empty')
+        const fresh = found.latest === null ? { number: 0, doc: saved.original } : { number: found.number, doc: withIds(found.document) }
+        setSource(copy && { name: found.name, generated: found.generated })
+        setConflicts(found.conflicts ?? [])
+        setSettled(0)
+        if (saved && saved.base <= found.number) {
+          setBase({ number: saved.base, doc: saved.original })
+          setDoc(saved.doc)
+          setNotice({ text: saved.base ? `Restored your unpublished edits to v${saved.base}.` : 'Restored your unpublished draft.' })
+        } else {
+          setBase(fresh)
+          setDoc(fresh.doc)
+        }
+      },
+      () => setFailed('error'),
+    )
+  }
+  useEffect(() => void load(true), [])
+
+  // a new résumé starts blank, or from an imported document, which is then the unpublished draft
+  function begin() {
+    const fresh = { number: 0, doc: blank(name) }
+    setFailed(false)
+    setBase(fresh)
+    setDoc(start === true ? fresh.doc : withIds(start))
+  }
+
+  const dirty = base && doc && (!same(base.doc, doc) || settled > 0)
+  useEffect(() => {
+    if (!base) return
+    if (dirty) localStorage.setItem(saving, JSON.stringify({ base: base.number, original: base.doc, doc }))
+    else localStorage.removeItem(saving)
+  }, [doc, base])
+
+  useEffect(() => {
+    if (!doc) return
+    const timer = setTimeout(() => {
+      const sent = ++sequence.current
+      post(copy ? '/document/copy/draft' : '/document/draft', { ...copy, document: doc }).then(
+        (found) => {
+          if (sent !== sequence.current) return
+          const issues = {}
+          for (const violation of found.violations) (issues[keyAt(violation.at, doc)] ??= []).push(violation.text)
+          setCheck({ ...found, doc, issues })
+        },
+        () => sent === sequence.current && setCheck((previous) => ({ ...previous, doc, failed: true, room: null, issues: {} })),
+      )
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [doc, stamp, round])
+
+  const newer = check && base && check.latest > base.number ? check.latest : null
+  useEffect(() => {
+    if (newer && !dirty) load(false)
+  }, [newer, dirty])
+
+  useEffect(() => {
+    const target = focus.current
+    if (!target) return
+    focus.current = null
+    const element = root.current?.querySelector(`[id="${target}"]`)
+    element?.focus()
+    if (element?.isContentEditable) {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      range.collapse(false)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+    }
+  })
+
+  if (failed === 'empty')
+    return (
+      <section className="rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-[22px] py-12 text-center">
+        <h2 className="text-[15px] font-semibold">Add your résumé</h2>
+        <p className="mx-auto mt-1 max-w-[52ch] text-muted">
+          Tailoring, form answers and the fit read all start from it. Fill in a blank one here, then publish it as version 1.
+        </p>
+        <button onClick={begin} className={`${button('primary')} mt-5`}>
+          Start a blank résumé
+        </button>
+      </section>
+    )
+  if (failed)
+    return (
+      <section className="rounded-tile bg-neutral ring-1 ring-tile-line ring-inset p-[22px]">
+        <Failure what={copy ? 'this résumé' : 'the master résumé'} retry={() => load(true)} />
+      </section>
+    )
+  if (!doc)
+    return (
+      <div aria-busy="true" aria-label="Loading the editor" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,480px)]">
+        <div className="skeleton h-[640px] rounded-[20px]" />
+        <div className="skeleton h-[640px] rounded-[20px]" />
+      </div>
+    )
+
+  const current = check?.doc === doc && !check.failed
+  const unchecked = check?.doc === doc && check.failed
+  const issues = current ? check.issues : {}
+  const issueCount = Object.values(issues).flat().length
+  const update = (key, text) => setDoc((previous) => write(previous, key, text))
+  const blocks = (s, change) => setDoc((previous) => ({ ...previous, sections: previous.sections.map((section, i) => (i === s ? { ...section, blocks: change(section.blocks) } : section)) }))
+  const line = (key) => {
+    const [id, date] = key.split('.')
+    const block = doc.sections.flatMap((section) => section.blocks).find((item) => item.id === id)
+    return block ? block.key && `${block.key}${date ? '.date' : ''}` : key
+  }
+  const generated = (key) => {
+    const at = line(key)
+    if (!source || !at) return undefined
+    if (!at.includes('.')) return source.generated[at]
+    const date = at.endsWith('.date')
+    const block = source.generated.sections.flatMap((section) => section.blocks).find((item) => item.key === (date ? at.slice(0, -5) : at))
+    return block && (date ? block.date : block.text)
+  }
+  const conflictAt = (key) => conflicts.find((conflict) => conflict.key === line(key))
+  function settle(conflict, take) {
+    const id = doc.sections.flatMap((section) => section.blocks).find((block) => block.key === conflict.key)?.id
+    if (take && conflict.master === null) blocks(doc.sections.findIndex((section) => section.blocks.some((block) => block.id === id)), (list) => list.filter((block) => block.id !== id))
+    else if (take) {
+      const [text, date] = [conflict.master].flat()
+      setDoc((previous) => (id ? write(write(previous, id, text), `${id}.date`, date) : write(previous, conflict.key, text)))
+    }
+    setConflicts(conflicts.filter((item) => item !== conflict))
+    setSettled(settled + 1)
+  }
+  const field = (key, label, options = {}) => {
+    const original = generated(key)
+    const conflict = conflictAt(key)
+    return (
+      <>
+        <Field
+          name={key}
+          label={label}
+          value={read(doc, key)}
+          onChange={(text) => update(key, text)}
+          issues={issues[key]}
+          changed={read(base.doc, key) !== read(doc, key)}
+          marked={studio.targets.includes(key)}
+          {...options}
+        />
+        <Issues id={`issues-${key}`} issues={issues[key]} />
+        {conflict ? (
+          <Conflict conflict={conflict} onKeep={() => settle(conflict, false)} onTake={() => settle(conflict, true)} />
+        ) : (
+          original !== undefined &&
+          original !== read(doc, key) && (
+            <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="size-1.5 rounded-full bg-[#006962]/60" />
+              Edited for this {copy.posting ? 'role' : 'target'}
+              <button
+                type="button"
+                onClick={() => update(key, original)}
+                aria-label={`Reset ${label} to the generated text`}
+                className="font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink"
+              >
+                Reset
+              </button>
+            </p>
+          )
+        )}
+      </>
+    )
+  }
+  const blocker = conflicts.length
+    ? `Choose a version for ${conflicts.length} ${conflicts.length === 1 ? 'line' : 'lines'} the master changed`
+    : !dirty
+    ? 'No changes yet'
+    : unchecked
+      ? 'The draft could not be checked'
+      : !current
+      ? 'Checking the draft…'
+      : issueCount
+        ? `Fix ${issueCount} gate ${issueCount === 1 ? 'issue' : 'issues'} to publish`
+        : check.problem
+          ? check.problem
+          : check.room < 0
+            ? 'Shorten the page to one to publish'
+            : null
+
+  function move(s, id, to, where) {
+    setDoc((previous) => {
+      const blocks = moved(previous.sections[s].blocks, id, to)
+      if (blocks === previous.sections[s].blocks) return previous
+      const items = groups(blocks).find((group) => group.items.some((block) => block.id === id)).items
+      setSaid(`${describe(id, previous)} moved to position ${items.findIndex((block) => block.id === id) + 1} of ${items.length}.`)
+      return { ...previous, sections: previous.sections.map((section, i) => (i === s ? { ...section, blocks } : section)) }
+    })
+    focus.current = where === 'handle' ? null : `field-${id}`
+    if (where === 'handle') requestAnimationFrame(() => document.querySelector(`[data-id="${id}"] button`)?.focus())
+  }
+
+  function drag(s, event, id, list) {
+    event.preventDefault()
+    const handle = event.currentTarget
+    handle.setPointerCapture(event.pointerId)
+    setDragging(id)
+    const follow = (moveEvent) => {
+      const rows = [...list.current.children]
+      const from = rows.findIndex((row) => row.dataset.id === id)
+      const to = rows.findIndex((row, index) => {
+        const box = row.getBoundingClientRect()
+        const middle = box.top + box.height / 2
+        return index > from ? moveEvent.clientY > middle && moveEvent.clientY <= box.bottom : index < from && moveEvent.clientY < middle && moveEvent.clientY >= box.top
+      })
+      if (to >= 0) move(s, id, to, 'drag')
+    }
+    const stop = () => {
+      setDragging(null)
+      handle.removeEventListener('pointermove', follow)
+      handle.removeEventListener('pointerup', stop)
+      handle.removeEventListener('pointercancel', stop)
+    }
+    handle.addEventListener('pointermove', follow)
+    handle.addEventListener('pointerup', stop)
+    handle.addEventListener('pointercancel', stop)
+  }
+
+  function add(s, after, bullet) {
+    const block = paragraph(bullet)
+    blocks(s, (list) => {
+      const index = list.findIndex((item) => item.id === after)
+      return [...list.slice(0, index + 1), block, ...list.slice(index + 1)]
+    })
+    focus.current = `field-${block.id}`
+  }
+
+  function addRole(s, bullet) {
+    const head = role()
+    blocks(s, (list) => [...list, head, ...(bullet ? [paragraph(true)] : [])])
+    focus.current = `field-${head.id}`
+  }
+
+  function deleted(s, removed, label) {
+    const ids = new Set(removed.map((block) => block.id))
+    setUndo({ s, index: doc.sections[s].blocks.findIndex((block) => ids.has(block.id)), blocks: removed, label })
+    blocks(s, (list) => list.filter((block) => !ids.has(block.id)))
+    setSaid(`${label} deleted. Undo or ⌘Z brings it back.`)
+  }
+
+  function removeGroup(s, group) {
+    deleted(s, [group.head, ...group.items], `${plain(group.head.text) || 'Role'}${group.items.length ? ` and ${lines(group.items.length)}` : ''}`)
+  }
+
+  function remove(s, id, next) {
+    deleted(s, doc.sections[s].blocks.filter((block) => block.id === id), describe(id, doc))
+    focus.current = next ? `field-${next}` : null
+  }
+
+  function discard() {
+    if (!confirming) {
+      setConfirming(true)
+      setTimeout(() => setConfirming(false), 4000)
+      return
+    }
+    setConfirming(false)
+    setDoc(base.doc)
+    setNotice(null)
+  }
+
+  function published(saved) {
+    localStorage.removeItem(saving)
+    setPublishing(false)
+    setBase({ number: saved.number, doc })
+    setSettled(0)
+    setNotice({
+      text: copy
+        ? `Published v${saved.number}, “${saved.label}”. Previews and downloads of ${source.name} use it now.`
+        : `Published v${saved.number}, “${saved.label}”. It is the master now.`,
+    })
+    onPublished()
+  }
+
+  function stale() {
+    setPublishing(false)
+    setRound(round + 1)
+  }
+
+  return (
+    <div ref={root} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,480px)]">
+      <p id="reorder-help" className="sr-only">
+        Press Up or Down to move this line. While typing, Alt with Up or Down moves it too.
+      </p>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-x-2 gap-y-2 rounded-[18px] bg-white/90 px-2.5 py-2 shadow-[0_1px_2px_#0000000a,0_0_0_1px_#0000000a,0_12px_28px_-18px_#0a0f1e40] backdrop-blur sm:gap-x-3 sm:px-4 sm:py-2.5">
+          <span className="inline-flex items-center gap-2 rounded-full bg-page px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap tabular-nums">
+            {!base.number ? (copy ? 'Generated' : 'New résumé') : <><span className="max-sm:sr-only">Editing </span>v{base.number}</>}
+            {dirty && <i aria-label="unpublished changes" className="size-1.5 rounded-full bg-warm" />}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="status">
+            {conflicts.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-amber-900 ring-1 ring-amber-200">
+                <i className="size-1.5 rounded-full bg-amber-500" />
+                {conflicts.length} {conflicts.length === 1 ? 'line' : 'lines'} to review
+              </span>
+            )}
+            {!dirty ? (
+              <span className="text-[12px] whitespace-nowrap text-muted max-sm:sr-only">No changes</span>
+            ) : unchecked ? (
+              <span role="alert" className="inline-flex items-center gap-2 text-[12px] font-medium whitespace-nowrap text-amber-900">
+                Couldn’t check this draft
+                <button onClick={() => setRound(round + 1)} className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold ring-1 ring-amber-200 hover:bg-amber-100">
+                  Retry
+                </button>
+              </span>
+            ) : !current ? (
+              <span className="text-[12px] whitespace-nowrap text-muted">Checking…</span>
+            ) : issueCount ? (
+              <button
+                onClick={() => {
+                  const element = root.current.querySelector(`[id="field-${Object.keys(issues)[0]}"]`)
+                  element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                  element?.focus({ preventScroll: true })
+                }}
+                title="Go to the first issue"
+                className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+              >
+                <i className="size-1.5 rounded-full bg-amber-500" />
+                {issueCount}
+                <span className="max-sm:sr-only">gate {issueCount === 1 ? 'issue' : 'issues'}</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap">
+                <i className="size-1.5 rounded-full bg-lime" />
+                <span className="max-sm:sr-only">Passes gate</span>
+              </span>
+            )}
+            <span className={dirty ? 'contents' : 'lg:hidden'}>
+              <Fit check={check} current={current} compact />
+            </span>
+          </span>
+          <span className="ml-auto flex items-center gap-1.5">
+            {bold.able && (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => document.execCommand('bold')}
+                aria-pressed={bold.on}
+                aria-keyshortcuts="Meta+B Control+B"
+                title="Bold (⌘B)"
+                className={`flex size-8 items-center justify-center rounded-full text-[14px] font-bold transition-colors ${bold.on ? 'bg-ink text-white' : 'hover:bg-page'}`}
+              >
+                B<span className="sr-only">old</span>
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setView(view === 'edit' ? 'preview' : 'edit')
+                root.current.scrollIntoView({ behavior: 'smooth' })
+              }}
+              aria-pressed={view === 'preview'}
+              className={`${button('quiet')} lg:hidden`}
+            >
+              {view === 'edit' ? 'Preview' : 'Edit'}
+            </button>
+            {dirty && (
+              <button onClick={discard} className={button(confirming ? 'urgent' : 'quiet')}>
+                {confirming ? 'Discard all?' : 'Discard'}
+              </button>
+            )}
+            <button
+              onClick={() => setPublishing(true)}
+              disabled={Boolean(blocker)}
+              title={blocker ?? undefined}
+              aria-describedby="publish-blocker"
+              className={`${button('primary')} disabled:opacity-40`}
+            >
+              Publish
+            </button>
+            <span id="publish-blocker" className="sr-only">
+              {blocker}
+            </span>
+          </span>
+        </div>
+
+        {newer && dirty && (
+          <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900 ring-1 ring-amber-200">
+            <p className="min-w-0 flex-1 basis-60">
+              <b className="font-semibold">v{newer} was published after you started editing v{base.number}.</b> Publishing your edits would replace what
+              changed in v{newer}.
+            </p>
+            <span className="flex gap-1.5">
+              <button onClick={() => load(false)} className="rounded-full bg-white px-3 py-1.5 font-semibold ring-1 ring-amber-200 hover:bg-amber-100">
+                Load v{newer}
+              </button>
+              <button onClick={() => setBase({ ...base, number: newer })} className="rounded-full bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800">
+                Keep my edits
+              </button>
+            </span>
+          </div>
+        )}
+        {notice && (
+          <p role="status" className="flex items-center gap-2 rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-4 py-3">
+            <i className="size-1.5 flex-none rounded-full bg-lime" />
+            <span className="flex-1">{notice.text}</span>
+            <button onClick={() => setNotice(null)} className="text-[12px] font-semibold text-muted hover:text-ink">
+              Dismiss
+            </button>
+          </p>
+        )}
+
+        {ai === false ? (
+          <p className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-4 py-2.5 ${view === 'preview' ? 'max-lg:hidden' : ''}`}>
+            <span className="text-[12.5px] font-semibold">AI edits are off.</span>
+            <NoAi />
+          </p>
+        ) : (
+          <div className={view === 'preview' ? 'max-lg:hidden' : ''}>
+            <Ask doc={doc} onApply={update} />
+          </div>
+        )}
+
+        <section
+          aria-label={copy ? source.name : 'Master résumé'}
+          className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-5 pt-6 pb-7 sm:px-10 sm:pt-9 sm:pb-10 ${view === 'preview' ? 'max-lg:hidden' : ''}`}
+        >
+          <header>
+            {copy ? (
+              <p title="Name and contact come from the master" className="text-[26px] leading-tight font-semibold tracking-[-0.02em]">
+                {plain(doc.name)}
+              </p>
+            ) : (
+              field('name', 'Name', { placeholder: 'Your name', className: 'text-[26px] leading-tight font-semibold tracking-[-0.02em]' })
+            )}
+            {field('headline', 'Headline', { placeholder: 'Headline: the role you do and your focus', className: 'mt-1 text-[14px] font-semibold text-[#006962]' })}
+            {copy ? (
+              <p className="mt-2 text-[12.5px] text-muted">
+                {doc.contact.map((item) => plain(item[0])).join('  ·  ')}
+                <span className="ml-2 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap">From the master</span>
+              </p>
+            ) : (
+              <Contact doc={doc} base={base.doc} issues={issues} problem={current ? check.problem : null} update={update} />
+            )}
+            <div className="mt-4">{field('summary', 'Summary', { bold: true, placeholder: 'Two or three sentences on what you build and for whom', className: 'text-[13.5px] leading-[1.55]' })}</div>
+          </header>
+
+          {doc.sections.map((section, s) => {
+            const bullets = section.blocks.some((block) => block.bullet)
+            const rows = section.blocks.some((block) => block.kind === 'paragraph')
+            return (
+              <section key={section.title} aria-label={section.title} className="mt-8">
+                <h3 className={`${heading} border-b border-[#AAC7C6] pb-1.5 text-[#006962]`}>{section.title}</h3>
+                {groups(section.blocks).map((group, g) => (
+                  <div key={group.head?.id ?? g} className="mt-3.5">
+                    {group.head?.kind === 'line' && field(group.head.id, describe(group.head.id, doc), { className: 'text-[15px] font-semibold' })}
+                    {group.head?.kind === 'role' && (
+                      <div className="group flex flex-wrap items-start gap-x-4">
+                        <div className="min-w-0 flex-1 basis-56">
+                          {field(group.head.id, describe(group.head.id, doc), {
+                            className: 'text-[13.5px] font-semibold',
+                            placeholder: section.title === 'EDUCATION' ? 'Degree, School' : 'Title, Company',
+                          })}
+                        </div>
+                        <div className="flex-none">
+                          {field(`${group.head.id}.date`, describe(`${group.head.id}.date`, doc), {
+                            className: 'text-[12.5px] text-muted tabular-nums sm:text-right',
+                            placeholder: 'Dates',
+                          })}
+                        </div>
+                        {!copy && (
+                          <Remove
+                            label={`role ${plain(group.head.text) || 'without a title'}`}
+                            confirm={group.items.length > 0 && `Delete role and ${group.items.length} ${group.items.length === 1 ? 'line' : 'lines'}?`}
+                            onClick={() => removeGroup(s, group)}
+                          />
+                        )}
+                      </div>
+                    )}
+                    {group.items.length > 0 && (
+                      <Rows
+                        doc={doc}
+                        group={group}
+                        bullet={bullets}
+                        field={field}
+                        dragging={dragging}
+                        onMove={(id, to, where) => move(s, id, to, where)}
+                        onDrag={(event, id, list) => drag(s, event, id, list)}
+                        onRemove={(id, next) => remove(s, id, next)}
+                        onAdd={(after) => add(s, after, bullets)}
+                      />
+                    )}
+                    {(bullets ? group.head?.kind === 'role' : rows && g === 0) && (
+                      <Add onClick={() => add(s, group.items.at(-1)?.id ?? group.head.id, bullets)}>
+                        {bullets ? 'Add bullet' : 'Add row'}
+                        {bullets && group.head && <span className="sr-only"> under {group.head.text}</span>}
+                      </Add>
+                    )}
+                  </div>
+                ))}
+                {!copy && (!section.blocks.length || section.blocks.some((block) => block.kind === 'role')) && (
+                  <Add onClick={() => addRole(s, bullets)}>
+                    Add {section.title === 'EDUCATION' ? 'school' : 'role'}
+                    <span className="sr-only"> to {section.title.toLowerCase()}</span>
+                  </Add>
+                )}
+              </section>
+            )
+          })}
+        </section>
+      </div>
+      <Preview
+        check={check}
+        current={current}
+        doc={doc}
+        number={base.number}
+        studio={studio}
+        ai={ai}
+        length={copy && 'One page'}
+        className={view === 'edit' ? 'max-lg:hidden' : ''}
+        onApply={update}
+      />
+      {undo && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+          <div role="status" className="pointer-events-auto flex max-w-full animate-rise items-center gap-3 rounded-2xl bg-ink py-2 pr-2 pl-5 text-[13.5px] text-white shadow-[0_16px_40px_-12px_#000a]">
+            <span className="min-w-0 truncate">
+              Deleted <b className="font-semibold">{undo.label}</b>
+            </span>
+            <button
+              onClick={() => undelete(undo)}
+              aria-keyshortcuts="Meta+Z Control+Z"
+              className="rounded-lg px-2.5 py-1.5 font-semibold whitespace-nowrap text-[#fdba74] transition-colors hover:bg-white/10 focus-visible:outline-[#fdba74]"
+            >
+              Undo
+              <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:inline">⌘Z</kbd>
+            </button>
+            <button
+              onClick={() => setUndo(null)}
+              aria-label="Dismiss"
+              className="flex size-7 flex-none items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="m2 2 8 8m0-8-8 8" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+      {publishing && (
+        <Publish number={base.number} base={base.doc} doc={doc} copy={copy} name={source?.name} onClose={() => setPublishing(false)} onDone={published} onStale={stale} />
+      )}
+    </div>
+  )
+}

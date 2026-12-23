@@ -1,0 +1,98 @@
+{
+  "Technologies": {
+    "Languages": [
+      "Python, TypeScript, SQL, C#",
+      "Go, Rust, Java, C++, JavaScript, Bash, Scala"
+    ],
+    "Agent frameworks & SDKs": [
+      "LangGraph, LangChain",
+      "OpenAI Agents SDK, Claude Agent SDK, Google ADK, LlamaIndex, DSPy, CrewAI, Pydantic AI, Semantic Kernel, AutoGen, LangChain4j"
+    ],
+    "Model providers & APIs": [
+      "OpenAI, Anthropic, Gemini",
+      "Bedrock, Vertex AI, Azure OpenAI, Hugging Face, Cohere, Mistral"
+    ],
+    "LLM libraries & runtimes": [
+      "LiteLLM, Ollama, tiktoken, Sentence Transformers",
+      "vLLM, SGLang, TensorRT-LLM, llama.cpp, Hugging Face Transformers, PEFT, TRL, bitsandbytes"
+    ],
+    "ML & numerical libraries": [
+      "TensorFlow, XGBoost, OpenCV, NumPy",
+      "PyTorch, scikit-learn, pandas, Polars, SciPy, JAX, Keras, DeepSpeed, NCCL, FSDP, FAISS, FlashAttention"
+    ],
+    "Compute platforms & compilers": [
+      "Databricks",
+      "CUDA, Triton, AWS, GCP, Azure, SageMaker, Ray, KServe"
+    ],
+    "Databases & search engines": [
+      "PostgreSQL, Redis, MongoDB, Neo4j, ChromaDB, pgvector",
+      "Pinecone, Qdrant, Weaviate, Milvus, Elasticsearch, OpenSearch, Snowflake, BigQuery"
+    ],
+    "Application libraries & runtimes": [
+      "FastAPI, Pydantic, React, SQLAlchemy, Celery",
+      "Node.js, asyncio, pytest, gRPC"
+    ],
+    "Data processing & orchestration": [
+      "Spark, PySpark, Hadoop, Airflow",
+      "Kafka, Flink, Dagster, Beam, dbt, Delta Lake, Iceberg"
+    ],
+    "Development & deployment tools": [
+      "Docker, Kubernetes, JupyterHub, Jenkins, Git, Argo CD, Linux, OpenLens, Jupyter",
+      "Terraform, Helm, GitHub Actions, Kubeflow"
+    ],
+    "Evaluation & observability tools": [
+      "Splunk",
+      "RAGAS, DeepEval, LangSmith, Langfuse, Braintrust, Arize Phoenix, OpenTelemetry, MLflow, W&B, Prometheus, Grafana"
+    ],
+    "Protocols, formats & specifications": [
+      "",
+      "MCP, A2A, JSON Schema, GraphQL, WebSockets, OAuth, ONNX, Parquet"
+    ],
+    "Model families": [
+      "",
+      "Whisper, CLIP, Llama, Qwen, Gemma, DeepSeek"
+    ]
+  },
+  "Methods": {
+    "Agent design": [
+      "tool calling, agent memory, context compaction, sandboxing, prompt engineering, agentic workflows, context engineering",
+      "multi-agent orchestration, function calling, structured outputs, human-in-the-loop, durable execution, browser automation, tool schemas, planning, reflection"
+    ],
+    "Retrieval & ranking": [
+      "RAG, hybrid search, embeddings, document parsing, chunking, Reciprocal Rank Fusion, semantic search",
+      "BM25, reranking, cross-encoders, query rewriting, GraphRAG, multimodal retrieval, knowledge graphs, HNSW, OCR, learning to rank, vector databases"
+    ],
+    "Evaluation & testing": [
+      "model selection, model monitoring, profiling",
+      "evals, golden datasets, LLM-as-judge, groundedness, hallucination detection, pairwise evaluation, regression testing, online experiments, A/B testing, tracing, load testing, drift detection"
+    ],
+    "Metrics": [
+      "",
+      "Recall@k, MRR, NDCG, precision, recall, F1 score, time to first token, throughput, tail latency, SLOs"
+    ],
+    "Machine learning": [
+      "random forests, forecasting, ensembles, NLP, SVMs, neural networks, distributed learning, federated learning, AutoML",
+      "feature engineering, calibration, causal inference, Bayesian methods, time series cross-validation, recommender systems, Transformers, attention, tokenization"
+    ],
+    "Training & alignment": [
+      "",
+      "fine-tuning, SFT, LoRA, QLoRA, distillation, RLHF, DPO, GRPO, reward modeling, synthetic data, distributed training, mixed precision"
+    ],
+    "Serving & optimization": [
+      "autoscaling",
+      "KV cache, continuous batching, quantization, speculative decoding, GPU profiling, model serving, token streaming, prompt caching, model routing, fallbacks, rate limiting, cost optimization"
+    ],
+    "System design & delivery": [
+      "event-driven ingestion, CI/CD",
+      "microservices, system design, REST, ETL, data quality, data lineage, feature stores, canary deployments, rollback"
+    ],
+    "AI safety & security": [
+      "",
+      "prompt injection, guardrails, adversarial testing, least privilege, RBAC, tenant isolation, PII redaction, data governance, content moderation, audit logging, responsible AI"
+    ],
+    "Multimodal & perception": [
+      "computer vision, cursor tracking",
+      "vision-language models, speech recognition, text-to-speech, audio embeddings, diffusion models, image segmentation, object detection, sensor fusion, signal processing, neural decoding"
+    ]
+  }
+}

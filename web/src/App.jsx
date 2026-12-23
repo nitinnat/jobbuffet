@@ -1,0 +1,254 @@
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { switchDemo, useProfile, useSetup } from './api'
+import Setup from './Setup'
+import Role from './Role'
+import { zone } from './stages'
+import Talk from './voice/Talk'
+import Today from './Today'
+import { Card } from './ui'
+import Dictation from './voice/Dictation'
+import useWide from './useWide'
+import { destinationOf, destinations, hrefOf, viewOf } from './routes'
+import { Segmented } from './ui/bento'
+
+const pages = {
+  Roles: () => import('./Roles'),
+  Pipeline: () => import('./Pipeline'),
+  Résumé: () => import('./Resume'),
+  Companies: () => import('./Companies'),
+  People: () => import('./People'),
+  Stories: () => import('./prep/Prep'),
+  Insights: () => import('./insights/Insights'),
+  Vet: () => import('./vet/Vet'),
+  Settings: () => import('./Settings'),
+}
+const views = { Today }
+// a tab whose code has loaded renders directly: a lazy one suspends on its first render, and React throttles the reveal
+// that follows by 300 ms
+const load = (name) => pages[name]().then((module) => (views[name] = module.default))
+for (const name in pages) views[name] = lazy(() => load(name).then((view) => ({ default: view })))
+const roleOf = () => location.hash.match(/^#role\/([^?]+)/)?.[1]
+
+class Boundary extends Component {
+  state = { error: null }
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <Card role="alert" className="mt-2 flex flex-col items-start gap-3">
+        <h1 className="text-[18px] font-semibold">{this.props.tab} hit an error</h1>
+        <p className="text-muted">The other tabs still work. Try again, and if it keeps happening, reload the page.</p>
+        <code className="max-w-full rounded-[10px] bg-page px-3 py-2 text-[12px] break-words">{String(this.state.error.message ?? this.state.error)}</code>
+        <button onClick={() => this.setState({ error: null })} className="rounded-full bg-page px-4 py-1.5 font-semibold transition-colors hover:bg-pill">
+          Try again
+        </button>
+      </Card>
+    )
+  }
+}
+
+function Demo({ leave }) {
+  const [leaving, setLeaving] = useState(false)
+  const [refused, setRefused] = useState(0)
+  useEffect(() => {
+    const show = () => setRefused(Date.now())
+    addEventListener('demo-write', show)
+    return () => removeEventListener('demo-write', show)
+  }, [])
+  useEffect(() => {
+    const timer = refused && setTimeout(() => setRefused(0), 6000)
+    return () => clearTimeout(timer)
+  }, [refused])
+  const exit = (label) => (
+    <button
+      disabled={leaving}
+      onClick={() => {
+        setLeaving(true)
+        history.replaceState(null, '', '#setup')
+        switchDemo(false)
+      }}
+      className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1e3a8a] disabled:opacity-50"
+    >
+      {leaving ? 'Leaving…' : label}
+    </button>
+  )
+  return (
+    <>
+      <div role="status" className="-mx-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-[#e7eefc] px-4 py-2 text-center text-[#1e3a8a] sm:-mx-10 print:hidden">
+        <b className="font-semibold">Jobbasaur demo</b>
+        <span>A fictional person’s search. Read-only: nothing you change is saved.</span>
+        {leave && exit('Leave the demo')}
+      </div>
+      <div role="status" className="pointer-events-none fixed inset-x-0 top-3 z-30 flex justify-center px-4 print:hidden">
+        {refused > 0 && (
+          <p className="pointer-events-auto flex animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-ink px-5 py-2.5 text-white shadow-[0_16px_40px_-12px_#000a]">
+            Demo is read-only, so this wasn’t saved.
+            {leave && exit('Set up your own search')}
+          </p>
+        )}
+      </div>
+    </>
+  )
+}
+
+const docked = destinations.slice(0, 4)
+const more = [...destinations.slice(4), { name: 'Settings', href: '#settings', views: [['Settings']] }]
+
+function Gear() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0 1.2 2.8h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+    </svg>
+  )
+}
+
+function Dock({ view }) {
+  const item = (on) => `flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-1 text-[12px] font-semibold ${on ? 'bg-decide text-progress' : 'text-muted'}`
+  const close = () => document.getElementById('more-sections').hidePopover()
+  const here = (place) => place.views.some(([name]) => name === view)
+  const moreHere = more.find(here)
+  return (
+    <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-20 border-t border-tile-line bg-white/95 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden print:hidden">
+      <div className="flex gap-1">
+        {docked.map((place) => (
+          <a key={place.name} href={place.href} aria-current={here(place) ? 'page' : undefined} className={item(here(place))}>
+            {place.short ?? place.name}
+          </a>
+        ))}
+        <button popoverTarget="more-sections" aria-current={moreHere ? 'page' : undefined} className={item(moreHere)}>
+          {moreHere?.name ?? 'More'}
+        </button>
+      </div>
+      <div
+        id="more-sections"
+        popover="auto"
+        className="inset-auto right-2 bottom-[calc(var(--dock)+0.5rem)] left-2 m-0 w-auto rounded-tile bg-white p-2 shadow-[0_16px_40px_-12px_#0006]"
+      >
+        <div className="grid grid-cols-2 gap-1">
+          {more.map((place) => (
+            <a key={place.name} href={place.href} onClick={close} aria-current={here(place) ? 'page' : undefined} className={item(here(place))}>
+              {place.name}
+            </a>
+          ))}
+        </div>
+      </div>
+    </nav>
+  )
+}
+
+export default function App() {
+  // a role opens over the view it was opened from; a link straight to one opens it over Find
+  const [view, setView] = useState(() => (roleOf() ? 'Roles' : viewOf()))
+  const [role, setRole] = useState(roleOf)
+  const [opened, setOpened] = useState(false)
+  const wide = useWide()
+  const setup = useSetup()
+  useProfile()
+  const [skipped, setSkipped] = useState(() => Boolean(sessionStorage.getItem('setup-skipped')))
+  const wizard = view === 'Setup' || (view === 'Today' && setup?.needed && !skipped)
+  const View = views[view]
+  const place = destinationOf(view)
+  const main = useRef(null)
+  // a role opens over the view it came from: a page from 640px and a sheet on a phone
+  const closeRole = () => (opened ? history.back() : (location.hash = hrefOf(view)))
+  const close = () => {
+    sessionStorage.setItem('setup-skipped', '1')
+    setSkipped(true)
+    location.hash = '#today'
+  }
+  useEffect(() => void document.querySelector('nav [aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [view])
+  // the other views' code loads once the first screen is idle, so switching to one does not wait on the network
+  useEffect(() => void (window.requestIdleCallback ?? setTimeout)(() => Object.keys(pages).forEach(load)), [])
+  useEffect(() => {
+    const title = wizard ? 'Set up' : place && place.name !== view && place.views.length > 1 ? `${view} · ${place.name}` : (place?.name ?? view)
+    document.title = `${title} · Jobbasaur`
+  }, [view, wizard])
+  // after a change of page, keyboard and screen reader users start at the new page rather than on the link they left
+  useEffect(() => {
+    if (document.activeElement.closest('nav, [role=group]')) main.current.focus({ preventScroll: true })
+  }, [view])
+  useEffect(() => {
+    const sync = () => {
+      const id = roleOf()
+      setRole(id)
+      setOpened(Boolean(id))
+      if (!id) setView(viewOf())
+    }
+    addEventListener('hashchange', sync)
+    return () => removeEventListener('hashchange', sync)
+  }, [])
+
+  return (
+    <div className={`mx-auto min-h-screen max-w-[1440px] overflow-x-clip px-4 sm:px-10 sm:pb-12 print:min-h-0 print:p-0 ${wizard ? 'pb-12' : 'pb-[calc(var(--dock)+3rem)]'}`}>
+      <a href="#content" onClick={(event) => (event.preventDefault(), main.current.focus())} className="sr-only rounded-full bg-ink px-4 py-2 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
+        Skip to content
+      </a>
+      {setup?.demo.on && <Demo leave={setup.demo.leave} />}
+      <header className="flex items-center gap-3 py-3 sm:py-4 lg:h-[72px] lg:py-0 print:hidden">
+        <a href="#today" className="mr-auto flex items-center gap-2 rounded-md text-[20px] font-black tracking-[-0.04em] lg:mr-4">
+          <i className="size-[22px] rounded-[7px] bg-decide shadow-[inset_-6px_-6px_0_var(--color-progress)]" aria-hidden="true" />
+          Jobbasaur
+        </a>
+        {!wizard && (
+          <nav aria-label="Sections" className="mr-auto hidden gap-1 overflow-x-auto sm:flex">
+            {destinations.map((item) => (
+              <a
+                key={item.name}
+                href={item.href}
+                aria-current={item === place ? 'page' : undefined}
+                className={`flex min-h-10 items-center rounded-[10px] px-3.5 font-semibold whitespace-nowrap transition-colors ${
+                  item === place ? 'bg-decide text-progress' : 'text-muted hover:bg-ink/[0.06] hover:text-ink'
+                }`}
+              >
+                {item.name}
+              </a>
+            ))}
+          </nav>
+        )}
+        <div className="flex items-center gap-2 text-muted">
+          {!wizard && <Talk tab={view} />}
+          <time className="hidden xl:inline">{new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: zone() })}</time>
+          <a
+            href="#settings"
+            aria-label="Settings"
+            aria-current={view === 'Settings' ? 'page' : undefined}
+            className={`flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-ink/[0.06] hover:text-ink ${view === 'Settings' ? 'bg-decide text-progress' : ''}`}
+          >
+            <Gear />
+          </a>
+        </div>
+      </header>
+      <main id="content" ref={main} tabIndex={-1} className="outline-none">
+        {wizard ? (
+          setup && <Setup setup={setup} close={close} />
+        ) : role && wide ? (
+          <Boundary key={role} tab="This role">
+            <Role id={decodeURIComponent(role)} onClose={closeRole} />
+          </Boundary>
+        ) : (
+          <>
+            {place?.views.length > 1 && (
+              <Segmented
+                label={place.name}
+                value={view}
+                options={place.views.filter(([, , hidden]) => !hidden).map(([name, href, , label = name]) => ({ value: name, label, href }))}
+                className="mb-4 w-fit max-w-full print:hidden"
+              />
+            )}
+            <Boundary key={view} tab={view}>
+              <Suspense>
+                <View />
+              </Suspense>
+            </Boundary>
+          </>
+        )}
+      </main>
+      {role && !wizard && !wide && <Role key={role} id={decodeURIComponent(role)} onClose={closeRole} />}
+      {!wizard && <Dock view={view} />}
+      <Dictation />
+    </div>
+  )
+}

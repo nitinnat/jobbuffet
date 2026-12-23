@@ -1,0 +1,11 @@
+[
+ {"name": "Google", "url": "https://www.google.com/about/careers/applications/jobs/results/?q=%22AI%20agents%22&location=United%20States"},
+ {"name": "Microsoft", "url": "https://apply.careers.microsoft.com/careers?query=AI%20agents&location=United%20States"},
+ {"name": "Netflix", "url": "https://explore.jobs.netflix.net/careers?query=AI%20agents&location=United%20States"},
+ {"name": "LinkedIn", "url": "https://www.linkedin.com/jobs/search/?keywords=AI%20agents&f_C=1337&location=United%20States"},
+ {"name": "NVIDIA", "url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite?q=AI%20agents"},
+ {"name": "AT&T", "url": "https://www.att.jobs/search-jobs/AI%20agents"},
+ {"name": "Adobe", "url": "https://careers.adobe.com/us/en/search-results?keywords=AI%20agents"},
+ {"name": "Meta", "url": "https://www.metacareers.com/jobsearch/?q=AI%20agents"},
+ {"name": "Apple", "url": "https://jobs.apple.com/en-us/search?search=AI%20agents&location=united-states-USA"}
+]

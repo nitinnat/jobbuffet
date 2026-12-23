@@ -1,0 +1,36 @@
+{
+  "default": "parakeet-v3",
+  "idleMinutes": 5,
+  "threads": 4,
+  "bytes": 10000000,
+  "seconds": 120,
+  "hotkeys": {"dictate": "Alt+D", "command": "Alt+K"},
+  "models": {
+    "parakeet-v3": {
+      "name": "Parakeet V3",
+      "about": "NVIDIA Parakeet TDT 0.6B v3, int8. The model Handy recommends: fast and accurate, 25 European languages.",
+      "credit": "Parakeet TDT 0.6B v3 by NVIDIA, CC-BY-4.0 (huggingface.co/nvidia/parakeet-tdt-0.6b-v3); ONNX int8 export by the sherpa-onnx project.",
+      "kind": "transducer",
+      "base": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
+      "files": {
+        "encoder": ["encoder.int8.onnx", 653312901, "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8"],
+        "decoder": ["decoder.int8.onnx", 11845274, "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"],
+        "joiner": ["joiner.int8.onnx", 6355277, "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"],
+        "tokens": ["tokens.txt", 93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"]
+      }
+    },
+    "whisper-base-en": {
+      "name": "Whisper Base (English)",
+      "about": "OpenAI Whisper base.en, int8. A quarter of the download and memory, a little slower and less accurate.",
+      "credit": "Whisper base.en by OpenAI, MIT (github.com/openai/whisper); ONNX int8 export by the sherpa-onnx project.",
+      "kind": "whisper",
+      "seconds": 30,
+      "base": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/59eea950fc76df2453efb57e6c0fd334548e8ffe/",
+      "files": {
+        "encoder": ["base.en-encoder.int8.onnx", 29120534, "ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823"],
+        "decoder": ["base.en-decoder.int8.onnx", 130669978, "f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41"],
+        "tokens": ["base.en-tokens.txt", 835554, "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"]
+      }
+    }
+  }
+}

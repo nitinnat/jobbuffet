@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
+!licenses
+!web
+web/node_modules
+web/dist

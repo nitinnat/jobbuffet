@@ -1,0 +1,658 @@
+import { useEffect, useState } from 'react'
+import { post, useResource } from './api'
+import { input, Notice } from './Modal'
+import { Answers, Routine, SecContact, WorkAuthorization } from './Preferences'
+import Profile from './Profile'
+import Sources from './Sources'
+import Targets from './Targets'
+import { Failure, Segmented } from './ui'
+import VoiceSettings from './voice/VoiceSettings'
+import { Tile, button } from './ui/bento'
+
+const sections = [
+  ['profile', 'Profile & targets'],
+  ['work', 'Work authorization'],
+  ['ai', 'AI'],
+  ['voice', 'Voice'],
+  ['data', 'Data & privacy'],
+  ['advanced', 'Advanced'],
+]
+const aliases = { preferences: 'profile', sources: 'advanced' }
+const sectionOf = () => {
+  const name = location.hash.split(/[?/]/)[1]
+  return aliases[name] ?? (sections.some(([key]) => key === name) ? name : 'profile')
+}
+const about = {
+  anthropic: [
+    'Turns on every AI feature: the fit read, résumé import and edits, form-answer drafts, prep and Vet summaries.',
+    'Billed per use to your Anthropic account, usually cents a day. The daily cap stops it at the amount you set.',
+  ],
+  codex: [
+    'Turns on the same features through your ChatGPT plan instead of an API key.',
+    'Nothing beyond your plan: it uses the plan’s Codex allowance.',
+  ],
+  jev: [
+    'A quick yes-or-no pre-screen of every role, so the fit read skips clear mismatches. It writes no text.',
+    'Billed per call to your TypeSafe account, a small fraction of a cent each, with its own daily cap.',
+  ],
+}
+const keyLinks = { anthropic: 'https://console.anthropic.com/settings/keys', jev: 'https://docs.typesafe.ai' }
+const ready = (provider) => ('set' in provider ? provider.set : provider.status === 'signed-in')
+
+// everything that stops the fit read from running, not just the first thing
+function blockers(data) {
+  const chain = data.order.map((name) => data.providers.find((provider) => provider.name === name))
+  if (chain.some((provider) => provider.allowed && ready(provider) && !provider.limited)) return []
+  return [
+    !chain.some((provider) => provider.allowed) && `Allow ${chain.map((provider) => provider.label).join(' or ')} to receive your data.`,
+    ...chain.flatMap((provider) => [
+      !ready(provider) &&
+        (provider.status === 'missing' ? 'The Codex CLI is not installed in this app.' : provider.name === 'codex' ? 'Sign in to Codex.' : `Add a ${provider.label} key.`),
+      provider.limited && `${provider.label} reached its daily cap. It resumes tomorrow, or raise the cap.`,
+    ]),
+  ].filter(Boolean)
+}
+
+const codexStatus = {
+  'signed-in': ['Signed in', 'bg-lime'],
+  'signed-out': ['Not signed in', 'bg-amber-500'],
+  missing: ['CLI not installed', 'bg-muted/50'],
+}
+const ago = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+function Pill({ dot, children }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap">
+      <i className={`size-1.5 rounded-full ${dot}`} />
+      {children}
+    </span>
+  )
+}
+
+function Field({ label, hint, children }) {
+  return (
+    <label className="mt-4 block font-medium">
+      {label}
+      {hint && <span className="ml-1.5 font-normal text-muted">{hint}</span>}
+      <span className="mt-1.5 flex gap-2">{children}</span>
+    </label>
+  )
+}
+
+function CodexSignIn({ provider, signIn, save }) {
+  const login = provider.login
+  const [copied, setCopied] = useState(null)
+  const act = (action) => post('/settings/codex-login', { action }).then(save.reload, save.failed)
+  if (provider.status === 'signed-in') return null
+  if (provider.status === 'missing') return <p className="mt-3 text-[12px] text-muted">This app was built without the Codex CLI, so Codex can’t be used here.</p>
+  const waiting = login.state === 'starting' || login.state === 'waiting'
+  return (
+    <div className="mt-4 rounded-[14px] bg-page px-4 py-3">
+      {login.state === 'waiting' ? (
+        <>
+          <ol className="grid gap-2">
+            <li>
+              1. Open{' '}
+              <a href={login.url} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                {login.url.replace('https://', '')}
+              </a>{' '}
+              and sign in to ChatGPT.
+            </li>
+            <li className="flex flex-wrap items-center gap-2">
+              2. Enter this code:
+              <b className="rounded-lg bg-white px-2 py-1 font-mono text-[15px] tracking-wider">{login.code}</b>
+              <button type="button" onClick={() => navigator.clipboard.writeText(login.code).then(() => setCopied('Copied'))} className="text-[12px] font-semibold text-muted underline underline-offset-2 hover:text-ink">
+                {copied ?? 'Copy'}
+              </button>
+            </li>
+          </ol>
+          <p className="mt-2 text-[12px] text-muted">The code expires in 15 minutes. This page notices when you’re done.</p>
+        </>
+      ) : (
+        <p className="text-[12px] text-muted">
+          {login.state === 'failed' ? login.error : 'Signs in with your ChatGPT account. The sign-in stays in this app, apart from any Codex you use elsewhere.'}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {waiting ? (
+          <>
+            {login.state === 'starting' && <span className="text-[12px] text-muted">Getting a code…</span>}
+            <button type="button" onClick={() => act('cancel')} className={`${button('quiet')} bg-white`}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => act('start')} className={button('primary')}>
+            {login.state === 'failed' ? 'Try again' : 'Sign in to Codex'}
+          </button>
+        )}
+      </div>
+      <details className="mt-3 text-[12px] text-muted">
+        <summary className="cursor-pointer">Sign in from a terminal instead</summary>
+        <code className="mt-1 block font-mono text-[11.5px] break-words text-ink">{signIn}</code>
+      </details>
+    </div>
+  )
+}
+
+function Provider({ provider, role, signIn, test, save }) {
+  const [model, setModel] = useState(provider.model)
+  const [key, setKey] = useState('')
+  const [saving, setSaving] = useState(null)
+  const [clicked, setClicked] = useState(false)
+  const testing = clicked || test?.running
+  useEffect(() => setClicked(false), [test])
+  const store = (what, patch) => {
+    setSaving(what)
+    return save(patch).finally(() => setSaving(null))
+  }
+  const keyed = 'set' in provider
+  const [status, dot] = keyed
+    ? provider.source === 'environment'
+      ? ['From environment', 'bg-lime']
+      : provider.set
+        ? ['Key set', 'bg-lime']
+        : ['No key', 'bg-amber-500']
+    : codexStatus[provider.status]
+  const modelChanged = model !== provider.model
+  const [enables, costs] = about[provider.name]
+
+  return (
+    <Tile className="flex flex-col">
+      <h2 className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">
+        {provider.label}
+        <span className="rounded-full bg-page px-2 py-0.5 text-[11px] font-medium text-muted">{role}</span>
+        <span className="ml-auto">
+          <Pill dot={dot}>{status}</Pill>
+        </span>
+      </h2>
+      <p className="mt-1 text-[12.5px]">{enables}</p>
+      <p className="mt-1 text-[12px] text-muted">
+        <b className="font-semibold text-ink">Cost:</b> {costs}
+      </p>
+      {keyed && (
+        <p className="mt-1 text-[12px] text-muted">
+          {provider.source === 'environment'
+            ? `Using the key ending in ${provider.last4} from the app’s environment. A key saved here takes its place.`
+            : provider.set
+              ? `Key ending in ${provider.last4}, kept on this computer and never shown again.`
+              : 'Paste a key below. It stays on this computer and is never shown again.'}
+        </p>
+      )}
+      {!keyed && provider.status === 'signed-in' && <p className="mt-1 text-[12px] text-muted">Signed in with ChatGPT. No key is stored here.</p>}
+      {!keyed && <CodexSignIn provider={provider} signIn={signIn} save={save} />}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <span className="font-medium">
+          Send your data
+          <span className="block text-[12px] font-normal text-muted">
+            {!provider.allowed
+              ? 'Off: it receives nothing about you. Test sends one fixed sentence.'
+              : provider.decides
+                ? 'Allowed: your role titles and dates, skills and work authorization line, with each posting, for the pre-screen.'
+                : 'Allowed: the fit-read profile and postings, and your résumé when you ask for an edit.'}
+          </span>
+        </span>
+        <Segmented
+          label={`Send data to ${provider.label}`}
+          value={provider.allowed}
+          options={[
+            [true, 'Allowed'],
+            [false, 'Off'],
+          ]}
+          onChange={(allowed) => save({ allowed: { [provider.name]: allowed } })}
+        />
+      </div>
+      {keyed && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            const entered = key
+            setKey('')
+            store('key', { keys: { [provider.name]: entered } })
+          }}
+        >
+          <Field
+            label="API key"
+            hint={
+              <a href={keyLinks[provider.name]} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">
+                Get a key
+              </a>
+            }
+          >
+            <input
+              type="password"
+              value={key}
+              onChange={(event) => setKey(event.target.value.trim())}
+              placeholder={saving === 'key' ? 'Saving…' : provider.set ? `•••• ${provider.last4}` : provider.name === 'anthropic' ? 'sk-ant-…' : ''}
+              disabled={saving === 'key'}
+              autoComplete="off"
+              spellCheck="false"
+              className={input}
+            />
+            {key && <button className={button('primary')}>Save</button>}
+            {!key && provider.source === 'file' && (
+              <button
+                type="button"
+                disabled={saving === 'key'}
+                onClick={() => store('key', { keys: { [provider.name]: null } })}
+                className={`${button('quiet')} disabled:opacity-50`}
+              >
+                {saving === 'key' ? 'Removing…' : 'Remove'}
+              </button>
+            )}
+          </Field>
+        </form>
+      )}
+      <details className="mt-4 text-[12px]">
+        <summary className="cursor-pointer font-medium text-muted hover:text-ink">Model and environment</summary>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            store('model', { models: { [provider.name]: model } })
+          }}
+        >
+          <Field label="Model" hint={provider.defaultModel ? `default ${provider.defaultModel}` : 'blank uses the CLI’s default'}>
+            <input
+              value={model}
+              onChange={(event) => setModel(event.target.value.trim())}
+              placeholder={provider.defaultModel || 'CLI default'}
+              spellCheck="false"
+              className={input}
+            />
+            {modelChanged && (
+              <button disabled={saving === 'model'} className={`${button('primary')} disabled:opacity-50`}>
+                {saving === 'model' ? 'Saving…' : 'Save'}
+              </button>
+            )}
+          </Field>
+        </form>
+        <p className="mt-2 text-muted">
+          {keyed
+            ? `Instead of pasting a key, you can set ${provider.env} in the .env file next to compose.yaml.${provider.envSet && provider.source === 'file' ? ' Removing the saved key falls back to it.' : ''}`
+            : 'The CLI adds its own instructions, a temporary working directory, the date and the timezone to each call.'}
+        </p>
+      </details>
+      <div className="mt-auto flex min-h-9 flex-wrap items-center gap-3 pt-5">
+        <button
+          type="button"
+          disabled={testing}
+          onClick={() => {
+            setClicked(true)
+            post('/settings/test', { provider: provider.name }).then(save.reload, () => {
+              setClicked(false)
+              save.failed()
+            })
+          }}
+          className={`${button('quiet')} disabled:opacity-50`}
+        >
+          {testing ? 'Testing…' : 'Test'}
+        </button>
+        <p aria-live="polite" className="min-w-0 flex-1 text-[12px]">
+          {!testing && test?.ok && (
+            <span>
+              <b className="font-semibold">Works.</b> <span className="text-muted">{test.model} answered in {(test.ms / 1000).toFixed(1)} s</span>
+            </span>
+          )}
+          {!testing && test?.ok === false && <span className="text-[#b45309]">Failed: {test.error}</span>}
+        </p>
+      </div>
+    </Tile>
+  )
+}
+
+function Limit({ label, used, value, step, limited, onSave }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  return (
+    <form
+      className="rounded-[14px] bg-page px-4 py-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSave(Number(text))
+      }}
+    >
+      <label className="block text-[11.5px] text-muted">
+        {label}
+        <span className="mt-1 flex items-baseline gap-2 text-ink">
+          <b className="text-[18px] font-semibold tabular-nums">{used}</b>
+          <span className="text-muted">of</span>
+          <input
+            type="number"
+            min="0"
+            step={step}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            className="w-20 rounded-lg bg-white px-2 py-1 text-[13px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_#0000000f] focus:shadow-[inset_0_0_0_1.5px_#111318] focus:outline-none"
+          />
+          {Number(text) !== value && <button className="rounded-full bg-ink px-3 py-1 text-[12px] font-semibold text-white">Save</button>}
+        </span>
+      </label>
+      {limited && (
+        <p role="status" className="mt-1.5 text-[12px] font-medium text-[#b45309]">
+          Daily limit reached. Reads resume tomorrow, or raise the limit.
+        </p>
+      )}
+    </form>
+  )
+}
+
+const featureLabels = {
+  'judge-new': 'Fit read, new roles',
+  'judge-refresh': 'Fit read, refreshes',
+  prescreen: 'Jev pre-screen',
+  'prep-outline': 'Drafts',
+  'prep-likely': 'Drafts',
+  answers: 'Drafts',
+  vet: 'Vet',
+  'resume-edit': 'Editor',
+  'people-team': 'People',
+  test: 'Tests',
+}
+
+function Features({ counts }) {
+  const totals = {}
+  for (const [feature, count] of Object.entries(counts)) {
+    const label = featureLabels[feature] ?? feature
+    totals[label] = (totals[label] ?? 0) + count
+  }
+  const rows = Object.entries(totals).sort((a, b) => b[1] - a[1])
+  return (
+    <p className="mt-3 text-[12.5px] text-muted">
+      <span className="font-medium text-ink">Calls today by feature:</span>{' '}
+      {rows.length ? rows.map(([label, count]) => `${label} ${count}`).join(' · ') : 'none yet'}
+    </p>
+  )
+}
+
+function useAiSettings() {
+  const settings = useResource('/settings')
+  const [error, setError] = useState(null)
+  const data = settings.data
+  const signingIn = data?.providers.some((provider) => ['starting', 'waiting'].includes(provider.login?.state))
+  const busy = data && (data.judge.running || data.judge.pool === null || signingIn || Object.values(data.tests).some((test) => test.running))
+  useEffect(() => {
+    if (!busy) return
+    const timer = setInterval(settings.reload, signingIn ? 3000 : 1500)
+    return () => clearInterval(timer)
+  }, [busy, signingIn, settings.reload])
+
+  const failed = () => setError('Couldn’t save that. Check the value and try again.')
+  const save = Object.assign(
+    (patch) =>
+      post('/settings', patch).then(() => {
+        setError(null)
+        return settings.reload()
+      }, failed),
+    { reload: settings.reload, failed },
+  )
+  return { settings, data, error, save }
+}
+
+function Loading({ settings, height = 'h-56' }) {
+  return settings.error ? (
+    <Tile>
+      <Failure what="AI settings" retry={settings.retry} />
+    </Tile>
+  ) : (
+    <div aria-busy="true" aria-label="Loading AI settings" className={`skeleton ${height} rounded-[20px]`} />
+  )
+}
+
+function Ai() {
+  const { settings, data, error, save } = useAiSettings()
+  if (!data) return <Loading settings={settings} height="h-96" />
+
+  const [first, second] = data.order
+  const generative = data.providers.filter((provider) => !provider.decides)
+  const other = generative.find((provider) => provider.name !== first)
+  const judge = data.judge
+  const limited = (name) => data.providers.find((provider) => provider.name === name).limited
+  const missing = blockers(data)
+  const stopped = data.enabled && judge.lastError && `The last run stopped early. ${judge.lastError}`
+  const screening = data.enabled && judge.screen.error && `The Jev pre-screen stopped early. ${judge.screen.error}`
+
+  return (
+    <>
+      <Tile>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 id="ai-title" className="text-heading font-black tracking-[-0.03em]">
+              AI fit read
+            </h2>
+            <p className="mt-1 max-w-[62ch] text-muted">
+              Lets an AI re-rank your top 100 matches against your résumé after each scan. Off until you turn it on, and nothing about you is sent
+              to a provider you haven’t allowed.
+            </p>
+          </div>
+          <Segmented
+            label="AI fit read"
+            value={data.enabled}
+            options={[
+              [true, 'On'],
+              [false, 'Off'],
+            ]}
+            onChange={(enabled) => save({ enabled })}
+          />
+        </div>
+        {missing.length > 0 ? (
+          <div className="mt-4 rounded-[14px] bg-amber-50 px-4 py-3 text-amber-900 ring-1 ring-amber-200">
+            <p className="font-semibold">{data.enabled ? 'On, but nothing can run yet. To start:' : 'Before it can run:'}</p>
+            <ol className="mt-1.5 list-decimal pl-5 text-[12.5px]">
+              {missing.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          !data.enabled && <p className="mt-4 text-[12.5px] text-muted">A provider is ready. Switch it on to start.</p>
+        )}
+        {data.enabled && (
+          <>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-[14px] bg-page px-4 py-3">
+                <p className="text-[11.5px] text-muted">Postings read</p>
+                <p className="mt-1 flex items-baseline gap-2">
+                  <b className="text-[18px] font-semibold tabular-nums">{judge.pool === null ? '–' : judge.pool - judge.pending}</b>
+                  <span className="text-muted">
+                    {judge.pool === null ? 'counting' : `of ${judge.pool}`}
+                    {judge.stale > 0 && ` · ${judge.stale} to refresh`}
+                    {judge.running && !missing.length ? ' · reading now' : judge.lastRun ? ` · last run ${ago(judge.lastRun)}` : ''}
+                  </span>
+                </p>
+              </div>
+              <Limit label="Claude API spend today, daily cap in USD" used={`$${(data.costsToday.anthropic ?? 0).toFixed(2)}`} value={data.budget} step="0.5" limited={limited('anthropic')} onSave={(budget) => save({ budget })} />
+              <Limit label="Codex calls today, daily cap" used={data.callsToday.codex ?? 0} value={data.calls} step="10" limited={limited('codex')} onSave={(calls) => save({ calls })} />
+              <div className="rounded-[14px] bg-page px-4 py-3">
+                <p className="text-[11.5px] text-muted">Pre-screened by Jev</p>
+                <p className="mt-1 flex items-baseline gap-2">
+                  <b className="text-[18px] font-semibold tabular-nums">{judge.screen.screened ?? '–'}</b>
+                  <span className="text-muted">
+                    {judge.screen.feed === null ? 'not run yet' : `of ${judge.screen.feed} · ${judge.screen.skipped} skip the read`}
+                  </span>
+                </p>
+              </div>
+              <Limit label="Jev spend today, daily cap in USD" used={`$${(data.costsToday.jev ?? 0).toFixed(3)}`} value={data.jevBudget} step="0.05" limited={limited('jev')} onSave={(jevBudget) => save({ jevBudget })} />
+              <Limit label="Jev calls today, daily cap" used={data.callsToday.jev ?? 0} value={data.jevCalls} step="100" limited={limited('jev')} onSave={(jevCalls) => save({ jevCalls })} />
+            </div>
+            <p className="mt-2 text-[12px] text-muted">At a cap, reads pause until midnight.</p>
+            <Features counts={data.featuresToday} />
+          </>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <span className="flex flex-wrap items-center gap-2.5 font-medium">
+            Use
+            <Segmented
+              label="Primary provider"
+              value={first}
+              options={generative.map((provider) => [provider.name, provider.label])}
+              onChange={(name) => save({ order: second ? [name, ...data.order.filter((item) => item !== name)] : [name] })}
+            />
+          </span>
+          <span className="flex flex-wrap items-center gap-2.5 font-medium">
+            Backup
+            <Segmented
+              label="Backup provider"
+              value={second ?? ''}
+              options={[
+                [other.name, other.label],
+                ['', 'None'],
+              ]}
+              onChange={(name) => save({ order: name ? [first, name] : [first] })}
+            />
+          </span>
+        </div>
+        <details className="mt-4 text-[12.5px] text-muted">
+          <summary className="cursor-pointer font-medium hover:text-ink">How it works</summary>
+          <p className="mt-2 max-w-[70ch]">
+            A read is kept until the posting changes, or your role titles and dates, skills, work authorization or the model do; rewording a bullet
+            keeps it. Changed reads still rank, marked older, and up to {judge.refresh} a day are read again. With TypeSafe Jev allowed, every
+            open role is first pre-screened: roles it is sure are poor skip the read, and the rest not read yet rank on its fit. Switching the
+            read off stops a run in progress. The backup answers only when the first provider is unreachable.
+          </p>
+        </details>
+        {(error || stopped || screening) && (
+          <div className="mt-4 grid gap-2">
+            <Notice>{error}</Notice>
+            <Notice>{stopped}</Notice>
+            <Notice>{screening}</Notice>
+          </div>
+        )}
+      </Tile>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {data.providers.map((provider) => (
+          <Provider
+            key={provider.name + provider.model}
+            provider={provider}
+            role={provider.decides ? 'Pre-screen' : provider.name === first ? 'Used first' : provider.name === second ? 'Backup' : 'Not used'}
+            signIn={data.signIn}
+            test={data.tests[provider.name]}
+            save={save}
+          />
+        ))}
+      </div>
+    </>
+  )
+}
+
+function Outbound() {
+  const { settings, data, error, save } = useAiSettings()
+  if (!data) return <Loading settings={settings} />
+  return (
+    <Tile>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="data-title" className="text-heading font-black tracking-[-0.03em]">
+            What an AI provider receives
+          </h2>
+          <p className="mt-1 max-w-[62ch] text-muted">
+            Only the profile below, postings, and for a Prep story draft that line and its saved notes, and only to a provider you allowed. Short
+            sends your headline, the roles you have held and your skills, without figures. Full adds your summary, every bullet, education and
+            projects.
+          </p>
+        </div>
+        <Segmented
+          label="Profile sent"
+          value={data.profile}
+          options={[
+            ['short', 'Short'],
+            ['full', 'Full résumé'],
+          ]}
+          onChange={(profile) => save({ profile })}
+        />
+      </div>
+      <details className="mt-4">
+        <summary className="cursor-pointer font-medium">Show the exact text</summary>
+        <pre tabIndex={0} aria-label="The profile sent to a provider" className="mt-2 max-h-80 overflow-auto rounded-[14px] bg-page px-4 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
+          {data.outbound.replace(/<\/?[a-z]+>/gi, '')}
+        </pre>
+      </details>
+      <p className="mt-3 max-w-[72ch] text-[12px] text-muted">
+        Ask for an edit on the Résumé screen sends something different, only when you ask: the instruction you typed and the résumé lines as they
+        stand in the editor (headline, contact labels without their links, summary, roles, dates, bullets, skills and education), without your
+        name. A change to this profile, the providers or a model sets earlier reads aside until each posting is read again.
+      </p>
+      <div className="mt-3 empty:hidden">
+        <Notice>{error}</Notice>
+      </div>
+    </Tile>
+  )
+}
+
+function Privacy() {
+  return (
+    <>
+      <Outbound />
+      <Tile>
+        <h2 className="text-heading font-black tracking-[-0.03em]">Where your data lives</h2>
+        <p className="mt-1 max-w-[62ch] text-muted">
+          Your profile, preferences, résumés, keys and usage stay in files in your data folder on this computer and are never committed. Nothing is
+          sent anywhere except the AI calls above and the lookup below.
+        </p>
+        <div className="mt-3">
+          <SecContact />
+        </div>
+      </Tile>
+    </>
+  )
+}
+
+const views = {
+  profile: () => (
+    <>
+      <Targets />
+      <Routine />
+      <Answers />
+    </>
+  ),
+  work: WorkAuthorization,
+  ai: Ai,
+  voice: VoiceSettings,
+  data: Privacy,
+  advanced: () => (
+    <>
+      <Sources />
+      <Profile />
+    </>
+  ),
+}
+
+export default function Settings() {
+  const [section, setSection] = useState(sectionOf)
+  useEffect(() => {
+    const sync = () => {
+      if (!location.hash.startsWith('#settings')) return
+      setSection(sectionOf())
+      scrollTo({ top: 0 })
+    }
+    addEventListener('hashchange', sync)
+    return () => removeEventListener('hashchange', sync)
+  }, [])
+  const View = views[section]
+  return (
+    <div className="mx-auto max-w-[1080px] animate-rise pt-2 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
+      <div className="max-lg:contents lg:sticky lg:top-4 lg:self-start">
+        <h1 className="px-1 text-[26px] leading-tight font-black tracking-[-0.03em]">Settings</h1>
+        <nav
+          aria-label="Settings sections"
+          className="sticky top-0 z-10 -mx-4 mt-3 flex gap-1 overflow-x-auto bg-page px-4 py-2 sm:-mx-10 sm:px-10 lg:static lg:mx-0 lg:flex-col lg:overflow-visible lg:bg-transparent lg:p-0"
+        >
+          {sections.map(([key, name]) => (
+            <a
+              key={key}
+              href={`#settings/${key}`}
+              aria-current={key === section ? 'page' : undefined}
+              className={`flex min-h-10 flex-none items-center rounded-[10px] px-3.5 font-semibold whitespace-nowrap transition-colors pointer-coarse:min-h-11 ${
+                key === section ? 'bg-decide text-progress' : 'text-muted hover:bg-neutral hover:text-ink'
+              }`}
+            >
+              {name}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <div className="mt-2 grid min-w-0 gap-3 lg:mt-0">
+        <View />
+      </div>
+    </div>
+  )
+}

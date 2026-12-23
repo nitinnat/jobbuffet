@@ -1,0 +1,42 @@
+{
+ "note": "Estimates for comparing places, not tax advice. Single filer, wages only, standard deduction; pre-tax benefits, credits, New York's supplemental tax recapture and local taxes outside New York City are left out.",
+ "places": {
+  "remoteTexas": {"label": "Remote, Texas", "state": "TX", "rpp": 96.748, "rppArea": "Texas, statewide", "rppSource": "https://fred.stlouisfed.org/series/TXRPPALL"},
+  "dallas": {"label": "Dallas", "state": "TX", "rpp": 102.690, "rppArea": "Dallas-Fort Worth-Arlington metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL19100"},
+  "seattle": {"label": "Seattle", "state": "WA", "rpp": 111.934, "rppArea": "Seattle-Tacoma-Bellevue metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL42660"},
+  "sanFrancisco": {"label": "San Francisco", "state": "CA", "rpp": 116.511, "rppArea": "San Francisco-Oakland metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL41860"},
+  "sanJose": {"label": "San Jose", "state": "CA", "rpp": 113.133, "rppArea": "San Jose-Sunnyvale-Santa Clara metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL41940"},
+  "nyc": {"label": "New York City", "state": "NY", "city": "NYC", "rpp": 113.750, "rppArea": "New York-Newark-Jersey City metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL35620"}
+ },
+ "rpp": {"name": "BEA Regional Price Parities, all items (US = 100)", "year": 2025, "source": "https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area"},
+ "federal": {
+  "year": 2026, "source": "https://www.irs.gov/newsroom/irs-releases-tax-inflation-adjustments-for-tax-year-2026-including-amendments-from-the-one-big-beautiful-bill",
+  "deduction": 16100,
+  "brackets": [[0, 0.10], [12400, 0.12], [50400, 0.22], [105700, 0.24], [201775, 0.32], [256225, 0.35], [640600, 0.37]]
+ },
+ "payroll": {
+  "year": 2026, "source": "https://www.ssa.gov/oact/cola/cbbdet.html", "medicareSource": "https://www.irs.gov/taxtopics/tc560",
+  "socialSecurity": 0.062, "wageBase": 184500, "medicare": 0.0145, "additionalMedicare": 0.009, "additionalOver": 200000
+ },
+ "states": {
+  "TX": {"label": "Texas", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "brackets": []},
+  "WA": {"label": "Washington", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "brackets": [], "note": "Taxes capital gains only, not wages"},
+  "CA": {
+   "label": "California", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/",
+   "deduction": 5540, "credit": 153,
+   "brackets": [[0, 0.01], [11079, 0.02], [26264, 0.04], [41452, 0.06], [57542, 0.08], [72724, 0.093], [371479, 0.103], [445771, 0.113], [742953, 0.123], [1000000, 0.133]],
+   "payroll": 0.013, "payrollLabel": "State disability insurance", "payrollSource": "https://edd.ca.gov/en/payroll_taxes/rates_and_withholding"
+  },
+  "NY": {
+   "label": "New York", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/",
+   "deduction": 8000,
+   "brackets": [[0, 0.039], [8500, 0.044], [11700, 0.0515], [13900, 0.054], [80650, 0.059], [215400, 0.0685], [1077550, 0.0965], [5000000, 0.103], [25000000, 0.109]]
+  }
+ },
+ "cities": {
+  "NYC": {
+   "label": "New York City", "year": 2025, "source": "https://www.tax.ny.gov/pdf/2025/inc/it201i_2025.pdf",
+   "brackets": [[0, 0.03078], [12000, 0.03762], [25000, 0.03819], [50000, 0.03876]]
+  }
+ }
+}

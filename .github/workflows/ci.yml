@@ -1,0 +1,51 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+env:
+  GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854
+  PYTHON: python:3.12-alpine@sha256:cacea6413405af7efdaae645a67f890109dc8a3b5f138162491a2e56e87306a8
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Web build
+        run: docker build --target web -t jh-web .
+      - name: Image
+        run: docker build --build-arg CODEX=0 -t jh .
+      - name: Unit tests, network off
+        run: docker run --rm --network none -v "$PWD":/app -w /app -e PYTHONPATH=/app/backend jh python -m unittest discover -s tests
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Commits to scan
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            echo "RANGE=${{ github.event.pull_request.head.sha }} ^${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
+          else
+            echo "RANGE=${{ github.event.before }}..${{ github.sha }}" >> "$GITHUB_ENV"
+          fi
+      # findings print as path:line and rule only; the matched text is redacted
+      - name: Gitleaks
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0='*' "$GITLEAKS" git --redact --no-banner --log-level error --report-format template \
+            --report-template scripts/gitleaks.tmpl --report-path - --log-opts="$RANGE" .
+      # the owner's identifiers come from a secret and never reach the log: path:line only
+      - name: Identifier denylist
+        env:
+          PII_DENYLIST: ${{ secrets.PII_DENYLIST }}
+        run: |
+          if [ -z "$PII_DENYLIST" ]; then echo "PII_DENYLIST is not set, so this step is skipped; the pre-commit and pre-push hooks run the denylist locally"; exit 0; fi
+          printf '%s\n' "$PII_DENYLIST" > "$RUNNER_TEMP/denylist"
+          # shellcheck disable=SC2086
+          git log -p -U0 --no-color --no-ext-diff --format= $RANGE \
+            | docker run --rm -i --network none -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/denylist:/denylist:ro" -w /repo "$PYTHON" \
+                python scripts/pii_scan.py /denylist --diff

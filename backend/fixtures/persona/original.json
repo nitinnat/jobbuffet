@@ -1,0 +1,42 @@
+{
+  "name": "Jordan Sample",
+  "headline": "Senior Software Engineer  /  Search and Demand Forecasting",
+  "contact": [
+    ["New York, NY", ""],
+    ["+1 555-010-0142", "tel:+15550100142"],
+    ["jordan@example.com", "mailto:jordan@example.com"],
+    ["LinkedIn", "https://www.example.com/in/jordan-sample"],
+    ["GitHub", "https://code.example.com/jordan-sample"],
+    ["jsample.example.com", "https://jsample.example.com"]
+  ],
+  "summary": "Engineer who builds product search and demand forecasting for grocery distributors. At Northwind Labs, runs the catalog search and forecast services behind 140 regional stores.",
+  "sections": [
+    {"title": "EXPERIENCE", "blocks": [
+      {"kind": "role", "text": "Senior Software Engineer, Northwind Labs", "date": "Mar 2023 – Present", "bullet": false},
+      {"kind": "paragraph", "text": "Rebuilt catalog search for 140 regional stores on OpenSearch, adding typo-tolerant matching and buyer-maintained synonyms that cut zero-result queries from 11% to 3%.", "date": "", "bullet": true, "core": true},
+      {"kind": "paragraph", "text": "Cut forecast error on fresh produce from 24% to 17% MAPE by training one model per category instead of a single global model.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Moved the nightly demand forecast to hourly runs so store managers reorder perishables before the afternoon delivery cutoff.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Added an offline evaluation set of 2,400 labeled queries and gated every ranking change on it before release.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Shipped a contract assistant that answers buyer questions from supplier agreements and cites the clause behind each answer.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Built a reranker that blends click history with stock levels so out-of-stock items rank below available ones.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Designed the feature pipeline that feeds weather and promotion calendars into the forecast model for each store.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Wrote the on-call runbook and dashboards for search and forecasting, which cut pages per week from 9 to 2.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Mentored four engineers through their first on-call rotations and design reviews.", "date": "", "bullet": true},
+      {"kind": "role", "text": "Data Engineer, Contoso Freight", "date": "Jun 2019 – Feb 2023", "bullet": false},
+      {"kind": "paragraph", "text": "Replaced a spreadsheet shipment tracker with a Postgres warehouse and daily dbt models that 30 dispatchers query directly.", "date": "", "bullet": true, "core": true},
+      {"kind": "paragraph", "text": "Built a late-shipment alert that flags loads at risk 6 hours ahead from carrier pings and dock schedules.", "date": "", "bullet": true},
+      {"kind": "paragraph", "text": "Moved 14 batch jobs from cron to Airflow with retries and lineage, so a failed load reruns without a page.", "date": "", "bullet": true},
+      {"kind": "role", "text": "Pricing Analyst, Fabrikam Grocers", "date": "Jul 2017 – May 2019", "bullet": false},
+      {"kind": "paragraph", "text": "Wrote the weekly pricing report in Python and SQL that replaced three manual exports for the sales group.", "date": "", "bullet": true}
+    ]},
+    {"title": "TECHNICAL SKILLS", "blocks": [
+      {"kind": "paragraph", "text": "<b>Languages:</b> Python, SQL, Go, TypeScript", "date": "", "bullet": false},
+      {"kind": "paragraph", "text": "<b>Search and ML:</b> OpenSearch, scikit-learn, LightGBM, PyTorch, sentence-transformers", "date": "", "bullet": false},
+      {"kind": "paragraph", "text": "<b>Data:</b> Postgres, dbt, Airflow, Kafka, DuckDB", "date": "", "bullet": false},
+      {"kind": "paragraph", "text": "<b>Infrastructure:</b> AWS, Terraform, Docker, Kubernetes, Grafana", "date": "", "bullet": false}
+    ]},
+    {"title": "EDUCATION", "blocks": [
+      {"kind": "role", "text": "Fabrikam State University  /  BS, Statistics", "date": "2017", "bullet": false}
+    ]}
+  ]
+}

@@ -1,0 +1,170 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-page: #f1f1ee;
+  --color-ink: #111;
+  --color-muted: #5b616e;
+  --color-line: #eceef1;
+  --color-pill: #e6e8ec;
+  --color-lime: #d7ff3a;
+  --color-decide: #111;
+  --color-progress: #d7ff3a;
+  --color-urgent: #ff6b3d;
+  --color-people: #3a5bff;
+  --color-neutral: #fff;
+  --color-tile-line: #e5e5df;
+  --radius-tile: 16px;
+  --radius-chip: 6px;
+  --color-card-from: #5b2fe0;
+  --color-card-to: #24145f;
+  --color-card-glow: #ff7a59;
+  --color-peek: #a98bff;
+  --color-peek-far: #c9b8ff;
+  --color-kit-from: #d6304a;
+  --color-kit-to: #7040e0;
+  --color-panel-line: #efe8fb;
+  --shadow-card-deck: 0 30px 60px -25px #5028a08c;
+  --shadow-panel: 0 8px 30px -18px #3c1e7866;
+  --color-deck-text: #eef1f8;
+  --color-deck-body: #d5dae6;
+  --color-deck-muted: #98a1b6;
+  --color-warm: #fb923c;
+  --shadow-card: 0 1px 2px #0000000a, 0 0 0 1px #0000000a;
+  --shadow-deck: 0 30px 60px -20px #0a0f1e73, 0 12px 24px -12px #0a0f1e4d;
+  --animate-deal: deal 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-countdown: countdown 5s linear forwards;
+}
+
+@theme static {
+  --text-meta: 12px;
+  --text-body: 14px;
+  --text-title: 16px;
+  --text-heading: 20px;
+  --text-page: 24px;
+  --text-display: 32px;
+  --dock: 0px;
+}
+
+@keyframes deal {
+  from { opacity: 0; transform: translateY(14px) scale(0.975); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+@keyframes countdown {
+  to { transform: scaleX(0); }
+}
+
+@layer base {
+  html { background: var(--color-page); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  body { font-size: var(--text-body); line-height: 1.45; font-feature-settings: 'cv11', 'ss01'; }
+  button, a { -webkit-tap-highlight-color: transparent; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  .deck :focus-visible { outline-color: #fdba74; }
+  /* on touch, small controls get a hit area of at least 44px without changing the layout; a control whose own ::after
+     already stretches over its card keeps that one */
+  @media (pointer: coarse) {
+    :is(button, a[href], summary, [role='button']):not([class*='after:']) { position: relative; }
+    :is(button, a[href], summary, [role='button']):not([class*='after:'])::after {
+      content: '';
+      position: absolute;
+      inset: min(0px, (100% - 44px) / 2);
+    }
+  }
+}
+
+/* a touch target of at least 44px around a small control, without moving the layout */
+@utility tap {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+@utility warm-gradient {
+  background-image: linear-gradient(135deg, #fb923c, #f472b6);
+}
+@utility score-text {
+  background-image: linear-gradient(135deg, #fdba74, #f472b6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility deck {
+  background: radial-gradient(120% 70% at 50% -20%, #f9731626, transparent 60%), linear-gradient(180deg, #161d33, #111729);
+  color: var(--color-deck-text);
+}
+/* the decision card on Today: a purple deck with a warm corner glow, and the gradient of its Apply kit button */
+@utility card-gradient {
+  background: radial-gradient(60% 55% at 100% 0%, color-mix(in oklab, var(--color-card-glow) 55%, transparent), transparent 70%),
+    linear-gradient(150deg, var(--color-card-from), var(--color-card-to));
+}
+@utility kit-gradient {
+  background-image: linear-gradient(135deg, var(--color-kit-from), var(--color-kit-to));
+}
+@utility glow {
+  background: radial-gradient(closest-side, #f9731673, #7c3aed38 60%, transparent);
+  filter: blur(40px);
+}
+@utility skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, #0000000d 25%, #00000005 50%, #0000000d 75%) 0 0 / 200% 100%;
+  animation: var(--animate-shimmer);
+}
+@utility skeleton-dark {
+  border-radius: 8px;
+  background: linear-gradient(90deg, #ffffff12 25%, #ffffff08 50%, #ffffff12 75%) 0 0 / 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* the views' older pixel sizes snap to the scale: text-meta, text-body, text-title, text-heading, text-page, text-display */
+@media screen {
+  :is(.text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: var(--text-meta); }
+  :is(.text-\[12px\], .text-\[12\.5px\], .text-\[13px\], .text-\[13\.5px\]) { font-size: var(--text-body); }
+  :is(.text-\[14px\], .text-\[14\.5px\], .text-\[15px\], .text-\[16px\], .text-\[17px\]) { font-size: var(--text-title); }
+  :is(.text-\[18px\], .text-\[19px\], .text-\[20px\], .text-\[21px\]) { font-size: var(--text-heading); }
+  :is(.text-\[22px\], .text-\[24px\], .text-\[25px\], .text-\[26px\], .text-\[28px\]) { font-size: var(--text-page); }
+  :is(.text-\[30px\], .text-\[32px\], .text-\[34px\]) { font-size: var(--text-display); }
+  @media (width >= 40rem) {
+    .sm\:text-\[13px\] { font-size: var(--text-body); }
+    :is(.sm\:text-\[14px\], .sm\:text-\[16px\]) { font-size: var(--text-title); }
+    .sm\:text-\[28px\] { font-size: var(--text-page); }
+    :is(.sm\:text-\[30px\], .sm\:text-\[34px\]) { font-size: var(--text-display); }
+  }
+  @media (width < 40rem) {
+    .max-sm\:text-\[12px\] { font-size: var(--text-body); }
+  }
+}
+
+@media (width < 40rem) {
+  :root { --dock: calc(3.5rem + env(safe-area-inset-bottom)); }
+  /* 16px stops iOS zooming the page when a field takes focus */
+  :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range'], [type='file']) { font-size: 16px; }
+  /* bars pinned to the bottom of a view sit above the tab dock */
+  .sticky.bottom-0 { bottom: var(--dock); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@media print {
+  @page { margin: 11mm; }
+  html { background: #fff; }
+  body { zoom: 0.8; }
+  li { break-inside: avoid; }
+}

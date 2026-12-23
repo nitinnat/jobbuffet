@@ -1,0 +1,59 @@
+{
+  "genai": {
+    "name": "Generative AI Engineering",
+    "detail": "LLM features grounded in company data, with offline evals",
+    "headline": "Grounded Assistants and Evals",
+    "summary": "Engineer who ships LLM features grounded in company data and gates each release on offline evals. Built the Northwind Labs contract assistant and the search behind 140 stores.",
+    "focus": "assistant LLM retrieval grounded citations evaluation labeled queries answers prompts",
+    "question": "How would you measure whether the assistant's answers are grounded in the source documents before each release?",
+    "example": ["Senior Applied AI Engineer at Example Corp", "https://jobs.example.com/example-corp/1"],
+    "projects": ["contract-qa", "query-eval", "shelf-forecast"],
+    "families": ["Agents", "Applied AI", "Evals"]
+  },
+  "retrieval": {
+    "name": "Search and Retrieval",
+    "detail": "Product search, ranking and relevance evaluation",
+    "headline": "Product Search and Ranking",
+    "summary": "Builds product search and ranking. At Northwind Labs, rebuilt catalog search for 140 stores and cut zero-result queries from 11% to 3% with typo-tolerant matching.",
+    "focus": "search ranking relevance reranker OpenSearch synonyms queries evaluation click",
+    "question": "How do you decide a ranking change is ready to ship when offline metrics and click data disagree?",
+    "example": ["Senior Software Engineer, Search at Example Corp", "https://jobs.example.com/example-corp/2"],
+    "projects": ["query-eval", "contract-qa"],
+    "families": ["Retrieval", "Search"]
+  },
+  "platform": {
+    "name": "ML Platform",
+    "detail": "Pipelines and services that models run on",
+    "title": "Senior Software Engineer",
+    "headline": "Data and ML Platform",
+    "summary": "Builds the pipelines and services models run on: hourly forecasts, feature pipelines and 14 Airflow jobs with retries and lineage. Runs search and forecasting on call at Northwind Labs.",
+    "focus": "pipeline Airflow features platform Kafka Postgres dbt on-call runbook dashboards hourly",
+    "question": "How would you move a nightly batch model to hourly runs without doubling the cost?",
+    "example": ["Senior Software Engineer, ML Platform at Example Corp", "https://jobs.example.com/example-corp/3"],
+    "projects": ["feature-pipes", "shelf-forecast", "query-eval"],
+    "families": ["ML platform", "Infrastructure", "Compute and data"]
+  },
+  "applied-ml": {
+    "name": "Applied Machine Learning",
+    "detail": "Forecasting and ranking models in production",
+    "title": "Senior Machine Learning Engineer",
+    "headline": "Demand Forecasting and Ranking",
+    "summary": "Builds forecasting and ranking models that ship. At Northwind Labs, cut fresh produce forecast error from 24% to 17% MAPE with one model per category.",
+    "focus": "forecast model MAPE LightGBM features training category ranking reranker",
+    "question": "How would you tell whether a forecast error drop came from the model or from a change in demand?",
+    "example": ["Senior Machine Learning Engineer, Forecasting at Example Corp", "https://jobs.example.com/example-corp/4"],
+    "projects": ["shelf-forecast", "feature-pipes"],
+    "families": ["ML", "Perception", "Research"]
+  },
+  "founding-ai": {
+    "name": "Founding AI Engineer",
+    "detail": "First engineers who own search, models and the product around them",
+    "headline": "Search, Forecasting and LLM Features",
+    "summary": "Engineer who takes a feature from data to production: catalog search for 140 stores, hourly demand forecasts and a contract assistant at Northwind Labs.",
+    "focus": "founding product end to end assistant search forecast prototype customers",
+    "question": "Which part of the product would you build first, and how would you know it worked?",
+    "example": ["Founding AI Engineer at Example Startup", "https://jobs.example.com/example-startup/1"],
+    "projects": ["contract-qa", "shelf-forecast", "query-eval"],
+    "families": ["Founding"]
+  }
+}

@@ -1,0 +1,269 @@
+import io
+import json
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+from unittest import mock
+
+import discover
+import fixtures
+import sponsors
+
+
+def setUpModule():
+    unittest.enterModuleContext(fixtures.profile())
+
+
+agents = 'Build the agent runtime: tool calling, memory, evaluation harnesses and the serving path for enterprise customers.'
+billing = 'Own quote-to-cash systems: pricing, invoicing and revenue reporting pipelines for the finance organisation.'
+
+
+def job(id, company='Acme AI', title='Senior AI Engineer', location='Boston, MA', cities=('Boston',), firstSeen='2026-12-01',
+        source='Ashby · Acme AI', description=agents, **extra):
+    return dict(id=id, company=company, title=title, url=f'https://jobs.example.com/acme/{id}', location=location,
+                cities=list(cities), firstSeen=firstSeen, source=source, description=description, **extra)
+
+
+class Description(unittest.TestCase):
+    duties = ''.join(f'<li>Own billing pipeline number {i} from intake to the monthly close for the finance team.</li>' for i in range(90))
+    html = ('<p>We bill 40 utilities.</p><h3>About the role</h3><ul>'+duties+'</ul><h3>Qualifications</h3>'
+            '<ul><li>5+ years of ledger work</li><li>Strong <b>Python</b> &amp; SQL</li></ul><p>We are an equal opportunity employer.</p>')
+
+    def test_qualifications_survive_past_the_old_cap(self):
+        body = discover.lines(self.html)
+        text, cut = discover.trimmed(body)
+        self.assertGreater(text.index('Qualifications'), 6000)
+        self.assertIn('Qualifications\n5+ years of ledger work\nStrong Python & SQL', text)
+        self.assertFalse(cut)
+        self.assertEqual(discover.description(body), text)
+
+    def test_the_equal_opportunity_cut_takes_only_a_short_lead_in(self):
+        benefits = ('Full medical, dental and vision coverage, a 401(k) match, sixteen weeks of paid parental leave, a home office '
+                    'stipend, learning budgets, wellness reimbursements and flexible time off that people actually take ') * 4
+        for body, kept in [
+            ('Build ranking models.\nAcme is an equal opportunity employer.', 'Build ranking models.'),
+            ('Build ranking models.\nThe annual base salary range for this position is $200,000-$300,000 USD Our Commitment to '
+             'Inclusion: Acme is an equal opportunity employer.',
+             'Build ranking models.\nThe annual base salary range for this position is $200,000-$300,000 USD Our Commitment to Inclusion:'),
+            ('Build ranking models.\n' + benefits + 'and we are an equal opportunity employer.',
+             'Build ranking models.\n' + benefits + 'and we are an'),
+        ]:
+            self.assertEqual(discover.trimmed(body)[0], kept)
+
+    def test_a_longer_posting_is_cut_and_reported(self):
+        text, cut = discover.trimmed(discover.lines(self.html.replace(self.duties, self.duties*3)))
+        self.assertEqual((len(text) <= discover.cap, cut), (True, True))
+        self.assertNotIn('Qualifications', text)
+
+    def test_scan_keeps_lines_in_the_description_only(self):
+        row = dict(id=7, title='Senior AI Engineer', location=dict(name='Boston, MA'), absolute_url='https://example.com/7',
+                   content=self.html, first_published='2026-12-01', updated_at='2026-12-02')
+        with mock.patch.object(discover, 'urlopen', return_value=io.BytesIO(json.dumps(dict(jobs=[row])).encode())):
+            status, (found,) = discover.scan(dict(platform='Greenhouse', slug='acme', name='Acme AI'))
+        self.assertTrue(status['ok'])
+        self.assertIn('Qualifications\n5+ years of ledger work', found['description'])
+        self.assertFalse(found['descriptionCut'])
+        self.assertNotIn('\n', found['body'] + found['notes'])
+
+
+class Sources(unittest.TestCase):
+    def test_entries_are_unique_and_named(self):
+        for field in ['slug', 'name']:
+            repeats = [key for key, count in Counter((b['platform'], b[field]) for b in discover.boards).items() if count > 1]
+            self.assertEqual(repeats, [], field)
+        for board in discover.boards:
+            self.assertIn(board['platform'], discover.platforms)
+            self.assertTrue(board['slug'] and board['name'].strip() == board['name'], board)
+
+    def test_companies_stay_distinct_after_normalisation(self):
+        repeats = [name for name, count in Counter(sponsors.normalize(b['name']) for b in discover.boards).items() if count > 1]
+        self.assertEqual(repeats, [])
+
+    def test_id_prefixes_do_not_overlap(self):
+        for a in discover.boards:
+            for b in discover.boards:
+                self.assertFalse(a is not b and a['platform'] == b['platform'] and b['slug'].startswith(a['slug']+'-'), (a, b))
+
+    def test_only_explicit_lowercase_names(self):
+        self.assertEqual([b['name'] for b in discover.boards if b['name'] == b['name'].lower()], ['fal'])
+
+    def test_dead_boards_removed(self):
+        listed = {(b['platform'], b['slug']) for b in discover.boards}
+        for slug in 'abnormalsecurity rippling deepmind notion twosigma runwayml huggingface aikido'.split():
+            self.assertNotIn(('Greenhouse', slug), listed)
+        self.assertNotIn(('Ashby', 'echo'), listed)
+
+    def test_new_boards_join_sponsor_records(self):
+        names = {b['name'] for b in discover.boards}
+        for name in ['Sierra', 'Decagon', 'Fireworks AI', 'Thinking Machines', 'Abridge', 'Writer', 'Cresta',
+                     'Reflection AI', 'Hippocratic AI', 'Notion', 'Character.AI']:
+            self.assertIn(name, names)
+            self.assertEqual(sponsors.attach([dict(company=name)])[0]['sponsor']['name'], name)
+
+    def test_static_merges_gone(self):
+        self.assertNotIn('search.json', (Path(__file__).resolve().parents[1] / 'backend' / 'server.py').read_text())
+
+
+class Naming(unittest.TestCase):
+    def scan(self, source, payload):
+        with mock.patch.object(discover, 'urlopen', return_value=io.BytesIO(json.dumps(payload).encode())):
+            return discover.scan(source)
+
+    def test_ashby_uses_configured_name(self):
+        status, jobs = self.scan(dict(platform='Ashby', slug='harvey', name='Harvey'), {'jobs': [dict(
+            id='1', title='Senior AI Engineer', location='New York', jobUrl='https://jobs.ashbyhq.com/harvey/1')]})
+        self.assertEqual(status['name'], 'Ashby · Harvey')
+        self.assertEqual([(j['id'], j['company'], j['source']) for j in jobs], [('ashby-harvey-1', 'Harvey', 'Ashby · Harvey')])
+
+    def test_greenhouse_prefers_configured_name(self):
+        _, jobs = self.scan(dict(platform='Greenhouse', slug='doordashusa', name='DoorDash'), {'jobs': [dict(
+            id=2, title='Staff ML Engineer', location={'name': 'Seattle, WA'}, company_name='DoorDash USA',
+            absolute_url='https://job-boards.greenhouse.io/doordashusa/jobs/2')]})
+        self.assertEqual(jobs[0]['company'], 'DoorDash')
+
+    def test_lever_uses_configured_name_and_board_tags(self):
+        _, jobs = self.scan(dict(platform='Lever', slug='lyrahealth', name='Lyra Health', tags=['Neurotechnology']), [dict(
+            id='3', text='Senior AI Platform Engineer', categories={'location': 'San Francisco'},
+            hostedUrl='https://jobs.lever.co/lyrahealth/3')])
+        self.assertEqual(jobs[0]['company'], 'Lyra Health')
+        self.assertIn('Neurotechnology', jobs[0]['tags'])
+
+
+class Platforms(unittest.TestCase):
+    def sr(self, id, name, city, remote=False):
+        return dict(id=id, name=name, company=dict(identifier='Acme'), releasedDate='2026-12-10T09:00:00.000Z',
+                    location=dict(city=city, country='us', remote=remote, fullLocation=f'{city}, United States'))
+
+    def test_smartrecruiters_pages_the_listing_and_reads_only_wanted_postings(self):
+        pages = {0: [self.sr('1', 'Senior AI Engineer', 'Seattle, WA'), self.sr('2', 'Account Executive', 'Seattle, WA')],
+                 2: [self.sr('3', 'Staff Machine Learning Engineer', 'Austin, TX', remote=True)]}
+        detail = dict(self.sr('1', 'Senior AI Engineer', 'Seattle, WA'), postingUrl='https://jobs.smartrecruiters.com/Acme/1-ai',
+                      jobAd=dict(sections=dict(jobDescription=dict(text='<p>Build agents.</p>'),
+                                               qualifications=dict(text='<ul><li>Python</li></ul>'), additionalInformation={})))
+        remote = dict(self.sr('3', 'Staff Machine Learning Engineer', 'Austin, TX', remote=True),
+                      postingUrl='https://jobs.smartrecruiters.com/Acme/3-ml', jobAd=dict(sections={}))
+        asked = []
+
+        def answer(request, timeout):
+            asked.append(url := request.full_url)
+            offset = url.partition('offset=')[2]
+            payload = dict(content=pages[int(offset)], totalFound=3) if offset else {'1': detail, '3': remote}[url.rsplit('/', 1)[1]]
+            return io.BytesIO(json.dumps(payload).encode())
+
+        with mock.patch.object(discover, 'urlopen', side_effect=answer):
+            status, jobs = discover.scan(dict(platform='SmartRecruiters', slug='Acme', name='Acme'))
+        base = 'https://api.smartrecruiters.com/v1/companies/Acme/postings'
+        self.assertEqual(sorted(asked), [base+'/1', base+'/3', base+'?country=us&limit=100&offset=0', base+'?country=us&limit=100&offset=2'])
+        self.assertEqual(status['ids'], ['1', '2', '3'])
+        self.assertEqual([(j['id'], j['location'], j['cities'], j['url'], j['posted']) for j in jobs], [
+            ('sr-Acme-1', 'Seattle, WA, United States', ['Seattle'], 'https://jobs.smartrecruiters.com/Acme/1-ai', '2026-12-10'),
+            ('sr-Acme-3', 'Austin, TX, United States (Remote)', ['Remote'], 'https://jobs.smartrecruiters.com/Acme/3-ml', '2026-12-10')])
+        self.assertEqual(jobs[0]['description'], 'Build agents.\nPython')
+
+    def test_workable_reads_locations_remote_and_description(self):
+        row = dict(title='Senior ML Engineer', shortcode='AB12', url='https://apply.workable.com/j/AB12', telecommuting=True,
+                   published_on='2026-12-09', description='<p>Train models.</p>', locations=[
+                       dict(city='New York', region='New York', country='United States', hidden=False),
+                       dict(city='Paris', region='', country='France', hidden=True)])
+        with mock.patch.object(discover, 'urlopen', return_value=io.BytesIO(json.dumps(dict(jobs=[row])).encode())):
+            status, (found,) = discover.scan(dict(platform='Workable', slug='acme', name='Acme'))
+        self.assertEqual(status['url'], 'https://apply.workable.com/api/v1/widget/accounts/acme?details=true')
+        self.assertEqual((found['id'], found['location'], found['cities'], found['description'], found['posted']),
+                         ('wk-acme-AB12', 'New York, New York, United States (Remote)', ['Remote', 'NYC'], 'Train models.', '2026-12-09'))
+
+
+class Dedupe(unittest.TestCase):
+    def test_same_role_collapses_across_locations(self):
+        rows = discover.dedupe([
+            job('b', location='New York, NY', cities=['NYC']),
+            job('a'),
+            job('c', company='acme', title='senior AI engineer ', location='Remote (US) · Boston, MA', cities=['Remote', 'Boston']),
+        ])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['id'], 'a')
+        self.assertEqual(rows[0]['locations'], ['Boston, MA', 'New York, NY', 'Remote (US)'])
+        self.assertEqual(rows[0]['location'], 'Boston, MA · New York, NY · Remote (US)')
+        self.assertEqual(rows[0]['cities'], ['Remote', 'NYC', 'Boston'])
+        self.assertEqual([(a['id'], a['url']) for a in rows[0]['alternates']],
+                         [('b', 'https://jobs.example.com/acme/b'), ('c', 'https://jobs.example.com/acme/c')])
+
+    def test_earliest_seen_is_kept(self):
+        rows = discover.dedupe([job('a', firstSeen='2026-12-10'), job('b', firstSeen='2026-12-02')])
+        self.assertEqual([r['id'] for r in rows], ['b'])
+
+    def test_same_title_on_different_teams_stays_apart(self):
+        rows = discover.dedupe([job('a', location='Mountain View, CA'), job('b', location='Mountain View, CA', description=billing),
+                                job('c', location='Seattle, WA', description=billing)])
+        self.assertEqual([(r['id'], r['locations'], [a['id'] for a in r['alternates']]) for r in rows],
+                         [('a', ['Mountain View, CA'], []), ('b', ['Mountain View, CA', 'Seattle, WA'], ['c'])])
+
+    def test_repost_in_same_city_merges(self):
+        rows = discover.dedupe([job('a'), job('b', description=agents+' Pay range for Boston: $200K.')])
+        self.assertEqual([(r['id'], r['locations'], [a['id'] for a in r['alternates']]) for r in rows], [('a', ['Boston, MA'], ['b'])])
+
+    def test_same_name_after_normalisation_needs_same_description(self):
+        rows = discover.dedupe([job('a', company='Magic'), job('b', company='Magic.dev')])
+        self.assertEqual(len(rows), 2)
+
+    def test_employer_board_beats_aggregator(self):
+        rows = discover.dedupe([job('a', company='Acme', source='Jobicy', firstSeen='2026-11-01', location='Remote · USA'),
+                                job('b')])
+        self.assertEqual([(r['id'], r['company'], r['location'], r['cities'], [a['id'] for a in r['alternates']]) for r in rows],
+                         [('b', 'Acme AI', 'Boston, MA', ['Boston'], ['a'])])
+
+    def test_same_url_collapses(self):
+        rows = discover.dedupe([
+            job('a', title='Agent Engineer'),
+            dict(job('b', company='Other', title='Agent Engineer II'), url='https://JOBS.example.com/acme/a/?utm_source=hn#apply'),
+        ])
+        self.assertEqual([(r['id'], r['alternates']) for r in rows], [('a', [])])
+
+    def test_query_identifies_posting(self):
+        rows = discover.dedupe([
+            dict(job('a', title='Agent Engineer'), url='https://example.com/careers?gh_jid=1'),
+            dict(job('b', title='Platform Engineer'), url='https://example.com/careers?gh_jid=2'),
+        ])
+        self.assertEqual(len(rows), 2)
+
+    def test_distinct_roles_and_companies_stay(self):
+        rows = discover.dedupe([job('a'), job('b', title='Staff AI Engineer'), job('c', company='Other')])
+        self.assertEqual(sorted(r['id'] for r in rows), ['a', 'b', 'c'])
+        self.assertEqual(rows[0]['locations'], ['Boston, MA'])
+
+    def test_unnamed_companies_are_not_merged(self):
+        self.assertEqual(len(discover.dedupe([job('a', company=''), job('b', company='')])), 2)
+
+    def test_live_posting_replaces_stale_copy(self):
+        rows = discover.dedupe([job('a', stale=True, firstSeen='2026-11-01'), job('b', location='Seattle, WA', cities=['Seattle'])])
+        self.assertEqual([(r['id'], r['locations'], r['alternates']) for r in rows], [('b', ['Seattle, WA'], [])])
+
+
+class Refresh(unittest.TestCase):
+    board = dict(platform='Greenhouse', slug='acme', name='Acme')
+    listed = {'jobs': [dict(id=1, title='Senior AI Engineer', location={'name': 'Boston, MA'}, content=agents,
+                            absolute_url='https://job-boards.greenhouse.io/acme/jobs/1')]}
+
+    def refresh(self, response):
+        with mock.patch.object(discover, 'boards', [self.board]), mock.patch('community_boards.sources', return_value=[]), \
+                mock.patch.object(discover, 'urlopen', side_effect=response):
+            discover.refresh()
+        return json.loads(discover.openings.read_text())['jobs']
+
+    def test_renamed_board_keeps_rows_when_first_scan_fails(self):
+        old = [dict(job(f'gh-acme-{n}', company='acme', title=f'Senior AI Engineer {n}', source='Greenhouse · acme',
+                         firstSeen='2026-12-01T10:34:00+00:00'), postingId=str(n)) for n in (1, 2)]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(discover, 'openings', discover.Path(folder, 'openings.json')):
+            discover.openings.write_text(json.dumps(dict(checked='2026-12-01T10:34:00+00:00', jobs=old)))
+            failed = self.refresh(OSError('timed out'))
+            self.assertEqual([(r['id'], r['company'], r['source'], r['stale'], r['archiveReason'], r['firstSeen']) for r in failed],
+                             [(f'gh-acme-{n}', 'Acme', 'Greenhouse · Acme', True, 'Source unavailable', '2026-12-01T10:34:00+00:00')
+                              for n in (1, 2)])
+            back = {r['id']: r for r in self.refresh(lambda *a, **k: io.BytesIO(json.dumps(self.listed).encode()))}
+            self.assertNotIn('stale', back['gh-acme-1'])
+            self.assertEqual(back['gh-acme-1']['firstSeen'], '2026-12-01T10:34:00+00:00')
+            self.assertEqual((back['gh-acme-2']['stale'], back['gh-acme-2']['archiveReason']), (True, 'No longer listed'))
+
+
+if __name__ == '__main__':
+    unittest.main()

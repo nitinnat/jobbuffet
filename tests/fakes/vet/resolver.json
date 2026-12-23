@@ -1,0 +1,306 @@
+{
+ "https://321podium.com/": {
+  "body": "<!doctype html><html><head><title>PODIUM Nutrition | Built From Within</title><meta name=\"description\" content=\"Synthetic home page for PODIUM.\"><meta property=\"og:site_name\" content=\"PODIUM\"><link rel=\"icon\" href=\"//www.321podium.com/cdn/shop/files/podiumlogo_b11a45c1-fd7f-4050-9b96-8744b9c241f8.png?v=1629933693\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb 28 06:02:43 2027 GMT",
+   "issuer": "Let's Encrypt",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.321podium.com/"
+ },
+ "https://framerusercontent.com/images/4gqv9jvs9hvUdBSIsaFzsn6Dbg.png": {
+  "body": "synthetic icon",
+  "headers": {
+   "content-type": "image/png"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Mar 31 23:59:59 2027 GMT",
+   "issuer": "Amazon",
+   "version": "TLSv1.3"
+  },
+  "url": "https://framerusercontent.com/images/4gqv9jvs9hvUdBSIsaFzsn6Dbg.png"
+ },
+ "https://gettimely.com/": {
+  "body": "<!doctype html><html><head><title>Timely</title><meta name=\"description\" content=\"Synthetic home page for Timely.\"><link rel=\"icon\" href=\"/favicon-96x96.png\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb  1 05:37:11 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.gettimely.com/"
+ },
+ "https://podium.com/": {
+  "body": "<!doctype html><html><head><title>Podium</title><meta name=\"description\" content=\"Synthetic home page for Podium.\"><link rel=\"icon\" href=\"https://framerusercontent.com/images/4gqv9jvs9hvUdBSIsaFzsn6Dbg.png\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Mar  8 15:34:08 2027 GMT",
+   "issuer": "Let's Encrypt",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.podium.com/"
+ },
+ "https://podiumspace.co.uk/": {
+  "body": "<!doctype html><html><head><title>Home | Podium</title><meta name=\"description\" content=\"Synthetic home page for Podium.\"><meta property=\"og:site_name\" content=\"Podium\"><link rel=\"icon\" href=\"/wp-content/themes/Podium/assets/favicon-32x32.png\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=UTF-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb  9 00:37:47 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.podiumspace.co.uk/"
+ },
+ "https://podiumsports.com/": {
+  "body": "<!doctype html><html><head><title>Podium</title><meta name=\"description\" content=\"Synthetic home page for Podium Sports.\"><meta property=\"og:site_name\" content=\"Podium Sports\"><link rel=\"icon\" href=\"https://podiumsports.com/wp-content/themes/pa-betting-services/library/images/favicons/favicon-96x96.png\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=UTF-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Jan 31 22:20:25 2027 GMT",
+   "issuer": "Let's Encrypt",
+   "version": "TLSv1.3"
+  },
+  "url": "https://podiumsports.com/"
+ },
+ "https://podiumsports.com/wp-content/themes/pa-betting-services/library/images/favicons/favicon-96x96.png": {
+  "body": "synthetic icon",
+  "headers": {
+   "content-type": "image/png"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Jan 31 22:20:25 2027 GMT",
+   "issuer": "Let's Encrypt",
+   "version": "TLSv1.3"
+  },
+  "url": "https://podiumsports.com/wp-content/themes/pa-betting-services/library/images/favicons/favicon-96x96.png"
+ },
+ "https://time.ly/": {
+  "body": "<!doctype html><html><head><title>Timely</title><meta name=\"description\" content=\"Synthetic home page for Timely.\"><meta property=\"og:site_name\" content=\"Timely\"><link rel=\"icon\" href=\"https://time.ly/wp-content/uploads/2026/03/cropped-favicon-32x32.png\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=UTF-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Jun  6 03:31:38 2027 GMT",
+   "issuer": "Amazon",
+   "version": "TLSv1.3"
+  },
+  "url": "https://time.ly/"
+ },
+ "https://time.ly/wp-content/uploads/2026/03/cropped-favicon-32x32.png": {
+  "body": "synthetic icon",
+  "headers": {
+   "content-type": "image/png"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Jun  6 03:31:38 2027 GMT",
+   "issuer": "Amazon",
+   "version": "TLSv1.3"
+  },
+  "url": "https://time.ly/wp-content/uploads/2026/03/cropped-favicon-32x32.png"
+ },
+ "https://timely.com/": {
+  "body": "<!doctype html><html><head><title>Timely</title><meta name=\"description\" content=\"Synthetic home page for Timely.\"><meta property=\"og:site_name\" content=\"Timely\"><link rel=\"icon\" href=\"/favicon.svg?v=2\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb 14 10:33:22 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.timely.com/"
+ },
+ "https://timelyframes.com/": {
+  "body": "<!doctype html><html><head><title>Timely Frames</title><meta name=\"description\" content=\"Synthetic home page for Timely Frames.\"><meta property=\"og:site_name\" content=\"Timely Frames\"><link rel=\"icon\" href=\"https://www.timelyframes.com/app/uploads/2026/10/timely-icon-32x32.png\"></head><body></body></html>",
+  "headers": {
+   "content-type": "text/html; charset=UTF-8"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Mar  2 10:01:02 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.timelyframes.com/"
+ },
+ "https://www.gettimely.com/favicon-96x96.png": {
+  "body": "synthetic icon",
+  "headers": {
+   "content-type": "image/png"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb  1 05:37:11 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.gettimely.com/favicon-96x96.png"
+ },
+ "https://www.podiumspace.co.uk/wp-content/themes/Podium/assets/favicon-32x32.png": {
+  "body": "synthetic icon",
+  "headers": {
+   "content-type": "image/png"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb  9 00:37:47 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.podiumspace.co.uk/wp-content/themes/Podium/assets/favicon-32x32.png"
+ },
+ "https://www.timely.com/favicon.svg?v=2": {
+  "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><rect width=\"1\" height=\"1\"/></svg>",
+  "headers": {
+   "content-type": "image/svg+xml"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Feb 14 10:33:22 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.timely.com/favicon.svg?v=2"
+ },
+ "https://www.timelyframes.com/app/uploads/2026/10/timely-icon-32x32.png": {
+  "body": "synthetic icon",
+  "headers": {
+   "content-type": "image/png"
+  },
+  "status": 200,
+  "tls": {
+   "expires": "Mar  2 10:01:02 2027 GMT",
+   "issuer": "Google Trust Services",
+   "version": "TLSv1.3"
+  },
+  "url": "https://www.timelyframes.com/app/uploads/2026/10/timely-icon-32x32.png"
+ },
+ "resolver": {
+  "<input>\nPodium\n</input>": {
+   "candidates": [
+    {
+     "confidence": "medium",
+     "description": "Provides AI-powered customer communication, lead management and sales software for local businesses.",
+     "domain": "podium.com",
+     "hq": "Lehi, United States",
+     "name": "Podium",
+     "sources": [
+      "https://www.podium.com/careers",
+      "https://www.podium.com/contact-us",
+      "https://aesthetics.podium.com/resources/podcast/fragmented-tech-is-dead-unlocking-profit-with-a-unified-ai-operating-system"
+     ],
+     "why": "Exact name match and a prominent technology employer with an active careers website. The most likely match without additional context."
+    },
+    {
+     "confidence": "low",
+     "description": "Supplies real-time sports data, racing information and betting content.",
+     "domain": "podiumsports.com",
+     "hq": "Howden, United Kingdom",
+     "name": "Podium Sports",
+     "sources": [
+      "https://podiumsports.com/",
+      "https://podiumsports.com/contact-us/"
+     ],
+     "why": "Operates under the exact brand name Podium and is part of the PA media group."
+    },
+    {
+     "confidence": "low",
+     "description": "Produces sports nutrition supplements, protein products and performance foods.",
+     "domain": "321podium.com",
+     "hq": "College Station, United States",
+     "name": "Podium Nutrition",
+     "sources": [
+      "https://www.321podium.com/pages/contact",
+      "https://www.321podium.com/collections/all-supplements"
+     ],
+     "why": "Markets its products under the exact name PODIUM."
+    },
+    {
+     "confidence": "low",
+     "description": "Provides flexible workspaces, serviced offices and meeting rooms across the UK.",
+     "domain": "podiumspace.co.uk",
+     "hq": "Bournemouth, United Kingdom",
+     "name": "Podium Space Limited",
+     "sources": [
+      "https://www.podiumspace.co.uk/location/london/",
+      "https://companies.evolc.com/company/podium-space"
+     ],
+     "why": "Trades as Podium and uses that name throughout its official website. Headquarters information comes from a third-party company directory."
+    }
+   ]
+  },
+  "<input>\nTimely\n</input>": {
+   "candidates": [
+    {
+     "confidence": "medium",
+     "description": "Develops AI-powered automatic time tracking and productivity software.",
+     "domain": "timely.com",
+     "hq": "Oslo, Norway",
+     "name": "Timely AS",
+     "sources": [
+      "https://www.timely.com/about/",
+      "https://www.timely.com/contact/"
+     ],
+     "why": "Exact company name match with the direct timely.com domain. The input provides no additional identifying details."
+    },
+    {
+     "confidence": "medium",
+     "description": "Provides appointment scheduling and business management software for salons and beauty professionals.",
+     "domain": "gettimely.com",
+     "hq": "Dunedin, New Zealand",
+     "name": "Timely Limited",
+     "sources": [
+      "https://www.gettimely.com/contact/",
+      "https://nz.linkedin.com/company/timely-appointment-scheduling-software",
+      "https://www.bizdb.co.nz/company/9429030860872/"
+     ],
+     "why": "Operates under the exact name Timely and has an established international presence."
+    },
+    {
+     "confidence": "medium",
+     "description": "Provides event management, online calendar, ticketing and venue management software.",
+     "domain": "time.ly",
+     "hq": "North Vancouver, Canada",
+     "name": "Timely",
+     "sources": [
+      "https://time.ly/contact/",
+      "https://time.ly/legal/privacy-policy/",
+      "https://ca.linkedin.com/company/timely"
+     ],
+     "why": "Uses Timely as its primary brand and a matching stylized domain."
+    },
+    {
+     "confidence": "low",
+     "description": "Manufactures prefinished steel door frames and related hardware.",
+     "domain": "timelyframes.com",
+     "hq": "Los Angeles (Pacoima), United States",
+     "name": "Timely Frames",
+     "sources": [
+      "https://www.timelyframes.com/",
+      "https://www.timelyframes.com/contact-us/"
+     ],
+     "why": "Uses Timely as its principal brand, although its full trading name includes Frames."
+    }
+   ]
+  }
+ }
+}

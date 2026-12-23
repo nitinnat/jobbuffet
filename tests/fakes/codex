@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""A stand-in for the Codex CLI, for tests and offline verification. It mimics `codex login status`,
+`codex login --device-auth` and `codex exec` as observed from codex-cli 0.177.4. The file $CODEX_HOME/fake-mode picks
+the behaviour: ok, signed-out (the default), hang (which also starts a child process), garbage or fail. A device
+sign-in prints its link and code, then succeeds once $CODEX_HOME/fake-approve exists, or expires after five seconds."""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import canned
+
+home = Path(os.environ.get('CODEX_HOME', '.'))
+mode = (home / 'fake-mode').read_text().strip() if (home / 'fake-mode').exists() else 'signed-out'
+args = sys.argv[1:]
+
+if args[:2] == ['login', 'status']:
+    print('Not logged in' if mode == 'signed-out' else 'Logged in using ChatGPT')
+    sys.exit(mode == 'signed-out')
+if args[:2] == ['login', '--device-auth']:
+    print('\nWelcome to Codex [v\x1b[90m0.177.4\x1b[0m]\n\nFollow these steps to sign in with ChatGPT using device code authorization:\n\n'
+          '1. Open this link in your browser and sign in to your account\n   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\n\n'
+          '2. Enter this one-time code \x1b[90m(expires in 15 minutes)\x1b[0m\n   \x1b[94mABCD-12345\x1b[0m\n', flush=True)
+    for _ in range(50):
+        if (home / 'fake-approve').exists():
+            (home / 'fake-mode').write_text('ok')
+            sys.exit(0)
+        time.sleep(0.1)
+    sys.exit('Error: device code expired')
+if args[:1] != ['exec'] and args[:2] != ['--search', 'exec']:
+    sys.exit('fake codex: unsupported command')
+
+
+def option(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+prompt = sys.stdin.read()
+(home / 'fake-last.json').write_text(json.dumps(dict(args=args, cwd=os.getcwd(), files=os.listdir('.'), env=sorted(os.environ), prompt=prompt)))
+if mode == 'signed-out':
+    sys.exit('Error: Not logged in. Run `codex login` or set CODEX_API_KEY.')
+if mode == 'hang':
+    child = subprocess.Popen(['sleep', '600'])
+    (home / 'fake-pids').write_text(f'{os.getpid()} {child.pid}')
+    time.sleep(600)
+if mode == 'fail':
+    print('Error: stream disconnected before completion', file=sys.stderr)
+    sys.exit(2)
+text = 'This role looks fine to me.' if mode == 'garbage' else canned.text(json.loads(Path(option('--output-schema')).read_text()), prompt)
+Path(option('-o')).write_text(text)
+for event in [dict(type='thread.started', thread_id='fake'), dict(type='turn.started'),
+              dict(type='item.completed', item=dict(id='item_0', type='agent_message', text=text)),
+              dict(type='turn.completed', usage=dict(input_tokens=len(prompt) // 4, cached_input_tokens=0,
+                                                     output_tokens=len(text) // 4, reasoning_output_tokens=0))]:
+    print(json.dumps(event))

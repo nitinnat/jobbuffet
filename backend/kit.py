@@ -1,0 +1,457 @@
+import json
+import re
+import unicodedata
+from datetime import date
+from functools import cache
+from io import BytesIO
+from itertools import groupby
+from pathlib import Path
+
+import pypdfium2 as pdfium
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.lib.utils import simpleSplit
+
+import layers
+import paths
+import quality
+import resume
+import score
+import user
+
+
+def mine(name):
+    return json.loads(Path(name).read_text()) if Path(name).exists() else {}
+
+
+def reload():
+    """The user's own résumé targets and projects, in the data directory (examples/ has a template of each)."""
+    global profiles, portfolio
+    profiles, portfolio = mine('resume-targets.json'), mine('portfolio.json')
+
+
+reload()
+catalog = json.loads(paths.config('skills.json').read_text())
+groups = {k: [v.split(', ') if v else [] for v in pair] for area in catalog.values() for k,pair in area.items()}
+
+
+def paragraph(text):
+    return dict(text=text,kind='paragraph',bullet=False,date='')
+
+
+def terms(text):
+    return set(re.findall(r'[a-z0-9+#]{3,}',text.lower())) - set('and the with for this that you our are have who from build work team will your their they all across into using built can how when over'.split())
+
+
+def mentions(value,text):
+    if value=='Go':
+        return re.search(r'\bgolang\b|\bgo (?:programming|language|engineer|developer)|(?:python|java|rust|typescript|c\+\+)[, /]+(?:or )?go\b|\bgo[, /]+(?:python|java|rust|typescript|c\+\+)',text)
+    if value=='REST':
+        return re.search(r'\brest(?:ful)? (?:apis?|services?|endpoints?)|\brest[/,]',text)
+    if value=='planning':
+        return re.search(r'agent(?:ic)? planning|task planning|planning (?:and|&) reasoning',text)
+    return bounded(value).search(text)
+
+
+@cache
+def bounded(value):
+    return re.compile(r'(?<!\w)'+re.escape(value.lower())+r'(?!\w)')
+
+
+mapping = json.loads(paths.config('concepts.json').read_text())
+vocabulary = [value for value in dict.fromkeys(value for pair in groups.values() for part in pair for value in part)
+              if value not in mapping['ambiguous']]
+concepts = [dict(concept, ask=re.compile(r'(?<![\w-])(?:'+'|'.join(concept['asks'])+')', re.I)) for concept in mapping['concepts']]
+# § marks a heading that only counts when nothing else follows it on the line
+headings = (
+    ('preferred', r"preferred§|preferred (?:qualifications|skills|experience)|nice[- ]to[- ]haves?|bonus(?: points)?§|bonus points|pluses§|"
+                  r"extra credit|even better§|even better if|desired (?:qualifications|skills)|strong candidates (?:may|might|will|should)\b(?! not)|"
+                  r"it(?:['’]s| is) an? (?:added )?plus if"),
+    ('required', r"(?:minimum |basic |required |key |core )?(?:requirements|qualifications)|what you(?:['’]ll| will)? (?:bring|need)|"
+                 r"what we(?:['’]re| are)? look(?:ing)? for|who you are|about you§|you(?:['’]ll| will| may| might| should)? have§|"
+                 r"you (?:may|might|could) be a (?:good |great )?fit if|must[- ]haves?|skills (?:and|&) experience|"
+                 r"your (?:background|experience|profile|skills)|we(?:['’]re| are) excited about you because|ideal candidate|"
+                 r"skills you(?:['’]ll| will) need|you(?:['’]ll| will) need to bring|we(?:['’]d| would) love to hear from you if"),
+    ('other', r"(?:key |core |essential )?(?:duties|responsibilities)|what you(?:['’]ll| will) (?:do|own|work on|build)|the role§|"
+              r"about\b|benefits|perks|compensation|what we offer|why (?:join|us|you)|how we work|"
+              r"interview process|our (?:stack|values|team)§|location§|salary|pay range|logistics|deadline to apply|"
+              r"the (?:annual |expected |base )+(?:compensation|salary|pay)|annual (?:compensation|salary)|how we(?:['’]re| are) different|"
+              r"strong candidates need not|visa sponsorship|additional information|who we are|what(?:['’]s| is) in it for you"),
+)
+flat_heading = re.compile(r'(?<!\S)(?=[A-Z])(?i:'+'|'.join(pattern for _, pattern in headings).replace('§', '')+r')(?:(?: [a-z’\',]+){0,6}(?::|(?= [-–•●▪] )))?(?=\s+(?:[-–•●▪] )?[A-Z0-9])')
+stop = re.compile('(?:'+headings[2][1].replace('§', '')+r')\b', re.I)
+starters = ('Proficiency|Proficient|Experience|Experienced|Strong|Familiarity|Ability|Knowledge|Excellent|Deep|Hands-on|Demonstrated|'
+            'Have|Are|Enjoy|Thrive|Care|Possess|Bring|Proven|Bachelor|Master|PhD|BS|MS|Solid|Understanding|Expertise|Comfortable|Fluency|Background|Prior|Working|Advanced|Degree')
+sentence = re.compile(r'(?<=[.!?;])\s+(?=[A-Z0-9(])')
+signal = re.compile(r'\d+\+? years|experience (?:with|in|building|designing|developing|deploying|working)|proficien|familiar(?:ity)? with|'
+                    r'knowledge of|expertise in|background in|degree in|fluen(?:t|cy) in', re.I)
+boilerplate = re.compile(r'\$\d|\b(?:salary|compensation|equity|visa|sponsorship|applicants?|recruiters?|accommodations?|'
+                         r'equal opportunity|background check|pay (?:range|grade|band)|base pay|encouraged? to apply|apply (?:now|today|even if))\b', re.I)
+soft = re.compile(r'\b(?:preferred|nice[- ]to[- ]have|bonus|a plus|ideally|desirable|not required)\b', re.I)
+any_of = re.compile(r'\b(?:at least one|one or more|any(?: one)?) of\b', re.I)
+small = set('and or of the to a an in for at & with on'.split())
+stated = re.compile(r'\b(\d{1,2})(?:\s?[-–]\s?\d{1,2})?\+? ?(?=(?:years|yrs)\b)')
+# years of engineering in general, as opposed to years of one skill or activity
+general = re.compile(r"(?:years|yrs)[’']? (?:(?:of|in|professional|industry|relevant|full[- ]time|hands[- ]on|work|working|software|"
+                     r"technical|overall|total|related|commercial|or|and|infrastructure|backend|engineering|development)[ /]+)*"
+                     r"(?:experience|engineering|development)(?=$|[.,;)]| with | or equivalent| is | required| preferred)")
+field = re.compile(r'professional|industry|full[- ]time|work|software|technical|infrastructure|backend|engineering|development')
+months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
+
+
+def says(value, text):
+    """The term itself or a listed alias, and not as the tail of a compound such as text-to-SQL."""
+    return any(found and text[max(0, found.start()-1):found.start()] != '-'
+               for found in (mentions(name, text) for name in (value, *mapping['aliases'].get(value, ()))))
+
+
+def asked(line):
+    """The catalogued skills and mapped concepts a requirement line names."""
+    low = line.lower()
+    return [value for value in vocabulary if says(value, low)], [concept for concept in concepts if concept['ask'].search(low)]
+
+
+def heading(line):
+    """The kind of section a line opens. A line ending in a colon may carry the phrase anywhere."""
+    find = re.search if line.endswith(':') else re.match
+    line = line.strip(' :-–—*•·').lower()
+    if not line or len(line.split()) > (16 if find is re.search else 10) or line.endswith('.') or re.search(r'\d', line):
+        return None
+    return next((kind for kind, pattern in headings
+                 if find(r'(?:^|(?<=\W))(?:the |our |your )?(?:'+pattern.replace('§', r'\W*$')+')', line)), None)
+
+
+def unknown_heading(line):
+    words = line.split()
+    return (0 < len(words) <= 6 and not re.search(r'[.,;:!?]$|\d', line) and not any(asked(line))
+            and (line.isupper() or all(word[:1].isupper() for word in words if word.lower() not in small)))
+
+
+def requirements(text):
+    """The posting's requirement lines as (line, required or preferred): the items under a requirements heading,
+    otherwise sentences that state experience. A section ends at the next heading, at prose after a bulleted list,
+    at a paragraph that names no skill and at boilerplate. A line ending in a colon introduces what follows and is not an item; "at least one of"
+    with its short members is one item. Text stored without line breaks is split at headings and sentences."""
+    flat = '\n' not in text
+    if flat:
+        text = sentence.sub('\n', flat_heading.sub(lambda found: '\n'+found.group()+'\n', text))
+        text = re.sub(r'\s*[•●▪]\s*|\s[-–]\s+(?=[A-Z])|(?<=[a-z0-9)+#]) (?=(?:'+starters+r')\b)', '\n', text)
+    rows, kind, bulleted, group = [], None, None, None
+    for raw in text.split('\n'):
+        marked = not flat and bool(re.match(r'\s*[-–—*•·]\s', raw))
+        line = raw.strip(' -–—*•·')
+        label = None if marked or any_of.search(line) else heading(line)
+        if label or boilerplate.search(line) or stop.match(line):
+            kind, bulleted, group = label, None, None
+        elif kind not in ('required', 'preferred'):
+            continue
+        elif not marked and (bulleted or unknown_heading(line) or len(sentence.split(line)) > 2 and not any(asked(line))):
+            kind = None
+        elif line.endswith(':'):
+            group = [line] if any_of.search(line) else None
+            if group:
+                rows.append((group, kind))
+        elif group and not re.search(r'[.;:!?]$', line) and len(line.split()) <= 12:
+            group.append(line)
+        elif len(line.split()) >= 2:
+            group, bulleted = None, marked if bulleted is None else bulleted
+            rows.append(([line], kind))
+    rows = [(f"{parts[0]} {'; '.join(parts[1:])}".strip(), kind) for parts, kind in rows if len(parts) > 1 or not parts[0].endswith(':')]
+    source = 'headings'
+    if not rows:
+        rows = [(line, 'required') for row in text.split('\n') for line in sentence.split(row.strip(' -–—*•·'))
+                if signal.search(line) and not boilerplate.search(line)]
+        source = 'sentences' if rows else 'none'
+    return [(line, 'preferred' if soft.search(re.sub(r'\([^)]*\)', '', line)) else kind) for line, kind in dict(rows).items()][:30], source
+
+
+def roles(doc):
+    """The dated roles of the experience section: months, date text, the lowered text of the role and its bullets,
+    and whether it is employment rather than study."""
+    found = []
+    for block in next((s['blocks'] for s in doc['sections'] if s['title'] == 'EXPERIENCE'), []):
+        text = quality.plain(block['text']).lower()
+        span = re.findall(r'(?:([a-z]{3})[a-z]* )?((?:19|20)\d{2})|(present|current|now)', block.get('date', '').lower())
+        if block['kind'] == 'role' and len(span) == 2:
+            today = date.today()
+            start, end = ((today.year, today.month) if word else (int(year), months.index(month)+1 if month in months else 1)
+                          for month, year, word in span)
+            found.append(dict(months=12*(end[0]-start[0])+end[1]-start[1], start=start, end=end, date=block['date'], text=text,
+                              job=not re.search(r'\b(?:assistant|intern|internship|student|fellow)\b', text)))
+        elif found and block['kind'] == 'paragraph':
+            found[-1]['text'] += '\n'+text
+    return found
+
+
+def coverage(text, doc, cut=False):
+    """Which requirement lines the résumé evidences. A line is covered when a résumé line names one of its
+    catalogued skills (skills.json, by the term or a listed alias) or shows a concept the line asks for
+    (concepts.json); the concept map only picks an existing résumé line. A line that names a skill or concept the
+    résumé lacks is a gap. A line that names neither is not checked. Years of engineering in general are compared
+    with the employment dates; years of one skill count only when the roles that show it add up, and are otherwise
+    left for the owner to check."""
+    if not text:
+        return dict(source='absent', cut=False, items=[])
+    rows, source = requirements(text)
+    lines = [(doc['headline'], 'other'), (doc['summary'], 'other')] + [
+        (block['text'], dict(EXPERIENCE='experience').get(section['title'], 'skills' if 'SKILLS' in section['title'] else 'other'))
+        for section in doc['sections'] for block in section['blocks']]
+    lines = [(quality.plain(line), quality.plain(line).lower(), place) for line, place in lines]
+    jobs = [role for role in roles(doc) if role['job']]
+    served = sum(role['months'] for role in jobs)
+    span = jobs and (f"Employment dated {re.split(' [–-] ', min(jobs, key=lambda role: role['start'])['date'])[0]} to "
+                     f"{re.split(' [–-] ', max(jobs, key=lambda role: role['end'])['date'])[-1]}")
+
+    def shows(name, low):
+        concept = next((c for c in concepts if c['name'] == name), None)
+        return any(mentions(phrase, low) for phrase in concept['shows']) if concept else says(name, low)
+
+    items = []
+    for line, kind in rows:
+        skills, ideas = asked(line)
+        names = skills + [concept['name'] for concept in ideas]
+        hits = [[name for name in names if shows(name, low)] for _, low, _ in lines]
+        matched = [name for name in names if any(name in hit for hit in hits)]
+        missing = [name for name in names if name not in matched]
+        order = ('skills', 'experience', 'other') if set(matched) <= set(skills) else ('experience', 'skills', 'other')
+        best = max(range(len(lines)), key=lambda i: (len(hits[i]), -order.index(lines[i][2]), -i))
+        # a broad concept does not cover a line that names a skill the résumé lacks, unless the line offers alternatives
+        narrow = [name for name in matched if name in skills or not next(c for c in concepts if c['name'] == name).get('broad')]
+        met = matched and (narrow or not skills or re.search(r'\bor\b', line))
+        status, evidence, note = ('covered', lines[best][0], None) if met else ('gap' if names else 'unchecked', None, None)
+        years = stated.search(line.lower())
+        if years:
+            count = int(years.group(1))
+            wide = general.match(line.lower(), years.end())
+            if wide and (field.search(wide.group()) or not line.lower().startswith(' with ', wide.end())):
+                if 12*count > served:
+                    status, evidence, missing = 'gap', None, [f'{count}+ years']+missing
+                elif not names:
+                    status, evidence, matched = 'covered', span, [f'{count}+ years']
+                elif status == 'covered':
+                    matched = matched+[f'{count}+ years']
+            elif status != 'gap':
+                held = sum(role['months'] for role in jobs if any(shows(name, role['text']) for name in matched))
+                if matched and held >= 12*count:
+                    matched = matched+[f'{count}+ years']
+                else:
+                    status, note = 'unchecked', f'{count}+ years: check yourself'
+        items.append(dict(text=line, kind=kind, status=status, evidence=evidence, matched=matched, missing=missing, note=note))
+    return dict(source=source, cut=bool(cut), items=items)
+
+
+def gate(violations, lines=None):
+    violations = list(dict.fromkeys(violations))
+    return dict(passed=not violations, violations=violations,
+                **({} if lines is None else dict(lines=[dict(line=found['line'], text=found['text']) for found in lines])))
+
+
+def pages(pdf):
+    with resume.pdf_lock, pdfium.PdfDocument(pdf) as file:
+        return len(file)
+
+
+def library():
+    latest = resume.latest()
+    entry = resume.read(latest)
+    located = quality.located(entry['document'])
+    items = [dict(key='master', name='Master résumé', detail=entry['label'], version=latest, created=entry['created'], fileName=user.file_stem('Resume') + '.pdf',
+                  pages=pages((resume.folder / f'{latest}.pdf').read_bytes()), gate=gate([v['text'] for v in located], located))]
+    for key, profile in profiles.items():
+        item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], None
+        for length, field in (('short', 'pages'), ('long', 'longPages')):
+            try:
+                pdf, info = tailor(dict(title=profile['name'], target=key, length=length), latest)
+                item[field], item['edits'] = pages(pdf), info['edits']
+                found += info['gate']['violations']
+                lines = lines or info['gate']['lines']
+            except ValueError as error:
+                found.append(str(error))
+        items.append(dict(item, gate=gate(found, lines)))
+    return items
+
+
+def impact(version):
+    """What publishing master `version` would do to each target: the lines that would then cite what it does not say."""
+    found = []
+    for key, profile in profiles.items():
+        doc, made = compose(dict(title=profile['name'], target=key), version)
+        facts = quality.facts(doc, made['sources'])
+        found.append(dict(key=key, name=profile['name'], facts=[dict(fact, line=quality.line(doc, fact['at'])) for fact in facts]))
+    return found
+
+
+# a tailored résumé shows at most this many bullets under one role, besides its core ones
+most = 4
+
+
+def core(block):
+    return block.get('core','<b>' in block['text'])
+
+
+def file_name(*parts):
+    """Name-Company-Role.pdf in plain ASCII, the way an ATS shows it to a recruiter. Parenthesised asides such as
+    "(Remote)" are dropped."""
+    words = (unicodedata.normalize('NFKD', re.sub(r'\(.*?\)', '', part or '')).encode('ascii', 'ignore').decode() for part in parts)
+    return '-'.join(filter(None, (re.sub(r'[^A-Za-z0-9]+', '-', word).strip('-') for word in words)))[:120].rstrip('-') + '.pdf'
+
+
+def target_for(title):
+    """The first target, in the order of resume-targets.json, that lists one of the title's role families (score.family);
+    a title with none of them goes to the first target."""
+    labels = score.family(title)
+    return next(((key, label + ' role') for key, target in profiles.items() for label in labels if label in target.get('families', ())),
+                (next(iter(profiles), None), 'No role family in the title'))
+
+
+def compose(job, version=None, edited=None, layer=None):
+    """The tailored document with the target's and the posting copy's own edits over it (layers.over), and what tailor
+    reports with it. Every line carries the key of its place in the master, which the edits refer to."""
+    latest = version if version is not None else resume.latest()
+    doc = resume.read(latest)['document']
+    for section in doc['sections']:
+        for b, block in enumerate(section['blocks']):
+            block['key'] = f"{section['title']}.{b}"
+    title = job['title'].lower()
+    text = title+' '+(job.get('description') or job.get('notes') or '').lower()
+    ic = bool(re.search(r'individual contributor (?:role|position)|no direct reports|this is an? (?:senior )?ic role',text))
+    manager = bool(re.search(r'you (?:will|would) manage (?:a |the )?team|manage a team of|direct reports|people manager',text))
+    own = job.get('id') and layers.latest(layers.folder(posting=job['id']))
+    target, reason = ((job['target'], 'Chosen in the request') if job.get('target') else
+                      (own['target'], 'Your edited copy') if own else target_for(title))
+    profile = profiles[target]
+    focus = terms(title+' '+profile['focus'])
+    words = terms(text)
+
+    def score(value):
+        tokens = terms(value)
+        return 5*len(tokens & focus)+min(10,len(tokens & words))
+
+    sections = {s['title']:s['blocks'] for s in doc['sections']}
+    sources = quality.strings(doc)
+    experience = sections['EXPERIENCE']
+    master = list(experience)
+    rank = lambda block:score(block['text'])
+    optional = sorted((b for b in master if b.get('bullet') and not core(b)),key=rank,reverse=True)
+
+    def arrange(dropped):
+        blocks = []
+        for bullet,group in groupby(master,key=lambda b:bool(b.get('bullet'))):
+            group = [b for b in group if b not in dropped]
+            if bullet:
+                group = group[:1]+sorted(group[1:],key=rank,reverse=True)
+                kept = {id(b) for b in sorted(group,key=lambda b:(b is group[0],core(b),rank(b)),reverse=True)[:most] + [b for b in group if core(b)]}
+                group = [b for b in group if id(b) in kept]
+            blocks += group
+        return blocks
+
+    def fits():
+        try:
+            return resume.render(doc)
+        except ValueError:
+            return None
+
+    rows = sections['TECHNICAL SKILLS']
+    if job.get('description') or job.get('notes'):
+        for row in rows:
+            label,separator,skills = row['text'].rpartition('</b> ')
+            row['text'] = label+separator+', '.join(sorted(skills.split(', '),key=lambda value:mentions(value,text) is None))
+    rows.sort(key=rank,reverse=True)
+    if 'headline' in profile:
+        doc['headline'] = profile.get('title', doc['headline'].split('  /  ')[0])+'  /  '+profile['headline']
+    doc['summary'] = profile.get('summary',doc['summary'])
+
+    # a target names its projects from portfolio.json; a user with none gets no project section
+    selected = [key for key in profile['projects'] if key in portfolio]
+    if selected and (job.get('description') or job.get('notes')):
+        selected = sorted(selected,key=lambda key:score(portfolio[key]['brief'])+
+                          (3 if key==selected[0] else 0),reverse=True)
+    project = selected and portfolio[selected[0]]
+    featured = project and dict(title='SELECTED PROJECT',blocks=[dict(paragraph(f"<b>{project['name']}:</b> {project['brief']}"),key='SELECTED PROJECT.0')])
+    index = next(i for i,s in enumerate(doc['sections']) if s['title']=='TECHNICAL SKILLS')
+    dropped = list(optional)
+    experience[:] = arrange(dropped)
+    if featured:
+        doc['sections'].insert(index,featured)
+    if featured and not fits():
+        doc['sections'].remove(featured)
+
+    for block in optional:
+        dropped.remove(block)
+        experience[:] = arrange(dropped)
+        if not fits():
+            dropped.append(block)
+    experience[:] = arrange(dropped)
+    doc, edits = layers.over(doc, target, job.get('id'), edited, layer)
+    experience = next(s['blocks'] for s in doc['sections'] if s['title']=='EXPERIENCE')
+    stories = sorted((quality.plain(b['text']) for b in experience if b.get('bullet')),key=score,reverse=True)
+    matches,targets={},{}
+    for area,topics in catalog.items():
+        matches[area],targets[area]=[],[]
+        for group in topics:
+            known,learning = groups[group]
+            matches[area].extend(v for v in known if mentions(v,text))
+            targets[area].extend(v for v in learning if mentions(v,text))
+    question = profile['question']
+    if manager and not ic:
+        question='How would you set engineering priorities, coach the team and decide what work to own personally?'
+    scope = 'Individual contributor' if ic else 'People management indicated' if manager else 'Team scope unconfirmed'
+    return doc, dict(selected=selected, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
+                     project=project['name'] if featured and any(s['title']==featured['title'] for s in doc['sections']) else None,
+                     info=dict(target=target,targetName=profile['name'],targetReason=reason,scope=scope,version=latest,
+                               matches=matches,targets=targets,stories=stories[:2],question=question,
+                               edits=dict(number=edits['entry']['number'] if edits['entry'] else 0,
+                                          conflicts=len(edits['conflicts']))))
+
+
+def tailor(job, version=None):
+    doc, made = compose(job, version)
+    length = job.get('length') or 'short'
+    if length not in ('short','long'):
+        raise ValueError('Unknown résumé length')
+    posting = job.get('description') or ''
+    cut = job.get('descriptionCut', 5990 <= len(posting) <= 6000)
+    located = quality.located(doc,made['sources'])
+    violations = [v['text'] for v in located]
+    pdf = resume.render(doc)
+    if length == 'long' and made['selected']:
+        violations += [v for key in made['selected'] for v in quality.wording(portfolio[key]['detail'])]
+        pdf = with_projects(pdf,doc['name'],made['selected'])
+    return pdf,dict(made['info'],project=portfolio[made['selected'][0]]['name'] if length=='long' and made['selected'] else made['project'],length=length,
+                    fileName=file_name(doc['name'],job.get('company'),job['title']),
+                    headline=doc['headline'],summary=doc['summary'],gate=gate(violations,located),
+                    coverage=coverage(posting,doc,cut))
+
+
+def with_projects(pdf,name,selected):
+    buf = BytesIO()
+    canvas = Canvas(buf,pagesize=(612,792))
+    y = 745
+
+    def lines(value,size,font,color):
+        nonlocal y
+        canvas.setFont(font,size)
+        canvas.setFillColor(color)
+        for line in simpleSplit(value,font,size,532):
+            canvas.drawString(40,y,line)
+            y-=size+4
+
+    lines(name,23,'Helvetica-Bold',resume.navy)
+    lines('Selected engineering projects',13,'Helvetica-Bold',resume.teal)
+    y-=15
+    for key in selected:
+        project=portfolio[key]
+        lines(project['name'],13,'Helvetica-Bold',resume.navy)
+        label = project['kind']+'   ·   GitHub repository'
+        if github := user.current()['links']['github']:
+            canvas.linkURL(f'https://github.com/{github}/{key}',(40,y-3,265,y+10))
+        lines(label,9,'Helvetica-Bold',resume.teal)
+        lines(project['detail'],11,'Helvetica',resume.navy)
+        y-=17
+    if y<30:
+        raise ValueError('Project portfolio exceeds one page')
+    canvas.save()
+    merged = BytesIO()
+    with resume.pdf_lock, pdfium.PdfDocument(pdf) as doc, pdfium.PdfDocument(buf.getvalue()) as projects:
+        doc.import_pages(projects)
+        doc.save(merged)
+    return merged.getvalue()

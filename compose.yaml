@@ -1,0 +1,42 @@
+name: jobbasaur
+services:
+  dashboard:
+    build: .
+    working_dir: /data
+    command: python -u /app/backend/server.py
+    restart: unless-stopped
+    ports: ["127.0.0.1:${PORT:-8741}:8000"]
+    # code read-only; every user file lives in DATA_DIR, outside the checkout (scripts/init-data.sh sets one up).
+    # The Codex CLI keeps its own sign-in in the codex-home volume, never the host's Codex folder; sign in once with
+    # docker compose run --rm dashboard codex login --device-auth
+    volumes: [".:/app:ro", "${DATA_DIR:-../job-hunt-data}:/data", "codex-home:/codex-home"]
+    depends_on:
+      codex-home: {condition: service_completed_successfully}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      PORT: ${PORT:-8741}
+      DEMO: ${DEMO:-}
+      CODEX_HOME: /codex-home
+      HOME: /tmp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/health', headers={'Host': 'dashboard:8000'}), timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+  # hands a sign-in made while the app still ran as root to the app's user
+  codex-home:
+    image: python:3.12-slim
+    command: chown -R 1000:1000 /codex-home
+    user: root
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    volumes: ["codex-home:/codex-home"]
+volumes:
+  codex-home:

@@ -1,0 +1,13 @@
+[
+  {"name": "Bay Area", "pattern": "bay area|san francisco|san jose|sunnyvale|mountain view|palo alto|fremont|san mateo|menlo park|redwood city|santa clara|berkeley|oakland", "places": ["sanFrancisco", "sanJose"], "region": "Bay", "linkedin": "San Francisco Bay Area", "cities": ["SAN FRANCISCO", "PALO ALTO", "MOUNTAIN VIEW", "SUNNYVALE", "SAN JOSE", "MENLO PARK", "SAN MATEO", "REDWOOD CITY", "OAKLAND", "CUPERTINO", "SANTA CLARA", "FOSTER CITY", "SAN BRUNO", "BERKELEY", "BURLINGAME", "EMERYVILLE", "FREMONT", "MILPITAS", "LOS GATOS", "SOUTH SAN FRANCISCO"]},
+  {"name": "Seattle", "pattern": "seattle|bellevue|redmond|kirkland", "places": ["seattle"], "region": "Sea", "linkedin": "Seattle, Washington, United States", "cities": ["SEATTLE", "BELLEVUE", "REDMOND", "KIRKLAND"]},
+  {"name": "NYC", "pattern": "new york|nyc|brooklyn", "places": ["nyc"], "region": "NYC", "linkedin": "New York City Metropolitan Area", "cities": ["NEW YORK", "BROOKLYN", "JERSEY CITY", "HOBOKEN"]},
+  {"name": "Dallas", "pattern": "dallas|plano|fort worth|richardson|frisco, tx|irving", "places": ["dallas"], "region": "DFW", "linkedin": "Dallas-Fort Worth Metroplex", "cities": ["DALLAS", "PLANO", "IRVING", "RICHARDSON", "FRISCO", "ADDISON", "ALLEN", "FORT WORTH", "ARLINGTON", "WESTLAKE", "SOUTHLAKE", "GRAPEVINE", "COPPELL", "CARROLLTON", "LEWISVILLE", "MCKINNEY", "ROANOKE"]},
+  {"name": "Austin", "pattern": "austin", "places": [], "linkedin": "Austin, Texas Metropolitan Area"},
+  {"name": "Boston", "pattern": "boston|cambridge, ma|somerville", "places": [], "linkedin": "Greater Boston"},
+  {"name": "Chicago", "pattern": "chicago|evanston", "places": [], "linkedin": "Greater Chicago Area"},
+  {"name": "Los Angeles", "pattern": "los angeles|santa monica|culver city|pasadena|irvine", "places": [], "linkedin": "Los Angeles Metropolitan Area"},
+  {"name": "Denver", "pattern": "denver|boulder", "places": [], "linkedin": "Denver Metropolitan Area"},
+  {"name": "Atlanta", "pattern": "atlanta", "places": [], "linkedin": "Atlanta Metropolitan Area"},
+  {"name": "Washington DC", "pattern": "washington,? d\\.?c|arlington, va|reston|mclean", "places": [], "linkedin": "Washington DC-Baltimore Area"}
+]

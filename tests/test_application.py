@@ -1,0 +1,191 @@
+import json
+import os
+import tempfile
+import unittest
+from http.client import HTTPConnection
+from http.server import HTTPServer
+from pathlib import Path
+from threading import Thread
+from unittest import mock
+
+import pypdfium2 as pdfium
+
+import application
+import fixtures
+import kit
+import pipeline
+import resume
+import server
+from test_resume import bullet, fixture, fixture_summary, plainer, sound
+
+HEADERS = {'Host': 'localhost:8741', 'Origin': 'http://localhost:8741', 'Content-Type': 'application/json'}
+JOB = dict(id='gh-initech-1', company='Initech AI', title='Senior Agent Engineer (Remote)', url='https://example.com/initech/1',
+           location='Remote', description='Build agent platforms in Python and SQL.')
+
+
+def text(pdf):
+    with pdfium.PdfDocument(pdf) as file:
+        return ' '.join(' '.join(page.get_textpage().get_text_range() for page in file).split())
+
+
+class FileName(unittest.TestCase):
+    def test_name_company_and_role_in_plain_ascii(self):
+        self.assertEqual(kit.file_name('Ada Example', 'Initech AI, Inc.', 'Senior Agent Engineer (Remote - US)'),
+                         'Ada-Example-Initech-AI-Inc-Senior-Agent-Engineer.pdf')
+        self.assertEqual(kit.file_name('José Müller', None, 'Staff Engineer / ML'), 'Jose-Muller-Staff-Engineer-ML.pdf')
+        self.assertLessEqual(len(kit.file_name('Ada Example', 'Initech', 'Engineer ' * 40)), 124)
+
+
+class Http(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(resume, 'folder', Path('history').absolute()))
+        self.enterContext(mock.patch.object(resume, 'master_pdf', lambda: Path('latest.pdf').absolute()))
+        resume.folder.mkdir()
+        self.enterContext(fixtures.targets())
+        fixture_summary(self)
+        self.publish(1, fixture([bullet(sound), bullet(plainer)]))
+        pipeline.path.write_text('[]')
+        Path('opportunity-decisions.json').write_text('{}')
+        Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=[JOB])))
+        self.server = HTTPServer(('127.0.0.1', 0), server.Dashboard)
+        Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def publish(self, number, doc):
+        resume.record(number, doc, 'Fixture', resume.render(doc))
+
+    def call(self, method, url, body=None, headers=HEADERS):
+        connection = HTTPConnection('127.0.0.1', self.server.server_port, timeout=30)
+        connection.request(method, url, None if body is None else json.dumps(body).encode(), headers)
+        response = connection.getresponse()
+        content = response.read()
+        connection.close()
+        kind = response.getheader('Content-Type') or ''
+        return response.status, json.loads(content) if response.status == 200 and 'json' in kind else content, response
+
+    def apply(self, request, **body):
+        return self.call('POST', f'/leads/{JOB["id"]}/apply', dict(requestId=request, job=JOB, **body))
+
+
+class Answers(Http):
+    def test_defaults_then_saved_answers(self):
+        status, form, _ = self.call('GET', '/form-answers')
+        self.assertEqual(status, 200)
+        self.assertEqual([item['key'] for item in form], [key for key, *_ in application.questions])
+        self.assertEqual({item['key']: item['text'] for item in form if item['text']},
+                         dict(authorization='I am authorized to work in the US; no sponsorship needed.', sponsorship='No.'))
+        self.assertEqual(self.call('POST', '/preferences', dict(version=0, immigration=dict(status='h1b_transfer')))[0], 204)
+        self.assertEqual({item['key']: item['text'] for item in self.call('GET', '/form-answers')[1] if item['text']}, dict(
+            authorization='I am authorized to work in the US on an H-1B and will need an H-1B transfer.',
+            sponsorship='Yes, an H-1B transfer.'))
+        self.assertEqual(self.call('POST', '/preferences', dict(version=1, immigration=dict(status='h1b_transfer', i140Approved=True),
+                                                                answers=dict(start=' Two weeks ', salary='')))[0], 204)
+        form = {item['key']: item['text'] for item in self.call('GET', '/form-answers')[1]}
+        self.assertEqual((form['start'], form['salary'], form['sponsorship']),
+                         ('Two weeks', '', 'Yes, an H-1B transfer; I have an approved I-140.'))
+        self.assertEqual(json.loads(Path('preferences.json').read_text())['answers'], dict(start='Two weeks'))
+
+    def test_bad_answers_are_refused(self):
+        for answers in [dict(start='x' * 501), dict(favourite='blue'), ['Two weeks'], dict(start=5)]:
+            self.assertEqual(self.call('POST', '/preferences', dict(version=0, answers=answers))[0], 422, answers)
+        self.assertFalse(Path('preferences.json').exists())
+
+    def test_daily_goal_is_a_whole_number_from_1_to_30(self):
+        for goal in [0, 31, 2.5, '5', True]:
+            self.assertEqual(self.call('POST', '/preferences', dict(version=0, goal=goal))[0], 422, goal)
+        self.assertEqual(self.call('POST', '/preferences', dict(version=0, goal=8))[0], 204)
+        self.assertEqual(json.loads(Path('preferences.json').read_text())['goal'], 8)
+
+    def test_follow_up_days_set_the_reminder_schedule(self):
+        for days in [0, 31, 2.5, '7', True]:
+            self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=days))[0], 422, days)
+        self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=4))[0], 204)
+        self.assertEqual(json.loads(Path('preferences.json').read_text())['followUpDays'], 4)
+        self.assertEqual(pipeline.spacing(), (4, 8))
+
+
+class Sent(Http):
+    choice = dict(version=1, target='genai', length='short')
+
+    def test_kit_names_the_file_from_the_master_header(self):
+        status, found, _ = self.call('POST', '/kit', dict(id=JOB['id']))
+        self.assertEqual(status, 200)
+        self.assertEqual(found['fileName'], 'Ada-Example-Initech-AI-Senior-Agent-Engineer.pdf')
+        self.assertNotIn(found['target'], found['fileName'].lower())
+
+    def test_apply_keeps_the_resume_and_the_posting(self):
+        status, lead, _ = self.apply('r1', resume=self.choice)
+        self.assertEqual(status, 200)
+        [record] = lead['sent']
+        self.assertEqual({key: record[key] for key in ('fileName', 'version', 'target', 'length', 'request')},
+                         dict(fileName='Ada-Example-Initech-AI-Senior-Agent-Engineer.pdf', version=1, target='genai',
+                              length='short', request='r1'))
+        self.assertEqual(record['posting']['description'], JOB['description'])
+        self.assertEqual(lead['events'][-1]['note'], f'Résumé: {kit.profiles["genai"]["name"]}, one page, master v1')
+        status, pdf, response = self.call('GET', f'/applications/{record["file"]}.pdf')
+        self.assertEqual(status, 200)
+        self.assertEqual(response.getheader('Content-Disposition'), f'attachment; filename="{record["fileName"]}"')
+        self.assertIn('Ada Example', text(pdf))
+        self.assertEqual(self.apply('r1', resume=self.choice)[1], lead)
+        self.assertEqual(len(list(application.folder.iterdir())), 1)
+
+    def test_the_pinned_master_version_is_the_one_built(self):
+        self.publish(2, fixture([bullet(sound.replace('40 minutes', '12 minutes')), bullet(plainer)]))
+        lead = self.apply('r1', resume=self.choice)[1]
+        pdf = self.call('GET', f'/applications/{lead["sent"][0]["file"]}.pdf')[1]
+        self.assertIn('40 minutes', text(pdf))
+        self.assertNotIn('12 minutes', text(pdf))
+
+    def test_undo_removes_the_stored_copy(self):
+        lead = self.apply('r1', resume=self.choice)[1]
+        self.assertEqual(self.call('POST', f'/leads/{JOB["id"]}/undo', dict(requestId='r1', version=lead['version']))[0], 200)
+        self.assertEqual(list(application.folder.iterdir()), [])
+        self.assertEqual(self.call('GET', f'/applications/{lead["sent"][0]["file"]}.pdf')[0], 404)
+
+    def test_undo_keeps_the_stored_copy_when_the_save_fails(self):
+        lead = self.apply('r1', resume=self.choice)[1]
+        with mock.patch.object(pipeline, 'save', side_effect=OSError('disk full')), self.assertRaises(OSError):
+            pipeline.post(f'/leads/{JOB["id"]}/undo', dict(requestId='r1', version=lead['version']), sent=application)
+        self.assertEqual(len(list(application.folder.iterdir())), 1)
+
+    def test_an_invalid_applied_date_stores_no_resume(self):
+        self.assertEqual(self.apply('r1', resume=self.choice, at='2099-01-01')[0], 422)
+        self.assertEqual(list(application.folder.glob('*')), [])
+        self.assertEqual(pipeline.load(), [])
+
+    def test_a_failed_save_stores_no_resume(self):
+        with mock.patch.object(pipeline, 'save', side_effect=OSError('disk full')), self.assertRaises(OSError):
+            pipeline.post(f'/leads/{JOB["id"]}/apply', dict(requestId='r1', job=JOB, resume=self.choice), sent=application)
+        self.assertEqual(list(application.folder.glob('*')), [])
+
+    def test_deleting_a_lead_deletes_its_stored_copies(self):
+        lead = self.apply('r1', resume=self.choice)[1]
+        self.assertEqual(self.call('POST', '/leads', dict(id=JOB['id'], version=lead['version'], deleted=True))[0], 204)
+        self.assertEqual(pipeline.load(), [])
+        self.assertEqual(list(application.folder.iterdir()), [])
+
+    def test_a_resume_that_cannot_be_rebuilt_records_nothing(self):
+        for choice in [dict(self.choice, version=9), dict(self.choice, target='nope'), dict(self.choice, length='tiny'),
+                       dict(self.choice, version='1'), 'genai']:
+            self.assertEqual(self.apply('r1', resume=choice)[0], 422, choice)
+        self.assertEqual(pipeline.load(), [])
+        self.assertFalse(application.folder.exists())
+
+    def test_apply_without_a_resume_still_works(self):
+        status, lead, _ = self.apply('r1')
+        self.assertEqual((status, lead['stage'], lead['events'][-1]['note'], 'sent' in lead), (200, 'Applied', '', False))
+
+    def test_stored_copy_is_not_editable_or_served_elsewhere(self):
+        lead = self.apply('r1', resume=self.choice)[1]
+        self.assertEqual(self.call('POST', '/leads', dict(id=JOB['id'], version=lead['version'], sent=[], notes='x'))[0], 204)
+        self.assertEqual(pipeline.load()[0]['sent'], lead['sent'])
+        url = f'/applications/{lead["sent"][0]["file"]}.pdf'
+        self.assertEqual(self.call('GET', url, headers={'Host': 'evil.example'})[0], 404)
+        self.assertEqual(self.call('GET', '/applications/../leads.json.pdf')[0], 404)
+
+
+if __name__ == '__main__':
+    unittest.main()

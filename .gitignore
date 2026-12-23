@@ -1,0 +1,36 @@
+# an allowlist: the root admits only these, so a new data file there is ignored instead of tracked. User data lives in
+# DATA_DIR outside the checkout (compose.yaml); ./data is covered too
+/*
+!/.dockerignore
+!/.env.example
+!/.github/
+!/.gitignore
+!/.pii-scan-allow
+!/.pii-scan-ignore
+!/CODE_OF_CONDUCT.md
+!/CONTRIBUTING.md
+!/Dockerfile
+!/LICENSE
+!/NOTICE
+!/README.md
+!/SECURITY.md
+!/THIRD_PARTY_NOTICES.md
+!/compose.yaml
+!/backend/
+!/tests/
+!/defaults/
+!/docs/
+!/examples/
+!/licenses/
+!/scripts/
+!/specs/
+!/web/
+
+__pycache__/
+node_modules/
+dist/
+.DS_Store
+*.tmp
+.env
+llm-settings.json
+*.key

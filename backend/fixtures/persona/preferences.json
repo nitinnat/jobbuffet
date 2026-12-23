@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "locations": ["Remote", "NYC"],
+  "floor": "$170,000",
+  "immigration": {"status": "citizen"},
+  "goal": 3,
+  "followUpDays": 5,
+  "schools": ["Fabrikam State University"],
+  "answers": {"start": "Four weeks"},
+  "secContact": ""
+}

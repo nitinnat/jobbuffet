@@ -1,0 +1,25 @@
+{
+  "checked": "2026-12-15T14:00:00+00:00",
+  "nextScan": "2026-12-15T15:00:00+00:00",
+  "sources": [
+    {"name": "Greenhouse · Tailspin Toys", "key": "gh-tailspin-", "url": "https://boards.example.com/tailspin/jobs", "checked": "2026-12-15T14:00:00+00:00", "total": 40, "result": "2 potential matches", "ok": true, "ids": ["101", "102"]},
+    {"name": "Lever · Litware", "key": "lv-litware-", "url": "https://boards.example.com/litware/postings", "checked": "2026-12-15T14:00:00+00:00", "total": 12, "result": "1 potential match", "ok": true, "ids": ["201"]}
+  ],
+  "excluded": [
+    {"id": "gh-tailspin-103", "company": "Tailspin Toys", "title": "Engineering Manager, Search", "url": "https://boards.example.com/tailspin/jobs/103", "reasons": ["People-management title"]}
+  ],
+  "jobs": [
+    {"id": "gh-tailspin-101", "postingId": "101", "company": "Tailspin Toys", "title": "Senior Software Engineer, Search", "url": "https://boards.example.com/tailspin/jobs/101",
+     "location": "New York, NY", "cities": ["NYC"], "tags": ["Search"], "source": "Greenhouse · Tailspin Toys", "pay": "$180,000 - $220,000", "visa": "Unknown", "visaText": "",
+     "posted": "2026-12-10", "updated": "2026-12-12", "description": "About the role\nYou will own product search for our online store.\nRequirements\n- 5+ years building search or ranking systems\n- Python and SQL\n- Experience with OpenSearch or Elasticsearch\nNice to have\n- Learning-to-rank models",
+     "descriptionCut": false, "notes": "", "stage": "", "next": "", "firstSeen": "2026-12-10T09:00:00+00:00", "lastSeen": "2026-12-15T14:00:00+00:00", "locations": ["New York, NY"], "alternates": [], "sponsor": null},
+    {"id": "gh-tailspin-102", "postingId": "102", "company": "Tailspin Toys", "title": "Machine Learning Engineer, Forecasting", "url": "https://boards.example.com/tailspin/jobs/102",
+     "location": "Remote - US", "cities": ["Remote"], "tags": ["ML"], "source": "Greenhouse · Tailspin Toys", "pay": "$170,000 - $210,000", "visa": "Unknown", "visaText": "",
+     "posted": "2026-12-08", "updated": "2026-12-08", "description": "Build demand forecasts for 3,000 products.\nRequirements\n- Time-series forecasting in production\n- Python, LightGBM or PyTorch\n- Airflow or a similar scheduler",
+     "descriptionCut": false, "notes": "", "stage": "", "next": "", "firstSeen": "2026-12-08T09:00:00+00:00", "lastSeen": "2026-12-15T14:00:00+00:00", "locations": ["Remote - US"], "alternates": [], "sponsor": null},
+    {"id": "lv-litware-201", "postingId": "201", "company": "Litware", "title": "Staff Engineer, ML Platform", "url": "https://boards.example.com/litware/postings/201",
+     "location": "Remote - US", "cities": ["Remote"], "tags": ["Platform"], "source": "Lever · Litware", "pay": "", "visa": "Unknown", "visaText": "",
+     "posted": "2026-12-01", "updated": "2026-12-14", "description": "Run the feature pipelines and model serving that our data scientists ship on. Kafka, Airflow, Postgres and Kubernetes.",
+     "descriptionCut": false, "notes": "", "stage": "", "next": "", "firstSeen": "2026-12-01T09:00:00+00:00", "lastSeen": "2026-12-15T14:00:00+00:00", "locations": ["Remote - US"], "alternates": [], "sponsor": null}
+  ]
+}

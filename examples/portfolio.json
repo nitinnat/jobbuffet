@@ -1,0 +1,26 @@
+{
+  "contract-qa": {
+    "name": "Contract QA",
+    "kind": "Retrieval-augmented question answering",
+    "brief": "Built a question-answering tool over sample supplier contracts that cites the clause behind each answer and declines when no clause matches.",
+    "detail": "Answers without a source are worse than no answer, so the tool retrieves clauses first and only drafts an answer from what it found. A labeled question set measures citation accuracy and how often it declines."
+  },
+  "query-eval": {
+    "name": "Query Eval Kit",
+    "kind": "Search evaluation",
+    "brief": "Wrote a small library that replays labeled queries against two search configurations and reports which queries got better or worse.",
+    "detail": "Ranking changes often lift most queries and quietly break a few. The kit diffs results per query, computes NDCG and recall at 10, and fails a build when any labeled query loses its top result."
+  },
+  "shelf-forecast": {
+    "name": "Shelf Forecast",
+    "kind": "Time-series forecasting",
+    "brief": "Trained per-category demand models on a public grocery sales dataset and compared them with one global model on held-out weeks.",
+    "detail": "The pipeline builds features from calendars and prices, trains LightGBM per category and reports MAPE per store, so a regression in one category is visible instead of averaged away."
+  },
+  "feature-pipes": {
+    "name": "Feature Pipes",
+    "kind": "Data pipelines",
+    "brief": "Built a template for Airflow pipelines that writes features to Postgres with retries, lineage and a backfill command.",
+    "detail": "Each task declares its inputs and outputs, so a backfill reruns only what changed. The template ships with tests that run the whole DAG against DuckDB in a few seconds."
+  }
+}

@@ -1,0 +1,295 @@
+{
+  "tracks": {
+    "ai": {
+      "label": "AI and ML engineering",
+      "detail": "Agents, LLM applications, retrieval, evals, ML platforms",
+      "targets": {
+        "genai": {
+          "name": "Generative AI Engineering",
+          "detail": "LLM features, agents and evals",
+          "focus": "assistant agents LLM retrieval grounded evaluation prompts tools",
+          "question": "How would you measure whether an LLM feature is good enough to ship?",
+          "families": ["Agents", "Applied AI", "Evals"]
+        },
+        "founding-ai": {
+          "name": "Founding AI Engineer",
+          "detail": "First engineers who own the product end to end",
+          "focus": "founding product end to end prototype customers ship",
+          "question": "Which part of the product would you build first, and how would you know it worked?",
+          "families": ["Founding"]
+        },
+        "retrieval": {
+          "name": "Search and Retrieval",
+          "detail": "Search, ranking and relevance evaluation",
+          "focus": "search ranking relevance retrieval reranker embeddings queries evaluation",
+          "question": "How do you decide a ranking change is ready to ship when offline metrics and click data disagree?",
+          "families": ["Retrieval", "Search"]
+        },
+        "platform": {
+          "name": "ML Platform",
+          "detail": "Pipelines and services that models run on",
+          "focus": "platform pipelines serving inference training infrastructure reliability",
+          "question": "How would you cut the cost of serving a model without hurting latency?",
+          "families": ["ML platform", "Infrastructure", "Compute and data"]
+        },
+        "applied-ml": {
+          "name": "Applied Machine Learning",
+          "detail": "Models trained and run in production",
+          "focus": "model training features evaluation production experiments",
+          "question": "How would you tell whether a metric change came from the model or from a change in the data?",
+          "families": ["ML", "Perception", "Research"]
+        }
+      }
+    },
+    "backend": {
+      "label": "Backend and platform engineering",
+      "detail": "APIs, services, distributed systems, infrastructure",
+      "roles": {
+        "titles": "engineer|developer|technical staff|\\bsre\\b",
+        "tags": {
+          "Backend": "back-?end|\\bapis?\\b|services?\\b",
+          "Distributed systems": "distributed|cluster|replication|consensus|sharding",
+          "Infrastructure": "infrastructure|platform|cloud|kubernetes|devops|reliability|\\bsre\\b",
+          "Data": "data (?:platform|infrastructure|engineer)|pipelines?|streaming|kafka"
+        },
+        "families": [
+          {"name": "Backend", "tier": "core", "pattern": "back-?end|\\bapis?\\b|server|services?\\b"},
+          {"name": "Platform", "tier": "core", "pattern": "platform|infrastructure|distributed|reliability|\\bsre\\b|devops|cloud"},
+          {"name": "Full stack", "tier": "adjacent", "pattern": "full-?stack"},
+          {"name": "Data infrastructure", "tier": "adjacent", "pattern": "data (?:engineer|platform|infrastructure)|pipelines?"},
+          {"name": "ML", "tier": "ml", "pattern": "machine learning|\\bml\\b|\\bai\\b"},
+          {"name": "Software", "tier": "general", "pattern": "software|developer|engineer|technical staff"},
+          {"name": "Frontend and mobile", "tier": "far", "pattern": "front-?end|\\bui\\b|\\bios\\b|android|mobile"}
+        ],
+        "research": "research(?:er)?\\b|scientist",
+        "function": "policy|counsel|support engineer|strateg|pricing|\\bgtm\\b|accounting|field engineer|customer success|\\bpartner|developer relations|advocate|technical writer|\\b(?:pre-?)?sales\\b|quality (?:software |systems )?engineer|\\bqa\\b|\\btest|embedded|kernel|hardware|chip|materials|signal processing",
+        "functionText": "developer relations|\\bdevrel\\b|developer advocate|technical writing is|pre-? ?(?:and|&|/) ?post-?sales",
+        "domain": "robot|autonomy|simulation|sensor|genomic|life sciences|chemistry|biolog|neuro|game engine|firmware",
+        "topics": {
+          "APIs": "\\bapis?\\b|grpc|graphql|\\brest\\b",
+          "distributed systems": "distributed|consensus|replication|sharding",
+          "databases": "postgres|mysql|database|\\bsql\\b",
+          "cloud": "\\baws\\b|\\bgcp\\b|azure|kubernetes",
+          "reliability": "on-?call|\\bslos?\\b|observability|incident"
+        },
+        "avoidTitle": "supply chain|semiconductor|chip design",
+        "avoidText": "semiconductor|chip design",
+        "reasons": {
+          "adjacent": "Full-stack or data infrastructure role, adjacent to your work",
+          "ml": "Machine learning role",
+          "general": "General software role",
+          "far": "Title is outside backend and platform work",
+          "function": "A different job function from backend and platform engineering",
+          "thin": " by title, but the posting barely mentions backend or platform work"
+        }
+      },
+      "persona": {
+        "work": "backend services, APIs, distributed systems or platform infrastructure",
+        "field": "backend",
+        "notAFit": "research scientist work, people management, developer relations, sales or solutions roles, and engineering whose daily work is another domain (mobile or frontend apps, embedded or hardware, machine learning research)",
+        "family": "backend, platform or infrastructure",
+        "builds": "backend services, APIs, distributed systems or platform infrastructure",
+        "wrong": "research, people management, sales or solutions, frontend or mobile work, another engineering domain",
+        "kinds": {
+          "backend": "Building backend services and APIs.",
+          "platform": "Building platform, cloud or reliability infrastructure.",
+          "data": "Building data pipelines or data infrastructure.",
+          "research": "Research science or model training research.",
+          "management": "Managing people as the main job.",
+          "customer": "Developer relations, solutions, sales or customer-facing engineering.",
+          "frontend": "Frontend, mobile or UI engineering.",
+          "domain": "Engineering in another domain: embedded, hardware, robotics, games.",
+          "other": "None of the above clearly fits."
+        }
+      },
+      "targets": {
+        "backend": {
+          "name": "Backend Engineering",
+          "detail": "APIs and services",
+          "focus": "api services backend database latency scale reliability",
+          "question": "How would you change a busy API's data model without downtime?",
+          "families": ["Backend", "Full stack", "Software"]
+        },
+        "platform": {
+          "name": "Platform and Infrastructure",
+          "detail": "Cloud, reliability and data infrastructure",
+          "focus": "platform infrastructure cloud kubernetes reliability on-call pipelines",
+          "question": "How would you cut the pages an on-call rotation gets each week?",
+          "families": ["Platform", "Data infrastructure"]
+        }
+      }
+    },
+    "frontend": {
+      "label": "Frontend and full-stack engineering",
+      "detail": "Web apps, UI, design systems, mobile",
+      "roles": {
+        "titles": "engineer|developer|technical staff",
+        "tags": {
+          "Frontend": "front-?end|\\bui\\b|react|typescript|javascript|\\bweb\\b",
+          "Full stack": "full-?stack",
+          "Mobile": "\\bios\\b|android|mobile|react native",
+          "Design systems": "design systems?|accessibility|\\bux\\b"
+        },
+        "families": [
+          {"name": "Frontend", "tier": "core", "pattern": "front-?end|\\bui\\b|\\bweb\\b|react|javascript|typescript"},
+          {"name": "Full stack", "tier": "core", "pattern": "full-?stack|product engineer"},
+          {"name": "Design systems", "tier": "adjacent", "pattern": "design systems?|accessibility|ux engineer"},
+          {"name": "Mobile", "tier": "adjacent", "pattern": "\\bios\\b|android|mobile|react native"},
+          {"name": "Software", "tier": "general", "pattern": "software|developer|engineer|technical staff"},
+          {"name": "Backend", "tier": "general", "pattern": "back-?end|server|\\bapis?\\b"},
+          {"name": "Infrastructure", "tier": "far", "pattern": "infrastructure|platform|\\bsre\\b|devops|data engineer|machine learning|\\bml\\b"}
+        ],
+        "research": "research(?:er)?\\b|scientist",
+        "function": "policy|counsel|support engineer|strateg|pricing|\\bgtm\\b|accounting|field engineer|customer success|\\bpartner|developer relations|advocate|technical writer|\\b(?:pre-?)?sales\\b|quality (?:software |systems )?engineer|\\bqa\\b|\\btest|embedded|kernel|hardware|chip|security",
+        "functionText": "developer relations|\\bdevrel\\b|developer advocate|technical writing is|pre-? ?(?:and|&|/) ?post-?sales",
+        "domain": "robot|autonomy|simulation|sensor|genomic|chemistry|biolog|game engine|firmware|compiler",
+        "topics": {
+          "React": "react\\b",
+          "TypeScript": "typescript",
+          "accessibility": "accessib|a11y|wcag",
+          "performance": "web vitals|performance|bundle",
+          "design systems": "design systems?|component library"
+        },
+        "avoidTitle": "supply chain|semiconductor|chip design",
+        "avoidText": "semiconductor|chip design",
+        "reasons": {
+          "adjacent": "Design systems or mobile role, adjacent to your work",
+          "ml": "Machine learning role",
+          "general": "General software or backend role",
+          "far": "Title is outside frontend and product engineering",
+          "function": "A different job function from frontend and product engineering",
+          "thin": " by title, but the posting barely mentions frontend work"
+        }
+      },
+      "persona": {
+        "work": "web frontends, full-stack product features or design systems",
+        "field": "frontend",
+        "notAFit": "research work, people management, developer relations, sales or solutions roles, and engineering whose daily work is another domain (infrastructure, data pipelines, embedded or hardware, machine learning)",
+        "family": "frontend, full-stack or design systems",
+        "builds": "web frontends, full-stack product features or design systems",
+        "wrong": "research, people management, sales or solutions, infrastructure or data work, another engineering domain",
+        "kinds": {
+          "frontend": "Building web frontends and UI.",
+          "fullstack": "Building product features across frontend and backend.",
+          "mobile": "Building mobile apps.",
+          "management": "Managing people as the main job.",
+          "customer": "Developer relations, solutions, sales or customer-facing engineering.",
+          "infrastructure": "Backend infrastructure, data or ML engineering with no UI work.",
+          "domain": "Engineering in another domain: embedded, hardware, robotics, games.",
+          "other": "None of the above clearly fits."
+        }
+      },
+      "targets": {
+        "frontend": {
+          "name": "Frontend Engineering",
+          "detail": "Web apps, UI and design systems",
+          "focus": "frontend react typescript ui components accessibility performance design",
+          "question": "How would you find and fix the slowest interaction in a large web app?",
+          "families": ["Frontend", "Design systems", "Software"]
+        },
+        "fullstack": {
+          "name": "Full-Stack Engineering",
+          "detail": "Product features from database to UI",
+          "focus": "full stack product features api database react users",
+          "question": "How do you decide what to build first when a feature spans the API and the UI?",
+          "families": ["Full stack", "Backend"]
+        },
+        "mobile": {
+          "name": "Mobile Engineering",
+          "detail": "iOS, Android and cross-platform apps",
+          "focus": "mobile ios android app release crash performance",
+          "question": "How would you roll out a risky change to a mobile app you cannot hot-fix?",
+          "families": ["Mobile"]
+        }
+      }
+    },
+    "data": {
+      "label": "Data engineering and analytics",
+      "detail": "Pipelines, warehouses, analytics, data science",
+      "roles": {
+        "titles": "engineer|developer|analyst|scientist|technical staff",
+        "tags": {
+          "Pipelines": "pipelines?|\\betl\\b|\\belt\\b|airflow|dbt|spark",
+          "Warehouse": "warehouse|snowflake|bigquery|redshift|lakehouse",
+          "Analytics": "analytics|analyst|business intelligence|\\bbi\\b|dashboards?",
+          "ML": "machine learning|\\bml\\b|data scien"
+        },
+        "families": [
+          {"name": "Data engineering", "tier": "core", "pattern": "data engineer|data platform|data infrastructure|pipelines?|\\betl\\b|analytics engineer"},
+          {"name": "Analytics", "tier": "core", "pattern": "analyst|analytics|business intelligence|\\bbi\\b"},
+          {"name": "Data science", "tier": "adjacent", "pattern": "data scien|decision scien|statistic"},
+          {"name": "ML", "tier": "ml", "pattern": "machine learning|\\bml\\b"},
+          {"name": "Software", "tier": "general", "pattern": "software|developer|engineer|backend|technical staff"},
+          {"name": "Frontend and mobile", "tier": "far", "pattern": "front-?end|\\bui\\b|\\bios\\b|android|mobile"}
+        ],
+        "research": "research scientist|researcher",
+        "function": "policy|counsel|support engineer|strateg|pricing|\\bgtm\\b|accounting|field engineer|customer success|\\bpartner|developer relations|advocate|technical writer|\\b(?:pre-?)?sales\\b|\\bqa\\b|\\btest|embedded|kernel|hardware|chip",
+        "functionText": "developer relations|\\bdevrel\\b|developer advocate|technical writing is|pre-? ?(?:and|&|/) ?post-?sales",
+        "domain": "robot|autonomy|simulation|sensor|genomic|chemistry|biolog|firmware|game engine",
+        "topics": {
+          "pipelines": "pipelines?|airflow|dbt|\\betl\\b",
+          "SQL": "\\bsql\\b",
+          "warehouses": "warehouse|snowflake|bigquery|redshift",
+          "streaming": "kafka|streaming|flink",
+          "experiments": "a/b test|experiment"
+        },
+        "avoidTitle": "supply chain|semiconductor|chip design",
+        "avoidText": "semiconductor|chip design",
+        "reasons": {
+          "adjacent": "Data science role, adjacent to your work",
+          "ml": "Machine learning role",
+          "general": "General software role",
+          "far": "Title is outside data work",
+          "function": "A different job function from data engineering and analytics",
+          "thin": " by title, but the posting barely mentions data work"
+        }
+      },
+      "persona": {
+        "work": "data pipelines, warehouses, analytics or data science",
+        "field": "data",
+        "notAFit": "research scientist work, people management, sales or solutions roles, and engineering whose daily work is another domain (frontend or mobile apps, embedded or hardware)",
+        "family": "data engineering, analytics or data science",
+        "builds": "data pipelines, warehouses, analytics or data science",
+        "wrong": "research, people management, sales or solutions, frontend or mobile work, another engineering domain",
+        "kinds": {
+          "pipelines": "Building data pipelines, warehouses or data platforms.",
+          "analytics": "Analytics, dashboards and business intelligence.",
+          "science": "Data science, statistics and experiments.",
+          "ml": "Machine learning engineering.",
+          "management": "Managing people as the main job.",
+          "customer": "Solutions, sales or customer-facing work.",
+          "domain": "Engineering in another domain: frontend, mobile, embedded, hardware.",
+          "other": "None of the above clearly fits."
+        }
+      },
+      "targets": {
+        "data-engineering": {
+          "name": "Data Engineering",
+          "detail": "Pipelines, warehouses and data platforms",
+          "focus": "pipelines warehouse sql airflow dbt spark streaming data quality",
+          "question": "How would you make a nightly pipeline safe to rerun after a partial failure?",
+          "families": ["Data engineering", "Software"]
+        },
+        "analytics": {
+          "name": "Analytics",
+          "detail": "Metrics, dashboards and analysis",
+          "focus": "analytics sql metrics dashboards stakeholders analysis reporting",
+          "question": "How would you find out why a key metric dropped last week?",
+          "families": ["Analytics"]
+        },
+        "data-science": {
+          "name": "Data Science",
+          "detail": "Experiments, statistics and models",
+          "focus": "experiments statistics models python sql a/b testing causal",
+          "question": "How would you tell whether an experiment's lift is real?",
+          "families": ["Data science", "ML"]
+        }
+      }
+    }
+  },
+  "levels": {
+    "senior": {"label": "senior", "senior": "\\bsenior\\b|\\bsr\\b|\\blead\\b|\\bfounding\\b", "stretch": "\\bstaff\\b|\\bprincipal\\b|member of technical staff", "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintern\\b|new grad)|\\bI\\b|\\bL[12]\\b"},
+    "senior or staff": {"label": "senior or staff", "senior": "\\bsenior\\b|\\bsr\\b|\\bstaff\\b|\\blead\\b|\\bfounding\\b|member of technical staff", "stretch": "senior staff|sr\\.? staff|\\bprincipal\\b", "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintermediate\\b|new grad)|\\bI\\b|\\bL[12]\\b"},
+    "staff or principal": {"label": "staff or principal", "senior": "\\bstaff\\b|\\bprincipal\\b|member of technical staff|\\bfounding\\b", "stretch": "senior principal|\\bdistinguished\\b|\\bfellow\\b", "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintermediate\\b|new grad)|\\bI\\b|\\bII\\b|\\bL[123]\\b"}
+  }
+}

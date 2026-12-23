@@ -1,0 +1,1350 @@
+[
+ {
+  "name": "Amazon",
+  "aliases": [
+   "Amazon.com",
+   "Amazon.com Services",
+   "Amazon Development Center",
+   "Amazon Development Center U.S."
+  ],
+  "slugs": [],
+  "filings": 29102,
+  "aiFilings": 2257,
+  "medianWage": 178200,
+  "regions": {
+   "Bay": 3589,
+   "Sea": 15527,
+   "NYC": 1875,
+   "DFW": 1440,
+   "Oth": 6671
+  },
+  "period": "CY2025-2026",
+  "approvals": {
+   "period": "FY2023",
+   "total": 4983,
+   "entities": {
+    "AMAZON COM SERVICES LLC": 4578,
+    "AMAZON DEVELOPMENT CENTER US INC": 405
+   }
+  },
+  "tier": "strong"
+ },
+ {
+  "name": "Meta",
+  "aliases": [
+   "Meta Platforms",
+   "Facebook"
+  ],
+  "slugs": [],
+  "filings": 10675,
+  "aiFilings": 2160,
+  "medianWage": 208000,
+  "regions": {
+   "Bay": 6067,
+   "Sea": 2270,
+   "NYC": 1442,
+   "DFW": 27,
+   "Oth": 869
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Apple",
+  "aliases": [],
+  "slugs": [],
+  "filings": 12638,
+  "aiFilings": 1236,
+  "medianWage": 187075,
+  "regions": {
+   "Bay": 8556,
+   "Sea": 765,
+   "NYC": 151,
+   "DFW": 6,
+   "Oth": 3160
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Google",
+  "aliases": [
+   "Google DeepMind",
+   "DeepMind"
+  ],
+  "slugs": [],
+  "filings": 15996,
+  "aiFilings": 994,
+  "medianWage": 200000,
+  "regions": {
+   "Bay": 10662,
+   "Sea": 1753,
+   "NYC": 1668,
+   "DFW": 57,
+   "Oth": 1856
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Microsoft",
+  "aliases": [],
+  "slugs": [],
+  "filings": 12569,
+  "aiFilings": 882,
+  "medianWage": 176637,
+  "regions": {
+   "Bay": 1346,
+   "Sea": 8567,
+   "NYC": 270,
+   "DFW": 308,
+   "Oth": 2078
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Adobe",
+  "aliases": [
+   "Adobe Systems"
+  ],
+  "slugs": [],
+  "filings": 2154,
+  "aiFilings": 559,
+  "medianWage": 191897,
+  "regions": {
+   "Bay": 1619,
+   "Sea": 152,
+   "NYC": 56,
+   "DFW": 11,
+   "Oth": 316
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "LinkedIn",
+  "aliases": [],
+  "slugs": [],
+  "filings": 1763,
+  "aiFilings": 358,
+  "medianWage": 185112,
+  "regions": {
+   "Bay": 1436,
+   "Sea": 99,
+   "NYC": 152,
+   "DFW": 6,
+   "Oth": 70
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "JPMorgan Chase",
+  "aliases": [
+   "JPMorgan",
+   "JPMC"
+  ],
+  "slugs": [],
+  "filings": 5961,
+  "aiFilings": 346,
+  "medianWage": 165000,
+  "regions": {
+   "Bay": 285,
+   "Sea": 78,
+   "NYC": 2292,
+   "DFW": 1184,
+   "Oth": 2122
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Pinterest",
+  "aliases": [],
+  "slugs": [],
+  "filings": 633,
+  "aiFilings": 314,
+  "medianWage": 171236,
+  "regions": {
+   "Bay": 305,
+   "Sea": 173,
+   "NYC": 86,
+   "DFW": 3,
+   "Oth": 66
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "NVIDIA",
+  "aliases": [],
+  "slugs": [],
+  "filings": 4474,
+  "aiFilings": 297,
+  "medianWage": 184018,
+  "regions": {
+   "Bay": 3185,
+   "Sea": 293,
+   "NYC": 69,
+   "DFW": 30,
+   "Oth": 897
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Anthropic",
+  "aliases": [],
+  "slugs": [],
+  "filings": 339,
+  "aiFilings": 274,
+  "medianWage": 209082,
+  "regions": {
+   "Bay": 280,
+   "Sea": 13,
+   "NYC": 45,
+   "DFW": 0,
+   "Oth": 1
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "AWS",
+  "aliases": [
+   "Amazon Web Services"
+  ],
+  "slugs": [],
+  "filings": 5829,
+  "aiFilings": 237,
+  "medianWage": 177100,
+  "regions": {
+   "Bay": 593,
+   "Sea": 1803,
+   "NYC": 521,
+   "DFW": 908,
+   "Oth": 2004
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Intuit",
+  "aliases": [],
+  "slugs": [],
+  "filings": 1261,
+  "aiFilings": 235,
+  "medianWage": 176504,
+  "regions": {
+   "Bay": 742,
+   "Sea": 1,
+   "NYC": 136,
+   "DFW": 54,
+   "Oth": 328
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Capital One",
+  "aliases": [
+   "Capital One Services"
+  ],
+  "slugs": [],
+  "filings": 1685,
+  "aiFilings": 208,
+  "medianWage": 145807,
+  "regions": {
+   "Bay": 65,
+   "Sea": 2,
+   "NYC": 156,
+   "DFW": 217,
+   "Oth": 1245
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "OpenAI",
+  "aliases": [
+   "OpenAI OpCo"
+  ],
+  "slugs": [],
+  "filings": 356,
+  "aiFilings": 206,
+  "medianWage": 305000,
+  "regions": {
+   "Bay": 307,
+   "Sea": 27,
+   "NYC": 18,
+   "DFW": 0,
+   "Oth": 4
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "AT&T",
+  "aliases": [
+   "AT&T Services",
+   "ATT"
+  ],
+  "slugs": [],
+  "filings": 869,
+  "aiFilings": 184,
+  "medianWage": 181051,
+  "regions": {
+   "Bay": 4,
+   "Sea": 1,
+   "NYC": 1,
+   "DFW": 519,
+   "Oth": 344
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "DoorDash",
+  "aliases": [],
+  "slugs": [
+   "doordashusa"
+  ],
+  "filings": 974,
+  "aiFilings": 142,
+  "medianWage": 178800,
+  "regions": {
+   "Bay": 453,
+   "Sea": 223,
+   "NYC": 223,
+   "DFW": 2,
+   "Oth": 73
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Uber",
+  "aliases": [],
+  "slugs": [],
+  "filings": 1379,
+  "aiFilings": 122,
+  "medianWage": 188500,
+  "regions": {
+   "Bay": 853,
+   "Sea": 176,
+   "NYC": 262,
+   "DFW": 24,
+   "Oth": 64
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "ServiceNow",
+  "aliases": [],
+  "slugs": [],
+  "filings": 1314,
+  "aiFilings": 121,
+  "medianWage": 178131,
+  "regions": {
+   "Bay": 647,
+   "Sea": 85,
+   "NYC": 17,
+   "DFW": 30,
+   "Oth": 535
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Salesforce",
+  "aliases": [
+   "Salesforce.com"
+  ],
+  "slugs": [],
+  "filings": 3556,
+  "aiFilings": 116,
+  "medianWage": 229203,
+  "regions": {
+   "Bay": 1548,
+   "Sea": 629,
+   "NYC": 133,
+   "DFW": 244,
+   "Oth": 1002
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Netflix",
+  "aliases": [],
+  "slugs": [],
+  "filings": 639,
+  "aiFilings": 91,
+  "medianWage": 237786,
+  "regions": {
+   "Bay": 487,
+   "Sea": 36,
+   "NYC": 40,
+   "DFW": 1,
+   "Oth": 75
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Databricks",
+  "aliases": [],
+  "slugs": [],
+  "filings": 957,
+  "aiFilings": 78,
+  "medianWage": 152610,
+  "regions": {
+   "Bay": 497,
+   "Sea": 201,
+   "NYC": 77,
+   "DFW": 95,
+   "Oth": 87
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Mistral AI",
+  "aliases": [],
+  "slugs": [
+   "mistralai"
+  ],
+  "filings": 67,
+  "aiFilings": 63,
+  "medianWage": 280000,
+  "regions": {
+   "Bay": 55,
+   "Sea": 3,
+   "NYC": 7,
+   "DFW": 0,
+   "Oth": 2
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Scale AI",
+  "aliases": [],
+  "slugs": [
+   "scaleai"
+  ],
+  "filings": 168,
+  "aiFilings": 57,
+  "medianWage": 230000,
+  "regions": {
+   "Bay": 142,
+   "Sea": 2,
+   "NYC": 18,
+   "DFW": 0,
+   "Oth": 6
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "xAI",
+  "aliases": [],
+  "slugs": [],
+  "filings": 82,
+  "aiFilings": 55,
+  "medianWage": 300000,
+  "regions": {
+   "Bay": 63,
+   "Sea": 5,
+   "NYC": 6,
+   "DFW": 0,
+   "Oth": 8
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Fireworks AI",
+  "aliases": [],
+  "slugs": [
+   "fireworksai"
+  ],
+  "filings": 77,
+  "aiFilings": 51,
+  "medianWage": 235000,
+  "regions": {
+   "Bay": 68,
+   "Sea": 3,
+   "NYC": 4,
+   "DFW": 1,
+   "Oth": 1
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Airbnb",
+  "aliases": [],
+  "slugs": [],
+  "filings": 364,
+  "aiFilings": 47,
+  "medianWage": 191000,
+  "regions": {
+   "Bay": 239,
+   "Sea": 89,
+   "NYC": 23,
+   "DFW": 0,
+   "Oth": 13
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Thinking Machines",
+  "aliases": [],
+  "slugs": [],
+  "filings": 43,
+  "aiFilings": 43,
+  "medianWage": 194834,
+  "regions": {
+   "Bay": 43,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Reflection AI",
+  "aliases": [],
+  "slugs": [],
+  "filings": 44,
+  "aiFilings": 40,
+  "medianWage": 191526,
+  "regions": {
+   "Bay": 30,
+   "Sea": 1,
+   "NYC": 13,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Hippocratic AI",
+  "aliases": [],
+  "slugs": [
+   "hippocraticai"
+  ],
+  "filings": 54,
+  "aiFilings": 36,
+  "medianWage": 240000,
+  "regions": {
+   "Bay": 51,
+   "Sea": 1,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 2
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Snowflake",
+  "aliases": [
+   "Snowflake Computing"
+  ],
+  "slugs": [],
+  "filings": 842,
+  "aiFilings": 33,
+  "medianWage": 171995,
+  "regions": {
+   "Bay": 397,
+   "Sea": 258,
+   "NYC": 16,
+   "DFW": 8,
+   "Oth": 163
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Sierra",
+  "aliases": [],
+  "slugs": [],
+  "filings": 49,
+  "aiFilings": 33,
+  "medianWage": 180000,
+  "regions": {
+   "Bay": 36,
+   "Sea": 0,
+   "NYC": 13,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Cerebras",
+  "aliases": [
+   "Cerebras Systems"
+  ],
+  "slugs": [],
+  "filings": 78,
+  "aiFilings": 32,
+  "medianWage": 193050,
+  "regions": {
+   "Bay": 68,
+   "Sea": 4,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 6
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Stripe",
+  "aliases": [],
+  "slugs": [],
+  "filings": 505,
+  "aiFilings": 30,
+  "medianWage": 182270,
+  "regions": {
+   "Bay": 132,
+   "Sea": 166,
+   "NYC": 130,
+   "DFW": 1,
+   "Oth": 76
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Together AI",
+  "aliases": [
+   "Together Computer"
+  ],
+  "slugs": [
+   "togetherai"
+  ],
+  "filings": 79,
+  "aiFilings": 27,
+  "medianWage": 213512,
+  "regions": {
+   "Bay": 70,
+   "Sea": 2,
+   "NYC": 4,
+   "DFW": 0,
+   "Oth": 3
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Perplexity",
+  "aliases": [],
+  "slugs": [
+   "perplexityai"
+  ],
+  "filings": 37,
+  "aiFilings": 24,
+  "medianWage": 213512,
+  "regions": {
+   "Bay": 27,
+   "Sea": 1,
+   "NYC": 8,
+   "DFW": 0,
+   "Oth": 1
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Decagon",
+  "aliases": [],
+  "slugs": [],
+  "filings": 33,
+  "aiFilings": 21,
+  "medianWage": 300000,
+  "regions": {
+   "Bay": 26,
+   "Sea": 0,
+   "NYC": 7,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "American Airlines",
+  "aliases": [],
+  "slugs": [],
+  "filings": 711,
+  "aiFilings": 20,
+  "medianWage": 95000,
+  "regions": {
+   "Bay": 0,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 645,
+   "Oth": 66
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Cohere",
+  "aliases": [],
+  "slugs": [],
+  "filings": 24,
+  "aiFilings": 20,
+  "medianWage": 275000,
+  "regions": {
+   "Bay": 12,
+   "Sea": 1,
+   "NYC": 9,
+   "DFW": 0,
+   "Oth": 2
+  },
+  "period": "CY2025-2026",
+  "tier": "strong"
+ },
+ {
+  "name": "Charles Schwab",
+  "aliases": [
+   "Schwab"
+  ],
+  "slugs": [],
+  "filings": 911,
+  "aiFilings": 17,
+  "medianWage": 188000,
+  "regions": {
+   "Bay": 25,
+   "Sea": 0,
+   "NYC": 9,
+   "DFW": 377,
+   "Oth": 500
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Fidelity",
+  "aliases": [
+   "FMR",
+   "Fidelity Investments"
+  ],
+  "slugs": [],
+  "filings": 154,
+  "aiFilings": 15,
+  "medianWage": 148225,
+  "regions": {
+   "Bay": 0,
+   "Sea": 0,
+   "NYC": 16,
+   "DFW": 35,
+   "Oth": 103
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Figma",
+  "aliases": [],
+  "slugs": [],
+  "filings": 117,
+  "aiFilings": 15,
+  "medianWage": 201982,
+  "regions": {
+   "Bay": 51,
+   "Sea": 15,
+   "NYC": 47,
+   "DFW": 0,
+   "Oth": 4
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Bank of America",
+  "aliases": [],
+  "slugs": [],
+  "filings": 1182,
+  "aiFilings": 14,
+  "medianWage": 163097,
+  "regions": {
+   "Bay": 19,
+   "Sea": 12,
+   "NYC": 289,
+   "DFW": 167,
+   "Oth": 695
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Cursor",
+  "aliases": [
+   "Anysphere"
+  ],
+  "slugs": [],
+  "filings": 48,
+  "aiFilings": 14,
+  "medianWage": 174626,
+  "regions": {
+   "Bay": 33,
+   "Sea": 0,
+   "NYC": 12,
+   "DFW": 0,
+   "Oth": 3
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Wells Fargo",
+  "aliases": [
+   "Wells Fargo Bank"
+  ],
+  "slugs": [],
+  "filings": 1090,
+  "aiFilings": 12,
+  "medianWage": 145870,
+  "regions": {
+   "Bay": 56,
+   "Sea": 0,
+   "NYC": 71,
+   "DFW": 96,
+   "Oth": 867
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Replit",
+  "aliases": [],
+  "slugs": [],
+  "filings": 48,
+  "aiFilings": 12,
+  "medianWage": 211000,
+  "regions": {
+   "Bay": 47,
+   "Sea": 0,
+   "NYC": 1,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Abridge",
+  "aliases": [],
+  "slugs": [],
+  "filings": 33,
+  "aiFilings": 10,
+  "medianWage": 262500,
+  "regions": {
+   "Bay": 28,
+   "Sea": 0,
+   "NYC": 3,
+   "DFW": 0,
+   "Oth": 2
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Modal",
+  "aliases": [],
+  "slugs": [],
+  "filings": 14,
+  "aiFilings": 10,
+  "medianWage": 200000,
+  "regions": {
+   "Bay": 5,
+   "Sea": 0,
+   "NYC": 9,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Harvey",
+  "aliases": [
+   "Counsel AI"
+  ],
+  "slugs": [],
+  "filings": 60,
+  "aiFilings": 8,
+  "medianWage": 218663,
+  "regions": {
+   "Bay": 41,
+   "Sea": 0,
+   "NYC": 15,
+   "DFW": 0,
+   "Oth": 4
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Character.AI",
+  "aliases": [],
+  "slugs": [
+   "characterai"
+  ],
+  "filings": 13,
+  "aiFilings": 8,
+  "medianWage": 262500,
+  "regions": {
+   "Bay": 13,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "CoreWeave",
+  "aliases": [],
+  "slugs": [],
+  "filings": 115,
+  "aiFilings": 6,
+  "medianWage": 169000,
+  "regions": {
+   "Bay": 51,
+   "Sea": 27,
+   "NYC": 14,
+   "DFW": 1,
+   "Oth": 22
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Ramp",
+  "aliases": [
+   "Ramp Business Corporation"
+  ],
+  "slugs": [],
+  "filings": 82,
+  "aiFilings": 6,
+  "medianWage": 134000,
+  "regions": {
+   "Bay": 10,
+   "Sea": 2,
+   "NYC": 58,
+   "DFW": 3,
+   "Oth": 9
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Groq",
+  "aliases": [],
+  "slugs": [],
+  "filings": 55,
+  "aiFilings": 6,
+  "medianWage": 240000,
+  "regions": {
+   "Bay": 55,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Writer",
+  "aliases": [],
+  "slugs": [],
+  "filings": 15,
+  "aiFilings": 6,
+  "medianWage": 177500,
+  "regions": {
+   "Bay": 9,
+   "Sea": 0,
+   "NYC": 4,
+   "DFW": 1,
+   "Oth": 1
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Glean",
+  "aliases": [],
+  "slugs": [
+   "gleanwork"
+  ],
+  "filings": 56,
+  "aiFilings": 5,
+  "medianWage": 210000,
+  "regions": {
+   "Bay": 50,
+   "Sea": 1,
+   "NYC": 2,
+   "DFW": 0,
+   "Oth": 3
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Brex",
+  "aliases": [],
+  "slugs": [],
+  "filings": 46,
+  "aiFilings": 5,
+  "medianWage": 206086,
+  "regions": {
+   "Bay": 18,
+   "Sea": 14,
+   "NYC": 7,
+   "DFW": 1,
+   "Oth": 6
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Cresta",
+  "aliases": [
+   "Cresta Intelligence"
+  ],
+  "slugs": [],
+  "filings": 26,
+  "aiFilings": 5,
+  "medianWage": 215000,
+  "regions": {
+   "Bay": 10,
+   "Sea": 1,
+   "NYC": 5,
+   "DFW": 2,
+   "Oth": 8
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Moveworks",
+  "aliases": [],
+  "slugs": [],
+  "filings": 32,
+  "aiFilings": 4,
+  "medianWage": 185000,
+  "regions": {
+   "Bay": 28,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 4
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Hebbia",
+  "aliases": [],
+  "slugs": [],
+  "filings": 12,
+  "aiFilings": 4,
+  "medianWage": 215402,
+  "regions": {
+   "Bay": 4,
+   "Sea": 0,
+   "NYC": 8,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Texas Instruments",
+  "aliases": [],
+  "slugs": [],
+  "filings": 340,
+  "aiFilings": 3,
+  "medianWage": 140400,
+  "regions": {
+   "Bay": 54,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 195,
+   "Oth": 91
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Physical Intelligence",
+  "aliases": [],
+  "slugs": [],
+  "filings": 10,
+  "aiFilings": 3,
+  "medianWage": 180000,
+  "regions": {
+   "Bay": 10,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Anyscale",
+  "aliases": [],
+  "slugs": [],
+  "filings": 40,
+  "aiFilings": 2,
+  "medianWage": 116000,
+  "regions": {
+   "Bay": 40,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Baseten",
+  "aliases": [],
+  "slugs": [],
+  "filings": 38,
+  "aiFilings": 2,
+  "medianWage": 215000,
+  "regions": {
+   "Bay": 19,
+   "Sea": 2,
+   "NYC": 7,
+   "DFW": 2,
+   "Oth": 8
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Neuralink",
+  "aliases": [],
+  "slugs": [],
+  "filings": 33,
+  "aiFilings": 2,
+  "medianWage": 190750,
+  "regions": {
+   "Bay": 24,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 9
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Retool",
+  "aliases": [],
+  "slugs": [],
+  "filings": 18,
+  "aiFilings": 2,
+  "medianWage": 164403,
+  "regions": {
+   "Bay": 16,
+   "Sea": 0,
+   "NYC": 2,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "State Farm",
+  "aliases": [
+   "State Farm Mutual Automobile Insurance Company"
+  ],
+  "slugs": [],
+  "filings": 70,
+  "aiFilings": 1,
+  "medianWage": 95800,
+  "regions": {
+   "Bay": 0,
+   "Sea": 1,
+   "NYC": 3,
+   "DFW": 13,
+   "Oth": 53
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Notion",
+  "aliases": [],
+  "slugs": [],
+  "filings": 55,
+  "aiFilings": 1,
+  "medianWage": 235000,
+  "regions": {
+   "Bay": 43,
+   "Sea": 0,
+   "NYC": 12,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "Vercel",
+  "aliases": [],
+  "slugs": [],
+  "filings": 16,
+  "aiFilings": 1,
+  "medianWage": 260000,
+  "regions": {
+   "Bay": 11,
+   "Sea": 1,
+   "NYC": 3,
+   "DFW": 0,
+   "Oth": 1
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Toyota North America",
+  "aliases": [
+   "Toyota Motor North America"
+  ],
+  "slugs": [],
+  "filings": 13,
+  "aiFilings": 1,
+  "medianWage": 220000,
+  "regions": {
+   "Bay": 0,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 11,
+   "Oth": 2
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Goldman Sachs",
+  "aliases": [],
+  "slugs": [],
+  "filings": 2398,
+  "aiFilings": 0,
+  "medianWage": null,
+  "regions": {
+   "Bay": 46,
+   "Sea": 27,
+   "NYC": 886,
+   "DFW": 685,
+   "Oth": 754
+  },
+  "period": "CY2025-2026",
+  "tier": "some"
+ },
+ {
+  "name": "LangChain",
+  "aliases": [],
+  "slugs": [],
+  "filings": 29,
+  "aiFilings": 0,
+  "medianWage": null,
+  "regions": {
+   "Bay": 19,
+   "Sea": 0,
+   "NYC": 6,
+   "DFW": 2,
+   "Oth": 2
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Match Group",
+  "aliases": [],
+  "slugs": [],
+  "filings": 23,
+  "aiFilings": 0,
+  "medianWage": null,
+  "regions": {
+   "Bay": 1,
+   "Sea": 0,
+   "NYC": 4,
+   "DFW": 13,
+   "Oth": 5
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Cognition",
+  "aliases": [],
+  "slugs": [],
+  "filings": 9,
+  "aiFilings": 0,
+  "medianWage": null,
+  "regions": {
+   "Bay": 4,
+   "Sea": 0,
+   "NYC": 5,
+   "DFW": 0,
+   "Oth": 0
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "Precision Neuroscience",
+  "aliases": [],
+  "slugs": [],
+  "filings": 5,
+  "aiFilings": 0,
+  "medianWage": null,
+  "regions": {
+   "Bay": 4,
+   "Sea": 0,
+   "NYC": 0,
+   "DFW": 0,
+   "Oth": 1
+  },
+  "period": "CY2025-2026",
+  "tier": "thin"
+ },
+ {
+  "name": "GitLab",
+  "aliases": [],
+  "slugs": [],
+  "filings": null,
+  "aiFilings": null,
+  "medianWage": null,
+  "regions": null,
+  "period": "CY2025-2026",
+  "tier": "none",
+  "note": "Policy: does not support H-1B transfers"
+ }
+]

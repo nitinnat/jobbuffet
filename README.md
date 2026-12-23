@@ -1,0 +1,209 @@
+<h1 align="center">Jobbasaur</h1>
+
+<p align="center"><strong>A self-hosted job search that ranks the roles worth your time, tailors your résumé for each one and tracks every application, all on your own machine.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/nitinnat/jobbasaur/actions/workflows/ci.yml"><img src="https://github.com/nitinnat/jobbasaur/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4">
+  <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
+</p>
+
+<!-- Launch video: replace this comment with the https://github.com/user-attachments/assets/... link on its own line once it is uploaded. -->
+
+<p align="center">
+  <img src="docs/screenshots/hero.gif" width="720" alt="Jobbasaur demo: Today's queue, a role's match reasons, finding roles, and the applications board">
+</p>
+
+<p align="center">
+  <a href="#what-it-is">What it is</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#built-with">Built with</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#reference">Reference</a>
+</p>
+
+The images on this page show the built-in demo: a fictional person searching at fictional companies.
+
+## What it is
+
+Jobbasaur is a job-search portal you run with Docker on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts and tailors, and you decide and send: it never applies to a job or messages anyone for you.
+
+## Features
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/screenshots/today.png" alt="Today: one role at a time with its match score and reasons, beside today's queue"><br>
+      <b>A ranked daily queue.</b> New roles from Greenhouse, Lever, Ashby, SmartRecruiters, Workday and other public boards, deduplicated, screened and scored, with the reasons for each score. Pass, save or apply from the keyboard.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/screenshots/find.png" alt="Find: every live role with filters for market, family, sponsorship and AI fit"><br>
+      <b>Find, with an optional AI fit read.</b> Every live role, filtered by market, role family and sponsorship. Turn on Codex or Claude and it re-reads your top roles against your profile; a Jev pre-screen skips the sure misses first.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/screenshots/role.png" alt="A role's workspace: match score, why this one, and the score breakdown by factor"><br>
+      <b>Every score explained.</b> A role opens into a workspace with the reasons it is on your list, a breakdown of the six scoring factors, and tabs to tailor, find who to ask, prep and keep notes.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/screenshots/people.png" alt="People: connections you already have at a role's company"><br>
+      <b>Referrals from people you know.</b> Import your LinkedIn data export and every role and company shows who you already know there. Nothing is scraped.
+    </td>
+    <td valign="top">
+      <img src="docs/screenshots/resume.png" alt="Résumé editor with a live PDF preview and versions"><br>
+      <b>A résumé tailored per role.</b> One structured master with versions and a live PDF preview; each target gets its own headline and summary, and a fact check flags any line the master doesn't support.
+    </td>
+    <td valign="top">
+      <img src="docs/screenshots/applications.png" alt="Applications: a board from Saved to Offer with follow-ups"><br>
+      <b>An applications board.</b> Saved to Offer with follow-up reminders, an interview log per role, a funnel and response rates. Paste a recruiter message and it becomes a lead.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/screenshots/vet.png" alt="Vet: a dossier on a company from public sources with trust checks"><br>
+      <b>Company and recruiter checks.</b> A dossier from public sources (SEC EDGAR, Wikidata, news, Hacker News) with scam checks, before you reply to an unfamiliar recruiter.
+    </td>
+    <td valign="top">
+      <img src="docs/screenshots/voice.png" alt="The command bar: a spoken or typed request and what it will do"><br>
+      <b>Local voice.</b> Dictate into any text box and give commands ("save the Acme role") with a speech model that runs inside the container. Audio never leaves your machine.
+    </td>
+    <td valign="top">
+      <img src="docs/screenshots/market.png" alt="Market: where the roles are, what they pay and skills in demand"><br>
+      <b>Market insights.</b> Where your roles are, what they pay, which skills they ask for, and what a salary is worth after tax and local prices.
+    </td>
+  </tr>
+</table>
+
+<b>Visa sponsorship from DOL data.</b> If you set a work authorization that needs sponsorship, each employer shows its H-1B and PERM filing history from public Department of Labor disclosures and the queue weighs it. Leave it unset and none of this shows. (The demo persona doesn't need sponsorship, so it isn't pictured.)
+
+A setup wizard builds your profile and imports your résumé (PDF, .docx, paste or a form) on first run, and **Try with demo data** lets you look around before entering anything.
+
+## Built with
+
+| Part | Stack |
+|---|---|
+| Server | Python 3.12 standard library HTTP server, JSON files in a data folder you own |
+| Web app | React 19, Tailwind CSS 4, Vite |
+| Speech | sherpa-onnx with NVIDIA Parakeet TDT 0.6B v3 or Whisper base.en, on CPU |
+| AI (optional) | Codex CLI sign-in or Claude API for generative reads; TypeSafe Jev for yes/no decisions |
+| Packaging | Docker Compose, read-only container bound to `127.0.0.1` |
+| Checks | `unittest` with the network off, TLA+ specs checked with TLC, gitleaks in CI |
+
+## Quick start
+
+```sh
+git clone https://github.com/nitinnat/jobbasaur.git
+cd jobbasaur
+cp .env.example .env
+docker compose up -d
+```
+
+Open http://localhost:8741 and follow the wizard, or start the read-only demo with `DEMO=1 docker compose up -d`. [Install and first run](#install-and-first-run) has the details.
+
+---
+
+## Reference
+
+- [What it never does](#what-it-never-does)
+- [Privacy model](#privacy-model)
+- [Install and first run](#install-and-first-run)
+- [AI providers](#ai-providers)
+- [Voice](#voice)
+- [Data and backups](#data-and-backups)
+- [Updating](#updating)
+- [Troubleshooting](#troubleshooting)
+- [Contributing and security](#contributing-and-security)
+- [License](#license)
+
+## What it never does
+
+Jobbasaur **never applies, submits a form, sends an email or messages anyone** on your behalf. It drafts text that you copy, and every outbound action is yours. It does not scrape LinkedIn or drive a logged-in session anywhere.
+
+## Privacy model
+
+- **Local only.** The server binds to `127.0.0.1` and has no login, because nobody else can reach it. Don't expose it to a network (see [SECURITY.md](SECURITY.md)).
+- **Your data lives in `DATA_DIR`**, a folder outside the code checkout (default `../job-hunt-data`). The code is mounted read-only, so nothing you enter can end up in a git commit of this repository.
+- **What leaves your machine:** read-only requests to public job boards and public data sources (SEC EDGAR, Wikidata, GDELT, Hacker News, DOL), and, only if you turn AI on, the text a feature needs sent to the provider you chose. AI is off by default, and each provider has its own "Send your data" switch.
+
+## Install and first run
+
+
+You need Docker (Docker Desktop on macOS or Windows, Docker Engine with the compose plugin on Linux). On Windows, clone inside the WSL filesystem.
+
+```sh
+git clone https://github.com/nitinnat/jobbasaur.git
+cd jobbasaur
+cp .env.example .env
+docker compose up -d
+```
+
+Open http://localhost:8741 (or the `PORT` you set in `.env`). A setup wizard asks for the roles and places you want, your pay target, your work authorization, an optional AI provider and your résumé (upload a PDF or .docx, paste it, or fill in a form). Choose **Try with demo data** to look around first; the demo is read-only and you can leave it from its banner.
+
+![The setup wizard's first step](docs/screenshots/setup.png)
+
+The first scan of the job boards takes a few minutes. After that the app scans on a schedule.
+
+To run the demo on its own: `DEMO=1 docker compose up -d`.
+
+## AI providers
+
+AI is optional. Without it you still get the scan, eligibility screening, rule-based scoring, the queue and its reasons, the pipeline, deterministic résumé tailoring, sponsor data, insights, the LinkedIn import, prep practice and the rule-based Vet checks. Turn providers on in Settings.
+
+| Provider | How to connect | What it enables |
+|---|---|---|
+| None | Nothing to do | Everything listed above. Nothing is sent anywhere. |
+| Codex sign-in | `docker compose run --rm dashboard codex login --device-auth`, then follow the device code | Generative features: the AI fit read that re-ranks your top roles, résumé import and AI résumé edits, form-answer drafts, prep outlines and likely questions, the people read, Vet company resolution with web search and summaries. Uses your own OpenAI account and its terms. |
+| Claude API key | `ANTHROPIC_API_KEY` in `.env`, or paste it in Settings | The same generative features. Pay per use, with a daily budget you set. |
+| Jev key (TypeSafe) | `TYPESAFE_API_KEY` in `.env`, or paste it in Settings | Cheap yes/no and score decisions: a fit pre-screen over every live role so the generative read skips sure misses, a typed read of recruiter messages, and a second opinion on scam signals. |
+
+Codex and Claude are interchangeable; Settings picks which goes first and which is the fallback. This project is not affiliated with OpenAI, Anthropic or TypeSafe. Build with `docker compose build --build-arg CODEX=0` to leave the Codex CLI (about 300 MB) out of the image.
+
+## Voice
+
+Voice runs on a local speech model inside the container, so audio never leaves your machine. Turn it on in Settings → Voice and download a model there: Parakeet V3 (about 670 MB, the default) or Whisper base.en (smaller, a little less accurate). The model loads on first use and unloads after a few idle minutes.
+
+- **Dictation:** a mic appears on whichever text box has focus. Hold Right Option (Right Alt) to talk, or press Ctrl+Shift+Space to start and stop. Both keys can be changed in Settings.
+- **Commands:** ⌘K or Ctrl+K opens the command bar. Say or type what you want ("show remote roles in Austin", "save the Acme role", "open settings"); anything that changes data asks you to confirm first.
+
+## Data and backups
+
+Everything you create is in `DATA_DIR`: the résumé master and its versions, leads, preferences, your profile, settings and API keys, the LinkedIn import and cached reads. The app keeps a copy of a file under `DATA_DIR/backups/` before it replaces it.
+
+To back it all up, copy that folder. `scripts/init-data.sh` turns it into its own private git repository (no remote, secrets and backups ignored) so you can commit snapshots:
+
+```sh
+scripts/init-data.sh            # uses DATA_DIR from .env, default ../job-hunt-data
+git -C ../job-hunt-data add -A && git -C ../job-hunt-data commit -m snapshot
+```
+
+Never push that repository anywhere public: it holds your résumé, your contacts' names and your API keys.
+
+## Updating
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Your data folder is untouched by updates. Python changes are picked up without a rebuild (the server restarts itself when the code changes); `--build` refreshes the web app and dependencies.
+
+## Troubleshooting
+
+- **Port 8741 is taken:** set `PORT` in `.env` and open that port. The allowed host names follow it.
+- **"404" or a blank error on every page:** the page was opened under a host name the app doesn't accept (it checks the Host header to block DNS rebinding). Use `localhost:PORT` or `127.0.0.1:PORT`.
+- **Permission denied writing data on Linux:** the app runs as uid 1000. Make `DATA_DIR` writable by it, for example `sudo chown -R 1000:1000 ../job-hunt-data`.
+- **The Codex card says "Not signed in" or "CLI not installed":** run the sign-in command above, or rebuild without `CODEX=0`.
+- **Roles are empty right after setup:** the first scan is still running. Today and Roles show its progress.
+- **Something else:** `docker compose logs --tail 100 dashboard`. Before posting logs in an issue, remove anything personal.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party software and data shipped with it are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

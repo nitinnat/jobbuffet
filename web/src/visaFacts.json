@@ -1,0 +1,30 @@
+{
+  "reviewed": "2026-12-15",
+  "disclaimer": "General rules, not legal advice. Confirm anything that affects a decision with an immigration attorney.",
+  "rules": [
+    {
+      "title": "What day 180 changes",
+      "body": "If the employer withdraws an approved I-140 before it has been approved for 180 days, the petition is revoked and can no longer support H-1B extensions past the six-year limit. From day 180 on, a withdrawal or the business closing does not revoke it for that purpose. The priority date is generally kept in both cases unless the approval is revoked for fraud, misrepresentation, a revoked labor certification or a material error."
+    },
+    {
+      "title": "Grace period",
+      "body": "After employment ends there are up to 60 consecutive days, or until the I-94 expires if that is sooner, to have a new petition filed, change status or leave. The count starts the day after the last day actually worked, and severance does not extend it.",
+      "recheck": "Recheck: rule change proposed"
+    },
+    {
+      "title": "Transfer without a lottery",
+      "body": "Someone already counted against the H-1B cap does not go through the lottery again. The new employer files its own petition, and a worker in valid status can generally start once it has been filed, before it is approved."
+    }
+  ],
+  "checklist": {
+    "title": "Documents to have ready",
+    "items": [
+      "Every I-797 approval notice, H-1B and I-140",
+      "I-140 receipt number, PERM case number and priority date",
+      "Passport, visa stamp and latest I-94",
+      "Last three pay stubs and recent W-2s",
+      "Degree certificates and any credential evaluation",
+      "Current résumé"
+    ]
+  }
+}

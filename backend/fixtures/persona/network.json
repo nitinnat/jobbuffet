@@ -1,0 +1,12 @@
+{
+  "imported": "2026-12-01T12:00:00+00:00",
+  "companies": true,
+  "connections": [
+    {"name": "Casey Placeholder", "url": "https://www.example.com/in/casey-placeholder", "company": "Tailspin Toys", "position": "Staff Software Engineer", "on": "2024-03-02"},
+    {"name": "Riley Sample", "url": "https://www.example.com/in/riley-sample", "company": "Litware", "position": "Engineering Manager", "on": "2022-08-19"},
+    {"name": "Morgan Fixture", "url": "https://www.example.com/in/morgan-fixture", "company": "Northwind Labs", "position": "Data Scientist", "on": "2023-05-11"}
+  ],
+  "messages": [
+    {"url": "https://www.example.com/in/casey-placeholder", "name": "Casey Placeholder", "count": 6, "last": "2026-11-20"}
+  ]
+}

@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "name": "",
+  "links": {
+    "github": ""
+  },
+  "timezone": "UTC",
+  "currency": "USD",
+  "baseline": "nyc",
+  "remote": {
+    "weight": 10,
+    "pattern": "remote.*(?:usa|united states|\\bus\\b|north america)|(?:us\\b|united states|usa|north america).*remote|^remote$",
+    "places": []
+  },
+  "markets": [
+    {
+      "name": "Bay Area",
+      "pattern": "bay area|san francisco|san jose|sunnyvale|mountain view|palo alto|fremont|san mateo|menlo park|redwood city|santa clara|berkeley",
+      "weight": 7,
+      "places": [
+        "sanFrancisco",
+        "sanJose"
+      ],
+      "region": "Bay"
+    },
+    {
+      "name": "Seattle",
+      "pattern": "seattle|bellevue|redmond|kirkland",
+      "weight": 7,
+      "places": [
+        "seattle"
+      ],
+      "region": "Sea"
+    },
+    {
+      "name": "NYC",
+      "pattern": "new york|nyc|brooklyn",
+      "weight": 7,
+      "places": [
+        "nyc"
+      ],
+      "region": "NYC"
+    }
+  ],
+  "elsewhere": 2,
+  "pay": {
+    "target": 300000,
+    "floor": 180000
+  },
+  "level": {
+    "label": "senior or staff",
+    "senior": "\\bsenior\\b|\\bsr\\b|\\bstaff\\b|\\blead\\b|\\bfounding\\b|member of technical staff",
+    "stretch": "senior staff|sr\\.? staff|\\bprincipal\\b",
+    "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintermediate\\b|new grad)|\\bI\\b|\\bL[12]\\b"
+  },
+  "roles": {
+    "titles": "engineer|scientist|technical staff",
+    "tags": {
+      "Search & ranking": "retrieval|ranking|relevance|recommender|recommendation|\\bsearch\\b",
+      "AI products": "\\bai\\b|llm|agentic|agents\\b|genai|generative|language model|foundation model",
+      "ML research": "machine learning|\\bml\\b|research engineer|research scientist|applied scientist|deep learning",
+      "Distributed systems": "distributed|compute platform|data platform|cluster|data infrastructure",
+      "AI infrastructure": "inference|training infrastructure|ml platform|ml infra|ai infra|model serving|research infrastructure",
+      "Developer tools": "developer (tools|experience|productivity|platform)|devtools|coding agent",
+      "Robotics": "robotic|perception|simulation|autonomy",
+      "Computer vision": "camera|imaging|video|vision\\b|multimodal",
+      "Neurotechnology": "neural signal|neural decoding|neuro|brain|\\bbci\\b",
+      "Agent evaluation": "evaluation|evals\\b"
+    },
+    "families": [
+      {
+        "name": "Agents",
+        "tier": "core",
+        "pattern": "\\bagents?\\b|agentic|\\bcodex\\b|computer use"
+      },
+      {
+        "name": "Applied AI",
+        "tier": "core",
+        "pattern": "applied ai\\b|\\bai (?:product )?engineer|\\bai applications?\\b|enterprise (?:applied |gen)?ai\\b|\\bai (?:native|automation)|product/ai"
+      },
+      {
+        "name": "LLM platform",
+        "tier": "core",
+        "pattern": "\\bllms?\\b|gen(?:erative)? ?ai\\b|\\bai(?:/ml)? (?:platform|gateway|runtime|systems)\\b|\\bai developer|\\bai tools\\b|data and ai platform"
+      },
+      {
+        "name": "Evals",
+        "tier": "core",
+        "pattern": "\\bevals?\\b|evaluations?\\b|answer quality"
+      },
+      {
+        "name": "Retrieval",
+        "tier": "core",
+        "pattern": "retrieval|\\brag\\b|memory & search|knowledge engine|enterprise brain"
+      },
+      {
+        "name": "ML platform",
+        "tier": "adjacent",
+        "pattern": "\\bml(?:/ai)? (?:platform|infra|workflows|developer (?:platform|tools|experience)|workload)|machine learning (?:platform|infrastructure)|inference|model serving|\\bserving\\b|training infrastructure"
+      },
+      {
+        "name": "Search",
+        "tier": "adjacent",
+        "pattern": "\\bsearch\\b"
+      },
+      {
+        "name": "Developer tooling",
+        "tier": "adjacent",
+        "pattern": "developer (?:productivity|tools|experience|platform)|internal tools"
+      },
+      {
+        "name": "AI",
+        "tier": "adjacent",
+        "pattern": "forward deployed|\\bai\\b"
+      },
+      {
+        "name": "ML",
+        "tier": "ml",
+        "pattern": "machine learning|\\bml\\b|\\bmle\\b"
+      },
+      {
+        "name": "Infrastructure",
+        "tier": "general",
+        "pattern": "platform|infrastructure|distributed"
+      },
+      {
+        "name": "Founding",
+        "tier": "general",
+        "pattern": "founding"
+      },
+      {
+        "name": "Software",
+        "tier": "general",
+        "pattern": "software (?:engineer|developer)|\\bswe\\b|back-?end|full-?stack|technical staff"
+      },
+      {
+        "name": "Compute and data",
+        "tier": "far",
+        "pattern": "\\bcompute\\b|data engineer"
+      },
+      {
+        "name": "Perception",
+        "tier": "far",
+        "pattern": "perception|vision\\b|forecast"
+      },
+      {
+        "name": "Research",
+        "tier": "far",
+        "pattern": "research(?:er)?\\b|scientist"
+      }
+    ],
+    "research": "research(?:er)?\\b|scientist",
+    "function": "android|\\bios\\b|front-?end|policy|counsel|support engineer|security|cyber|privacy|strateg|pricing|\\bgtm\\b|accounting|field engineer|product lead|delivery lead|customer success|\\bpartner|developer relations|advocate|technical writer|\\b(?:pre-?)?sales\\b|quality (?:software |systems )?engineer|\\bqa\\b|\\btest|embedded|kernel|network|datacenter|data center|hardware|chip|materials|signal processing",
+    "functionText": "developer relations|\\bdevrel\\b|developer advocate|technical writing is|pre-? ?(?:and|&|/) ?post-?sales",
+    "domain": "robot|perception|autonomy|simulation|sensor|vision\\b|speech|video|3d\\b|genomic|life sciences|chemistry|biolog|neuro|\\bbci\\b|brain|\\bgpu\\b|analytics|\\bads?\\b|marketplace|finance|trading|insurance|operations|economy|causal|forecasting|planning|planner|mapping|alignment|interpretability|pre-?training|post-?training|finetuning|\\brl\\b|reinforcement|model architecture|homefeed|\\bfeed\\b|recommend|matchmaking|content (?:discovery|understanding)",
+    "topics": {
+      "agents": "\\bagents?\\b|agentic|tool (?:calling|use)|\\bmcp\\b",
+      "retrieval": "retrieval|\\brag\\b|embeddings|rerank",
+      "evals": "\\bevals?\\b|evaluations?\\b",
+      "LLMs": "\\bllms?\\b|language models?",
+      "Kubernetes or sandboxing": "sandbox|code execution|kubernetes|multi-?tenan"
+    },
+    "avoidTitle": "supply chain|semiconductor|chip design",
+    "avoidText": "semiconductor|chip design",
+    "reasons": {
+      "adjacent": "ML platform, search or developer tooling role, adjacent to your work",
+      "ml": "General ML role",
+      "general": "General backend or platform role",
+      "far": "Title is outside agent and AI platform work",
+      "function": "A different job function from agent and AI platform engineering",
+      "thin": " by title, but the posting barely mentions agent or LLM work"
+    }
+  },
+  "blockedCompanies": [
+    "TCS",
+    "Tata Consultancy",
+    "Infosys",
+    "Cognizant",
+    "Wipro",
+    "HCL"
+  ],
+  "persona": {
+    "work": "LLM agents, agent runtimes and platforms, retrieval and RAG systems, evals, or LLM infrastructure",
+    "field": "AI",
+    "notAFit": "research scientist work, people management, developer relations, sales or solutions roles, and engineering whose daily work is another domain (ads delivery, recommendation and feed ranking, creative or media tooling, robotics, vision, hardware) or plain backend work with no agent or LLM content",
+    "family": "agent, LLM application, retrieval or AI platform",
+    "builds": "LLM agents, agent runtimes, RAG or retrieval, evals or LLM infrastructure",
+    "wrong": "research, people management, sales or solutions, another engineering domain, backend work with no LLM content",
+    "kinds": {
+      "agents": "Building LLM agents, agent runtimes or LLM-powered applications.",
+      "platform": "Building AI or LLM platform and infrastructure: serving, routing, orchestration or tooling for models.",
+      "retrieval": "Building retrieval, search, RAG or evaluation systems for LLMs.",
+      "research": "Research science or model training research.",
+      "management": "Managing people as the main job.",
+      "customer": "Developer relations, solutions, sales or customer-facing engineering.",
+      "domain": "Engineering in another domain: ads, recommendation or feed ranking, vision, robotics, hardware, creative or media tools.",
+      "backend": "Backend, data or infrastructure engineering with no LLM or agent work.",
+      "other": "None of the above clearly fits."
+    }
+  }
+}

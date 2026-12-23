@@ -1,0 +1,111 @@
+{
+  "citizen": {
+    "label": "US citizen", "employer": "Nothing", "sponsorship": "ignore", "citizen": true, "person": true,
+    "standing": "US citizen; needs no visa sponsorship.",
+    "point": "I’m a US citizen, so no sponsorship is needed.",
+    "authorization": "I am a US citizen, authorized to work in the US; no sponsorship needed.", "answer": "No."
+  },
+  "permanent_resident": {
+    "label": "Permanent resident (green card)", "employer": "Nothing", "sponsorship": "ignore", "person": true,
+    "holder": "a permanent resident",
+    "standing": "US permanent resident; needs no visa sponsorship.",
+    "point": "I’m a permanent resident, so no sponsorship is needed.",
+    "authorization": "I am a US permanent resident, authorized to work in the US; no sponsorship needed.", "answer": "No."
+  },
+  "h1b_transfer": {
+    "label": "H-1B, needs a transfer", "employer": "File an H-1B transfer petition. No lottery.", "sponsorship": "block",
+    "h1b": true, "bound": true, "transfer": true, "holder": "on an H-1B", "need": "an H-1B transfer",
+    "mention": "H-1B\\b[^.]*\\btransfer",
+    "standing": "Needs an H-1B transfer.",
+    "said": "I'm on an H-1B, so I'd need a transfer.",
+    "point": "I’m on an H-1B, so this would be a transfer to a new employer; it does not go through the lottery.",
+    "authorization": "I am authorized to work in the US on an H-1B and will need an H-1B transfer.",
+    "answer": "Yes, an H-1B transfer.",
+    "approved": {
+      "standing": "Needs an H-1B transfer; has an approved I-140.",
+      "said": "I'm on an H-1B with an approved I-140, so I'd need a transfer.",
+      "point": "I’m on an H-1B with an approved I-140, so this would be a transfer to a new employer; it does not go through the lottery.",
+      "answer": "Yes, an H-1B transfer; I have an approved I-140."
+    }
+  },
+  "h1b_cap": {
+    "label": "Needs a new H-1B (cap-subject)",
+    "employer": "File a new H-1B petition through the annual lottery. A cap-exempt employer skips the lottery.",
+    "sponsorship": "block", "h1b": true, "cap": true, "bound": true, "holder": "not a US citizen",
+    "need": "H-1B sponsorship", "mention": "H-1B|sponsor",
+    "standing": "Needs new H-1B sponsorship, subject to the annual cap and lottery.",
+    "said": "I'd need new H-1B sponsorship, which goes through the annual lottery unless the employer is cap-exempt.",
+    "point": "I’d need a new H-1B petition, which goes through the annual lottery unless the employer is cap-exempt.",
+    "authorization": "I will need H-1B sponsorship to work in the US.", "answer": "Yes, a new H-1B petition."
+  },
+  "opt": {
+    "label": "F-1 OPT / STEM OPT",
+    "employer": "Nothing to start (E-Verify and a training plan for STEM OPT). A new H-1B petition through the lottery before OPT ends.",
+    "sponsorship": "block", "h1b": true, "cap": true, "bound": true, "holder": "on F-1 OPT",
+    "need": "H-1B sponsorship before my OPT ends", "mention": "\\bOPT\\b|H-1B|sponsor",
+    "standing": "On F-1 OPT; will need new H-1B sponsorship, subject to the annual cap, before OPT ends.",
+    "said": "I'm on F-1 OPT, so I can start without a petition, and I'd need H-1B sponsorship before it ends.",
+    "point": "I’m on F-1 OPT, so I can start now; I’d need an H-1B petition before OPT ends.",
+    "authorization": "I am authorized to work in the US on F-1 OPT and will need H-1B sponsorship later.",
+    "answer": "Yes, in the future: an H-1B petition."
+  },
+  "tn": {
+    "label": "TN (Canada or Mexico)", "employer": "A TN support letter. No petition or lottery.", "sponsorship": "caution",
+    "bound": true, "holder": "on TN status", "need": "a TN support letter", "mention": "\\bTN\\b",
+    "standing": "On TN status; needs only a TN support letter, no petition or lottery.",
+    "said": "I'm on TN status, so I'd need a TN support letter, not a petition.",
+    "point": "I’m on TN status, so a new employer provides a support letter; there is no petition or lottery.",
+    "authorization": "I am authorized to work in the US on TN status; a new employer provides a TN support letter.",
+    "answer": "Only a TN support letter, no petition."
+  },
+  "l1": {
+    "label": "L-1", "employer": "File a new H-1B petition, usually through the lottery. L-1 status does not move to a new employer.",
+    "sponsorship": "block", "h1b": true, "cap": true, "bound": true, "holder": "on an L-1", "need": "H-1B sponsorship",
+    "mention": "H-1B|sponsor",
+    "standing": "On L-1, which does not move to a new employer; needs new H-1B sponsorship.",
+    "said": "I'm on an L-1, which doesn't move to a new employer, so I'd need H-1B sponsorship.",
+    "point": "I’m on an L-1, which does not move to a new employer, so I’d need a new H-1B petition.",
+    "authorization": "I am on an L-1 with my current employer and will need H-1B sponsorship to change employers.",
+    "answer": "Yes, a new H-1B petition."
+  },
+  "o1": {
+    "label": "O-1", "employer": "File a new O-1 petition. No cap or lottery.", "sponsorship": "block", "bound": true,
+    "holder": "on an O-1", "need": "a new O-1 petition", "mention": "O-1|sponsor",
+    "standing": "On O-1; needs a new O-1 petition from the new employer, with no cap or lottery.",
+    "said": "I'm on an O-1, so I'd need a new O-1 petition; there is no cap or lottery.",
+    "point": "I’m on an O-1, so a new employer files a new O-1 petition; there is no cap or lottery.",
+    "authorization": "I am authorized to work in the US on an O-1 and will need a new O-1 petition.",
+    "answer": "Yes, a new O-1 petition."
+  },
+  "e3": {
+    "label": "E-3 (Australia)", "employer": "File an LCA and support a new E-3. No lottery.", "sponsorship": "block", "bound": true,
+    "holder": "on an E-3", "need": "E-3 sponsorship", "mention": "E-3|sponsor",
+    "standing": "On E-3; the new employer files an LCA for a new E-3, with no lottery.",
+    "said": "I'm on an E-3, so I'd need a new E-3 with an LCA; there is no lottery.",
+    "point": "I’m on an E-3, so a new employer files an LCA for a new E-3; there is no lottery.",
+    "authorization": "I am authorized to work in the US on an E-3 and will need a new E-3.",
+    "answer": "Yes, a new E-3."
+  },
+  "h4_ead": {
+    "label": "H-4 EAD", "employer": "Nothing while the EAD is valid.", "sponsorship": "caution", "holder": "on an H-4 EAD",
+    "standing": "Authorized to work on an H-4 EAD; needs no sponsorship while the EAD is valid.",
+    "said": "I'm on an H-4 EAD, so I don't need sponsorship while it is valid.",
+    "point": "I’m on an H-4 EAD, so I can work without sponsorship while it is valid.",
+    "authorization": "I am authorized to work in the US for any employer on an H-4 EAD.",
+    "answer": "Not while my H-4 EAD is valid."
+  },
+  "other": {
+    "label": "Other", "employer": "Sponsor a visa.", "sponsorship": "block", "bound": true, "holder": "not a US citizen",
+    "need": "visa sponsorship", "mention": "visa|sponsor",
+    "standing": "Needs visa sponsorship.",
+    "said": "I'd need visa sponsorship.",
+    "point": "I’d need visa sponsorship.",
+    "authorization": "", "answer": "Yes."
+  },
+  "unset": {
+    "label": "Not set", "employer": "Nothing assumed until a status is chosen.", "sponsorship": "ignore", "citizen": true,
+    "person": true, "standing": "Authorized to work in the US; needs no sponsorship.",
+    "point": "I’m authorized to work in the US, so no sponsorship is needed.",
+    "authorization": "I am authorized to work in the US; no sponsorship needed.", "answer": "No."
+  }
+}

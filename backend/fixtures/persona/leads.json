@@ -1,0 +1,15 @@
+[
+  {"id": "gh-tailspin-101", "company": "Tailspin Toys", "title": "Senior Software Engineer, Search", "location": "New York, NY", "pay": "$180,000 - $220,000",
+   "visa": "Unknown", "url": "https://boards.example.com/tailspin/jobs/101", "next": "Ask Casey Placeholder for a referral", "notes": "", "draft": "",
+   "stage": "Saved", "source": "Employer site", "due": "2026-12-18", "version": 1,
+   "events": [{"at": "2026-12-12T15:00:00+00:00", "type": "saved", "note": "Saved from the feed", "stage": "Saved"}], "interviews": []},
+  {"id": "manual-wideworld-1", "company": "Wide World Importers", "title": "Senior Data Engineer", "location": "Remote", "pay": "",
+   "visa": "Unknown", "url": "https://jobs.example.com/wide-world-importers/1", "next": "Send the take-home", "notes": "Recruiter call went well.", "draft": "",
+   "stage": "Recruiter", "source": "LinkedIn", "due": "2026-12-17", "version": 2,
+   "events": [{"at": "2026-12-05T15:00:00+00:00", "type": "saved", "note": "Saved", "stage": "Saved"},
+              {"at": "2026-12-09T15:00:00+00:00", "type": "stage", "note": "Recruiter screen booked", "stage": "Recruiter"}], "interviews": []},
+  {"id": "manual-adventureworks-1", "company": "Adventure Works", "title": "Machine Learning Engineer", "location": "New York, NY", "pay": "$175,000",
+   "visa": "Unknown", "url": "https://jobs.example.com/adventure-works/1", "next": "", "notes": "", "draft": "",
+   "stage": "Applied", "source": "Employer site", "due": "", "version": 1,
+   "events": [{"at": "2026-12-01T15:00:00+00:00", "type": "stage", "note": "Applied", "stage": "Applied"}], "interviews": []}
+]

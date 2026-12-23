@@ -1,0 +1,62 @@
+import { useLayoutEffect, useRef } from 'react'
+import { toHtml, toMarkup } from './doc'
+
+export const short = (violation) => violation.replace(/(?::| in) ".*"$/, '')
+
+export function Issues({ id, issues }) {
+  return (
+    issues?.length > 0 && (
+      <ul id={id} className="mt-1 space-y-0.5 text-[12px] font-medium text-amber-800">
+        {issues.map((issue) => (
+          <li key={issue} className="flex items-baseline gap-1.5">
+            <i className="relative -top-px size-1.5 flex-none rounded-full bg-amber-500" />
+            {short(issue)}
+          </li>
+        ))}
+      </ul>
+    )
+  )
+}
+
+export default function Field({ name, value, label, onChange, bold, issues, changed, marked, onEnter, onKeyDown, placeholder, className = '', inline }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    if (toMarkup(ref.current) !== value) ref.current.innerHTML = toHtml(value)
+  }, [value])
+  const Tag = inline ? 'span' : 'div'
+  return (
+    <Tag
+      ref={ref}
+      id={`field-${name}`}
+      contentEditable={bold ? true : 'plaintext-only'}
+      suppressContentEditableWarning
+      role="textbox"
+      tabIndex={0}
+      aria-label={label}
+      aria-invalid={issues?.length > 0 || undefined}
+      aria-describedby={issues?.length ? `issues-${name}` : undefined}
+      data-bold={bold || undefined}
+      data-placeholder={placeholder}
+      spellCheck
+      onInput={() => onChange(toMarkup(ref.current))}
+      onPaste={(event) => {
+        event.preventDefault()
+        document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\s+/g, ' '))
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          onEnter?.()
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
+          event.preventDefault()
+          if (bold) document.execCommand('bold')
+        }
+        onKeyDown?.(event)
+      }}
+      className={`relative -mx-1.5 rounded-md px-1.5 py-0.5 break-words whitespace-pre-wrap transition-[background-color,box-shadow] outline-none empty:before:text-muted/60 empty:before:content-[attr(data-placeholder)] hover:bg-page focus:bg-white focus:shadow-[inset_0_0_0_1.5px_#111318] [&_b]:font-semibold ${
+        issues?.length ? 'bg-amber-50 shadow-[inset_0_0_0_1px_#fcd34d]' : marked ? 'bg-lime/25 shadow-[inset_0_0_0_1px_#00696299]' : changed ? 'bg-lime/10 shadow-[inset_2px_0_0_#006962]' : ''
+      } ${inline ? 'inline-block min-w-[2ch]' : 'block'} ${className}`}
+    />
+  )
+}

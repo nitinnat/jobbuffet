@@ -1,0 +1,411 @@
+import { useEffect, useMemo, useState } from 'react'
+import Answers from './Answers'
+import FormAnswers from './FormAnswers'
+import Copy from './editor/Copy'
+import { post, useResource } from './api'
+import Modal, { Close, Notice, primary, quiet } from './Modal'
+import { short, today } from './stages'
+import { Failure, Initial, Pages, Segmented } from './ui'
+
+const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
+const lengths = [
+  ['short', 'One page'],
+  ['long', 'With projects'],
+]
+const arrow = (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 1h6v6M9 1 1 9" />
+  </svg>
+)
+
+const marks = {
+  covered: ['bg-ink text-white', 'm5 12.5 4.5 4.5L19 7.5', 'Covered: '],
+  gap: ['bg-amber-50 text-amber-700 ring-1 ring-amber-300', 'M6 12h12', 'Gap: '],
+  unchecked: ['bg-page text-muted ring-1 ring-pill', 'M12 12h.01', 'Not checked: '],
+}
+
+function Requirement({ item }) {
+  const [tone, path, spoken] = marks[item.status]
+  return (
+    <li className="flex gap-3 py-2.5">
+      <span className={`mt-px flex size-[18px] flex-none items-center justify-center rounded-full ${tone}`}>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={path} />
+        </svg>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p title={item.text} className={`line-clamp-4 text-[13px] leading-[1.4] ${item.status === 'unchecked' ? 'text-muted' : ''}`}>
+          <span className="sr-only">{spoken}</span>
+          {item.text}
+        </p>
+        {(item.matched.length > 0 || item.missing.length > 0 || item.note) && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1">
+            {item.matched.map((term) => (
+              <span key={term} className="rounded-md bg-page px-1.5 py-px text-[11px] font-medium">
+                {term}
+              </span>
+            ))}
+            {item.missing.map((term) => (
+              <span key={term} className="rounded-md bg-amber-50 px-1.5 py-px text-[11px] font-medium text-amber-900 ring-1 ring-amber-200">
+                <span className="sr-only">Not on the résumé: </span>
+                {term}
+              </span>
+            ))}
+            {item.note && <span className="text-[11.5px] font-medium text-amber-800">{item.note}</span>}
+          </p>
+        )}
+        {item.evidence && (
+          <p title={item.evidence} className="mt-1.5 line-clamp-2 border-l-2 border-line pl-2.5 text-[12px] text-muted">
+            {item.evidence}
+          </p>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function Coverage({ coverage }) {
+  const count = (rows) => rows.filter((item) => item.status === 'covered').length
+  const checked = coverage.items.filter((item) => item.status !== 'unchecked')
+  const musts = checked.filter((item) => item.kind === 'required')
+  const groups = [
+    ['Required', musts, true],
+    ['Preferred', checked.filter((item) => item.kind === 'preferred'), true],
+    ['Not checked', coverage.items.filter((item) => item.status === 'unchecked')],
+  ]
+
+  return (
+    <section aria-labelledby="coverage-title">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id="coverage-title" className={heading}>
+          Must-haves
+        </h3>
+        {musts.length > 0 && (
+          <span className="text-[12px] text-muted tabular-nums">
+            <b className="text-[15px] font-semibold text-ink">{count(musts)}</b> of {musts.length} on the résumé
+          </span>
+        )}
+      </div>
+      {musts.length > 0 && (
+        <div className="mt-2.5 h-1 rounded-full bg-line">
+          <i className="warm-gradient block h-1 rounded-full transition-[width] duration-500 ease-out" style={{ width: `${(100 * count(musts)) / musts.length}%` }} />
+        </div>
+      )}
+      <div className="mt-3 space-y-2">
+        {coverage.cut && <Notice>The stored posting text was cut short, so later requirements may be missing. Read the posting before you apply.</Notice>}
+        {coverage.items.length === 0 ? (
+          <p className="rounded-xl bg-page px-3.5 py-3 text-[12.5px] text-muted">
+            {coverage.source === 'absent'
+              ? 'No posting text stored for this role. Open the posting to read its requirements.'
+              : 'No requirement lines in the stored posting text. Open the posting to read them.'}
+          </p>
+        ) : (
+          <p className="text-[12px] text-muted">
+            {coverage.source === 'sentences'
+              ? 'No requirements heading in the posting, so these are its sentences that state experience. '
+              : musts.length === 0
+                ? 'No checkable must-haves were found in the posting text, so there is no score. '
+                : ''}
+            Covered means a résumé line names the skill or shows the concept on the chip. Nothing is added to close a gap.
+          </p>
+        )}
+      </div>
+      {groups.map(
+        ([label, rows, scored]) =>
+          rows.length > 0 && (
+            <div key={label} className="mt-4">
+              <h4 className="flex items-baseline justify-between gap-3 text-[12.5px] font-semibold">
+                {label}
+                <span className="text-right font-normal text-muted tabular-nums">
+                  {scored ? `${count(rows)} of ${rows.length}` : `${rows.length}, outside the score`}
+                </span>
+              </h4>
+              {!scored && (
+                <p className="mt-1 text-[12px] text-muted">These lines name no skill or concept the check knows. Judge them yourself.</p>
+              )}
+              <ul className="mt-1 divide-y divide-line">
+                {rows.map((item) => (
+                  <Requirement key={item.text} item={item} />
+                ))}
+              </ul>
+            </div>
+          ),
+      )}
+    </section>
+  )
+}
+
+// inline, it renders as a workspace section instead of its own dialog
+export default function Tailor({ id, job: known, status, onClose, onRecord, inline }) {
+  const profiles = useResource('/resume-targets.json')
+  const [choice, setChoice] = useState({ length: 'short' })
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState({ loading: true })
+  const [at, setAt] = useState(today)
+  const [recording, setRecording] = useState(null)
+  const [open, setOpen] = useState(false)
+  const [downloaded, setDownloaded] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    setState((previous) => ({ kit: previous.kit, failed: previous.failed, loading: true }))
+    post('/kit', { id, ...choice, preview: true }).then(
+      (kit) => current && setState((previous) => ({ kit, failed: previous.failed })),
+      (error) => current && setState(error.body?.gate ? { kit: error.body } : { error }),
+    )
+    return () => (current = false)
+  }, [id, choice, attempt])
+
+  const { kit, loading, error } = state
+  const missing = error?.body?.error === 'no_master'
+  const job = known ?? kit?.job
+  const lead = kit?.job?.lead
+  const applied = status === 'Applied' || Boolean(lead?.appliedAt)
+  const saved = applied || status === 'Saved' || Boolean(lead)
+  const file = useMemo(() => {
+    if (!kit?.pdf) return null
+    const bytes = Uint8Array.from(atob(kit.pdf), (char) => char.charCodeAt(0))
+    return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+  }, [kit?.pdf])
+  useEffect(() => () => URL.revokeObjectURL(file), [file])
+
+  function record(kind) {
+    setRecording(kind)
+    const resume = kind === 'apply' && file ? { version: kit.version, target: kit.target, length: kit.length } : undefined
+    Promise.resolve(onRecord(kind, { at: at === today() ? undefined : at, lead, job: kit.job, resume }))
+      .then(
+        () => setState((previous) => ({ ...previous, failed: null })),
+        (failure) =>
+          setState((previous) => ({
+            ...previous,
+            failed: failure.status === 409 ? 'This role changed elsewhere, so nothing was recorded. The panel has reloaded.' : 'Couldn’t record that. Try again.',
+          })),
+      )
+      .then(() => setAttempt((count) => count + 1))
+      .finally(() => setRecording(null))
+  }
+
+  const panel = (
+    <div className={inline ? 'flex flex-col overflow-hidden rounded-tile bg-white ring-1 ring-tile-line ring-inset' : 'flex h-dvh flex-col overflow-hidden bg-white sm:h-[calc(100dvh-2rem)] sm:max-h-[900px] sm:rounded-[24px] sm:shadow-deck'}>
+      {!inline && (
+        <header className="flex items-center gap-3.5 border-b border-line px-4 py-3.5 sm:px-6 sm:py-4">
+          {job ? <Initial name={job.company} size={40} radius={12} /> : !error && <div className="skeleton size-10 flex-none rounded-xl" />}
+          <div className="min-w-0 flex-1">
+            <p className={heading}>Tailor résumé</p>
+            {job ? (
+              <h2 title={job.title} className="line-clamp-2 text-[15px] leading-tight font-semibold tracking-[-0.01em] sm:line-clamp-1 sm:text-[16px]">
+                {job.title}
+                <span className="font-normal text-muted"> · {job.company}</span>
+              </h2>
+            ) : error && !missing ? (
+              <h2 className="text-[15px] leading-tight font-semibold sm:text-[16px]">This role couldn’t be loaded</h2>
+            ) : (
+              <div className="skeleton mt-1 h-5 w-64 max-w-full" />
+            )}
+          </div>
+          {applied && (
+            <span className="hidden items-center gap-1.5 rounded-full bg-page px-2.5 py-1 text-[12px] font-medium whitespace-nowrap sm:inline-flex">
+              <i className="size-1.5 rounded-full bg-lime" />
+              Applied{lead?.appliedAt ? ` ${short(lead.appliedAt)}` : ''}
+            </span>
+          )}
+          <Close onClick={onClose} />
+        </header>
+      )}
+
+      {missing ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <h3 className="text-[15px] font-semibold">Add your résumé first</h3>
+          <p className="max-w-[46ch] text-muted">A tailored résumé is built from your master résumé, and there isn’t one yet.</p>
+          <a href="#resume?start=blank" onClick={onClose} className={primary}>
+            Start a blank résumé
+          </a>
+        </div>
+      ) : error ? (
+        <div className="flex-1 p-6">
+          <Failure what="the tailored résumé" retry={() => setAttempt((count) => count + 1)} />
+        </div>
+      ) : (
+        <div className={`grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] ${inline ? '' : 'overflow-y-auto lg:overflow-hidden'}`}>
+          <div className={`bg-page px-4 py-5 sm:px-6 ${inline ? '' : 'lg:overflow-y-auto'}`}>
+            <div className="mx-auto flex max-w-[640px] flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] text-muted" role="status">
+                  {loading
+                    ? 'Tailoring…'
+                    : `${kit.edits.number ? `Your copy for this role (v${kit.edits.number}) of the ${kit.targetName} target` : `${kit.targetName} target`}, from master v${kit.version} · ${kit.pages.length} ${kit.pages.length === 1 ? 'page' : 'pages'}`}
+                </p>
+                <Segmented label="Length" value={choice.length} options={lengths} onChange={(length) => setChoice({ ...choice, length })} />
+              </div>
+              <div className={`relative flex flex-col gap-4 ${open ? '' : 'max-lg:max-h-[300px] max-lg:overflow-hidden'}`}>
+                <Pages images={kit?.pages} label="Tailored résumé" stale={loading} />
+                {!open && <span className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-page to-transparent lg:hidden" />}
+              </div>
+              <button onClick={() => setOpen(!open)} aria-expanded={open} className={`${quiet} self-center bg-white shadow-card lg:hidden`}>
+                {open ? 'Show less' : 'Show the full page'}
+              </button>
+              <FormAnswers />
+              <Answers id={id} />
+            </div>
+          </div>
+
+          <div className={`space-y-7 border-line px-4 py-5 sm:px-6 lg:border-l ${inline ? '' : 'lg:overflow-y-auto'}`}>
+            <section aria-labelledby="target-title">
+              <h3 id="target-title" className={heading}>
+                Résumé target
+              </h3>
+              {kit ? (
+                <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <b className="text-[15px] font-semibold">{kit.targetName}</b>
+                  <span className="rounded-full bg-page px-2 py-0.5 text-[11px] font-medium text-muted">
+                    {choice.target ? 'Your choice' : kit.targetReason}
+                  </span>
+                </p>
+              ) : (
+                <div className="skeleton mt-2 h-6 w-56" />
+              )}
+              <div role="group" aria-label="Switch target" className="mt-3 flex flex-wrap gap-1.5">
+                {Object.entries(profiles.data ?? {}).map(([key, profile]) => (
+                  <button
+                    key={key}
+                    title={profile.detail}
+                    aria-pressed={kit?.target === key}
+                    onClick={() => setChoice({ ...choice, target: key })}
+                    className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                      kit?.target === key ? 'bg-ink text-white' : 'bg-page text-ink hover:bg-pill'
+                    }`}
+                  >
+                    {profile.name.replace(/ Engineering$/, '')}
+                  </button>
+                ))}
+              </div>
+              {choice.target && (
+                <button onClick={() => setChoice({ length: choice.length })} className="mt-2.5 text-[12px] font-medium text-muted underline decoration-pill underline-offset-2 hover:text-ink">
+                  Back to the suggested target
+                </button>
+              )}
+              {kit &&
+                (kit.gate.passed ? (
+                  <p className="mt-3 flex items-center gap-2 text-[12px] text-muted">
+                    <i className="size-1.5 rounded-full bg-lime" />
+                    Passes the wording gate
+                  </p>
+                ) : (
+                  <div role="alert" className="mt-3 rounded-xl bg-amber-50 px-3.5 py-3 text-[12.5px] text-amber-900 ring-1 ring-amber-200">
+                    <p className="font-semibold">This résumé fails the gate, so there is no download. Fix these lines first:</p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                      {kit.gate.violations.map((violation) => {
+                        const line = kit.gate.lines?.find((found) => found.text === violation)?.line
+                        return (
+                          <li key={violation}>
+                            {violation}
+                            {line && (
+                              <>
+                                {' '}
+                                <a
+                                  href={`#resume?edit=${kit.target}&line=${encodeURIComponent(line)}`}
+                                  onClick={onClose}
+                                  className="font-semibold whitespace-nowrap underline underline-offset-2"
+                                >
+                                  Edit this line
+                                </a>
+                              </>
+                            )}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {kit.edits.number > 0 && <p className="mt-2">A line you changed only for this role is fixed with “Edit copy” below.</p>}
+                  </div>
+                ))}
+              {kit && <Copy id={id} kit={kit} company={job.company} onSaved={() => setAttempt((count) => count + 1)} />}
+            </section>
+
+            {kit ? (
+              <Coverage coverage={kit.coverage} />
+            ) : (
+              <div aria-busy="true" aria-label="Checking must-haves">
+                <div className="skeleton h-4 w-24" />
+                {[0, 1, 2, 3, 4].map((row) => (
+                  <div key={row} className="skeleton mt-3 h-12" />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${error ? 'hidden' : 'flex'}`}>
+        {file && (
+          <a
+            href={file}
+            download={kit.fileName}
+            onClick={() => setDownloaded(true)}
+            className={`${primary} flex-1 text-center whitespace-nowrap max-sm:px-3 sm:flex-none`}
+          >
+            Download PDF
+          </a>
+        )}
+        {job?.url && (
+          <a href={job.url} target="_blank" rel="noopener" className={`${quiet} inline-flex items-center justify-center gap-1.5 whitespace-nowrap max-sm:px-3 sm:flex-none`}>
+            <span className="sm:hidden">Posting</span>
+            <span className="max-sm:hidden">Open posting</span>
+            {arrow}
+          </a>
+        )}
+        {!inline && (
+          <a href={`#role/${encodeURIComponent(id)}?tab=who`} className={`${quiet} text-center whitespace-nowrap max-sm:px-3 sm:flex-none`}>
+            Who to ask
+          </a>
+        )}
+        {state.failed && <span className="text-[12px] text-amber-800" role="alert">{state.failed}</span>}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
+          {applied ? (
+            <p className="py-2 text-[12.5px] text-muted">Recorded as applied. Follow-up reminders are on.</p>
+          ) : (
+            <>
+              {!saved && (
+                <button onClick={() => record('save')} disabled={!kit || Boolean(recording)} className={`${quiet} whitespace-nowrap disabled:opacity-50`}>
+                  Save<span className="hidden sm:inline"> for later</span>
+                </button>
+              )}
+              <label className="flex items-center gap-2 text-[12px] font-medium whitespace-nowrap text-muted">
+                <span className="max-sm:sr-only">Applied on</span>
+                <input
+                  type="date"
+                  required
+                  max={today()}
+                  value={at}
+                  onChange={(event) => setAt(event.target.value)}
+                  className="w-[132px] flex-none rounded-full bg-page px-3 py-2 text-[13px] text-ink shadow-[inset_0_0_0_1px_#0000000f] transition-shadow focus:shadow-[inset_0_0_0_1.5px_#111318] focus:outline-none"
+                />
+              </label>
+              <button
+                onClick={() => record('apply')}
+                disabled={!kit || !at || Boolean(recording)}
+                className={`flex-1 whitespace-nowrap disabled:opacity-50 sm:flex-none ${
+                  file && !downloaded
+                    ? quiet
+                    : 'warm-gradient rounded-full px-5 py-2 font-semibold text-[#1a0f0a] shadow-[0_10px_30px_-12px_#f472b6] transition hover:brightness-110 active:scale-[0.98]'
+                }`}
+              >
+                {recording === 'apply' ? 'Recording…' : 'I applied'}
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
+    </div>
+  )
+  return inline ? (
+    panel
+  ) : (
+    <Modal
+      label={job ? `Tailor résumé for ${job.company}` : 'Tailor résumé'}
+      onClose={onClose}
+      size="m-0 h-dvh max-h-none w-full max-w-none overflow-visible sm:m-auto sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[1180px]"
+    >
+      {panel}
+    </Modal>
+  )
+}

@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import companies
+import db
 import immigration
 import quality
 import referrals
@@ -189,7 +190,19 @@ class Routes(unittest.TestCase):
         self.assertEqual(self.request('/companies/Initech%20Holdings', dict(target=True, note='  Reapply after March '))[0], 200)
         self.assertEqual([self.row('Initech')[field] for field in ('target', 'note', 'version')], [True, 'Reapply after March', 1])
         self.assertEqual(self.request('/companies/initech', dict(target=False, version=1))[1]['note'], 'Reapply after March')
-        self.assertEqual(list(json.loads(Path('companies.json').read_text())), ['initech'])
+        self.assertEqual(list(companies.load()), ['initech'])
+
+    def test_companies_json_comes_back_equal_and_an_update_survives_a_restart(self):
+        Path('companies.json').write_text(json.dumps(dict(hooli=dict(note='y', contacts=[]), initech=dict(target=True, version=2, contacts=[CONTACT]))))
+        self.assertEqual(companies.load(), json.loads(Path('companies.json').read_text()))
+        self.assertEqual(self.request('/companies/hooli', dict(note='kept', version=0))[0], 200)
+        self.assertEqual(self.request('/companies/initech/contacts', dict((key, value) for key, value in CONTACT.items() if key != 'id')
+                                      | dict(name='Sam Okafor', version=2))[0], 200)
+        before = companies.load()
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(companies.load(), before)
+        self.assertEqual((before['hooli']['note'], [row['name'] for row in before['initech']['contacts']]), ('kept', ['Dana Whitfield', 'Sam Okafor']))
 
     def test_stale_version_is_refused(self):
         self.request('/companies/hooli', dict(note='first'))

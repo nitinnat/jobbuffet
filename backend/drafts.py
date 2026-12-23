@@ -1,17 +1,14 @@
-import json
 import re
 from datetime import datetime, timezone
 from hashlib import sha256
-from pathlib import Path
 from threading import Lock, Thread
 
 import claims
+import db
 import judge
 import llm
-import store
 
 VERSION = 'prep-v1'
-path = Path('prep-likely.json')
 star = ('situation', 'task', 'action', 'result')
 fence = re.compile(r'<\s*/?\s*(?:line|notes|posting)\b', re.I)
 # requests in flight or finished, keyed by (kind, id); a model call runs on its own thread while the client polls
@@ -93,8 +90,8 @@ def likely_schema(themes):
                 additionalProperties=False)
 
 
-def stored():
-    return json.loads(path.read_text()) if path.exists() else {}
+def stored(job_id):
+    return next(iter(db.rows('prep_questions', 'WHERE _id = ?', job_id)), None)
 
 
 def posting(job):
@@ -113,7 +110,7 @@ def brief(themes):
 
 def cached(job, themes, version=None):
     """The stored questions for this posting text and prompt version, if any."""
-    found = stored().get(job['id'])
+    found = stored(job['id'])
     if found and found['hash'] == digest(job) and found['prompt'] == (version or brief(themes)[1]):
         return {key: found[key] for key in ('questions', 'model', 'at')}
 
@@ -130,8 +127,8 @@ def likely(job, themes):
     if len(rows) < 5:
         raise llm.Rejected(f'{len(rows)} questions instead of five')
     entry = dict(hash=digest(job), prompt=version, model=answer['model'], at=datetime.now(timezone.utc).isoformat(), questions=rows)
-    with store.lock:
-        llm.save_private(path, stored() | {job['id']: entry})
+    with db.transaction():
+        db.put('prep_questions', entry, _id=job['id'])
     print('[drafts.likely]', job['id'], 'questions', len(rows), 'themed', sum(bool(row['theme']) for row in rows),
           'quoted', sum(bool(row['basis']) for row in rows), answer['model'])
     return {key: entry[key] for key in ('questions', 'model', 'at')}

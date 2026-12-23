@@ -9,10 +9,9 @@ from threading import Thread
 from unittest import mock
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-import capture
 import companies
+import db
 import judge
-import llm
 import people
 import referrals
 import score
@@ -140,7 +139,7 @@ class Routes(test_prep.Server):
         status, headers, content = self.bookmark(text)
         self.assertEqual((status, content, headers.get('Access-Control-Allow-Origin')), (303, b'', None))
         self.assertTrue(headers['Location'].startswith('/#people?capture='))
-        self.assertFalse(companies.path.exists())
+        self.assertFalse(Path('companies.json').exists())
         sent = headers['Location'].rpartition('=')[2]
         self.assertEqual(self.send(f'/people/claim/{sent}', '{}', Origin='https://www.linkedin.com', **{'Content-Type': 'application/json'})[0], 403)
         status, found = self.request(f'/people/claim/{sent}', {})
@@ -149,7 +148,7 @@ class Routes(test_prep.Server):
                          [('Theo Marsh', 'https://www.linkedin.com/in/theo-marsh-1a2b', '2nd', 30),
                           ('Ana Kim', 'https://www.linkedin.com/in/ana-kim', '1st', 200)])
         self.assertEqual(self.request(f'/people/claim/{sent}', {})[0], 404)
-        self.assertFalse(companies.path.exists())
+        self.assertFalse(Path('companies.json').exists())
 
     def test_the_people_inbox_is_as_narrow_as_the_posting_inbox(self):
         for headers, expected in [(dict(Host='evil.example:8741'), 403), ({'Content-Type': 'application/json'}, 403),
@@ -157,8 +156,7 @@ class Routes(test_prep.Server):
             self.assertEqual(self.bookmark('A\tB\thttps://www.linkedin.com/in/a\t1st', **headers)[0], expected, headers)
         self.assertEqual(self.bookmark('x' * 300000)[0], 413)
         self.assertEqual(self.bookmark(' ')[0], 422)
-        self.assertFalse(Path('people-captures.json').exists())
-        self.assertFalse(capture.path.exists())
+        self.assertEqual((db.rows('captures', "WHERE _box = 'people'"), db.rows('captures', "WHERE _box = 'posting'")), ([], []))
 
     def test_a_capture_caps_its_people(self):
         lines = '\n'.join(f'Person {n}\tEngineer\thttps://www.linkedin.com/in/p{n}\t2nd' for n in range(80))
@@ -192,7 +190,7 @@ class Routes(test_prep.Server):
         theo = page['people'][0]['id']
         status, page = self.request('/people/outcome/i1', dict(contact=theo, action='status', status='asked', version=page['version']))
         self.assertEqual((status, page['people'][0]['outcome']['status'], page['state']['status']), (200, 'asked', 'asked'))
-        saved = json.loads(companies.path.read_text())['initech']['contacts'][0]
+        saved = companies.load()['initech']['contacts'][0]
         asked = saved['roles']['i1']['on']
         self.assertEqual((saved['status'], saved['contactedOn'], saved['roles']['i1']['title']), ('asked', asked, JOB['title']))
         today = datetime.fromisoformat(asked + 'T18:00:00+00:00')
@@ -230,9 +228,9 @@ class Routes(test_prep.Server):
     def test_existing_contacts_migrate(self):
         legacy = dict(id='c1', name='Dana Whitfield', relationship='colleague', via='Globex', url='https://www.linkedin.com/in/example',
                       status='agreed', contactedOn='2026-11-02', notes='Sat two desks over')
-        companies.path.write_text(json.dumps(dict(initech=dict(contacts=[legacy], version=3))))
+        Path('companies.json').write_text(json.dumps(dict(initech=dict(contacts=[legacy], version=3))))
         self.assertEqual(people.migrate(), 1)
-        self.assertEqual(json.loads(companies.path.read_text())['initech']['contacts'][0], legacy | dict(headline='', degree='', source='manual', roles={}))
+        self.assertEqual(companies.load()['initech']['contacts'][0], legacy | dict(headline='', degree='', source='manual', roles={}))
         self.assertEqual(people.migrate(), 0)
         page = self.page()
         self.assertEqual((page['people'][0]['outcome']['status'], page['people'][0]['outcome']['inherited'], page['plan']['done']), ('agreed', True, 'c1'))
@@ -305,7 +303,7 @@ class Import(test_prep.Server):
             archive.writestr('Basic_LinkedInDataExport_12-15-2026/Profile.csv', 'First Name\nRiley\n')
         status, found = self.upload('export.zip', data.getvalue(), 'application/zip')
         self.assertEqual((status, found['connections'], found['messages'], found['companies']), (200, 2, 2, True))
-        self.assertEqual(os.stat('network.json').st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat('jobbasaur.db').st_mode & 0o777, 0o600)
         self.assertEqual(self.request('/people')[1]['network']['connections'], 2)
         status, found = self.upload('messages.csv', self.messages(), 'text/csv')
         self.assertEqual((status, found['connections']), (200, 2))
@@ -315,7 +313,24 @@ class Import(test_prep.Server):
         self.assertGreater(len(data), 8 << 20)
         status, found = self.upload('messages.csv', data)
         self.assertEqual((status, found['messages']), (200, 2))
-        self.assertEqual(json.loads(Path('network.json').read_text())['messages'][0]['count'], 20002)
+        self.assertEqual(people.network()['messages'][0]['count'], 20002)
+
+    def test_the_network_loads_once_per_import_and_survives_a_restart(self):
+        self.upload('Connections.csv', self.connections())
+        first = people.network()
+        self.assertIs(people.network(), first)
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(people.network(), first)
+        self.upload('messages.csv', self.messages())
+        self.assertEqual(len(people.network()['connections']), 2)
+        self.assertIsNot(people.network(), first)
+
+    def test_a_bad_export_keeps_the_network(self):
+        self.upload('Connections.csv', self.connections())
+        before = people.network()
+        self.assertEqual(self.upload('bad.zip', b'PK\x03\x04broken', 'application/zip')[0], 422)
+        self.assertEqual(people.network(), before)
 
     def test_anything_else_is_refused(self):
         self.assertEqual(self.upload('notes.csv', b'Name,Date\nA,B\n')[0], 422)
@@ -344,6 +359,14 @@ class Import(test_prep.Server):
 
 
 class FakeTeamRead(test_drafts.FakeProvider):
+    def test_the_team_read_survives_a_restart(self):
+        Path('openings.json').write_text(json.dumps(dict(jobs=[JOB])))
+        self.request('/people/read/i1', {})
+        self.assertEqual(self.wait('/people/read/i1')['state'], 'done')
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(self.request('/people/role/i1')[1]['read']['source'], 'ai')
+
     def test_team_read_through_the_fake_provider_is_cached_per_posting(self):
         Path('openings.json').write_text(json.dumps(dict(jobs=[JOB])))
         self.assertEqual(self.request('/people/read/i1', {})[0], 202)
@@ -352,7 +375,7 @@ class FakeTeamRead(test_drafts.FakeProvider):
         read = self.request('/people/role/i1')[1]['read']
         self.assertEqual((read['source'], read['team'], read['model']), ('ai', 'Agent Platform', 'claude-haiku-5-5'))
         self.assertEqual(len(self.fake.seen), 1)
-        self.assertEqual(os.stat('people-reads.json').st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat('jobbasaur.db').st_mode & 0o777, 0o600)
         Path('openings.json').write_text(json.dumps(dict(jobs=[dict(JOB, description=POSTING + 'More.')])))
         self.assertEqual(self.request('/people/role/i1')[1]['read']['source'], 'keywords')
 
@@ -374,7 +397,7 @@ class Connections(test_prep.Server):
     def setUp(self):
         super().setUp()
         Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=test_prep.JOBS)))
-        llm.save_private(people.network_path, self.NETWORK)
+        Path('network.json').write_text(json.dumps(self.NETWORK))
 
     def test_profiles_match_the_employer_through_its_name_variants_and_parent(self):
         key = people.employer_key()
@@ -419,7 +442,11 @@ class Connections(test_prep.Server):
         self.assertEqual(len(self.request('/people/role/i1')[1]['nearby']), 3)
         self.assertEqual(next(row['known']['count'] for row in self.request('/companies')[1] if row['key'] == 'initech'), 3)
 
+    def test_the_network_file_is_imported_and_comes_back_equal(self):
+        self.assertEqual(people.network(), self.NETWORK)
+
     def test_no_network_changes_nothing(self):
-        people.network_path.unlink()
+        with db.transaction() as connection:
+            connection.execute("DELETE FROM documents WHERE name = 'network'")
         self.assertEqual(self.request('/feed')[1]['jobs'][0]['connections'], 0)
         self.assertEqual(self.request('/people/network/i1')[1], dict(company='Initech', count=0, messaged=0, people=[]))

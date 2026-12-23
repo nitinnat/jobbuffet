@@ -3,6 +3,8 @@ résumé master, preferences, network names and research facts. Lines below MANU
 kept, for terms no data file holds. scripts/build-denylist.sh writes the result to DATA_DIR/pii-denylist.txt."""
 import json
 import re
+import sqlite3
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -12,6 +14,16 @@ MANUAL = '# manual: kept across rebuilds'
 def read(name, empty):
     path = Path(name)
     return json.loads(path.read_text()) if path.exists() else empty
+
+
+def stored_network():
+    """The imported network rows. network.json stays behind as the original, so both are read: a row only ever adds an identifier."""
+    path = Path('jobbasaur.db')
+    if not path.exists():
+        return []
+    with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True)) as db:
+        return db.execute("SELECT coalesce(name, ''), coalesce(url, '') FROM connections "
+                          "UNION ALL SELECT coalesce(name, ''), coalesce(url, '') FROM conversations").fetchall()
 
 
 def names(full):
@@ -69,10 +81,11 @@ def terms():
     out |= {prefs[k] for k in ('secContact',) if prefs.get(k)}
     for iso in {prefs.get('i140ApprovedOn'), prefs.get('immigration', {}).get('priorityDate')} - {None}:
         out |= dates(iso)
-    for person in network.get('connections', []) + network.get('messages', []):
-        if len(person.get('name', '').split()) >= 2 and len(person['name']) >= 7:
-            out.add(person['name'])
-        out |= slug(person.get('url'), 'linkedin')
+    people = [(person.get('name', ''), person.get('url')) for person in network.get('connections', []) + network.get('messages', [])]
+    for name, url in people + stored_network():
+        if len(name.split()) >= 2 and len(name) >= 7:
+            out.add(name)
+        out |= slug(url, 'linkedin')
     research = Path('research/RESEARCH.md')
     for line in research.read_text().splitlines() if research.exists() else []:
         if re.search(r'PERM|I-140', line):

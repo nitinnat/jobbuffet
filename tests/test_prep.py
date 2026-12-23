@@ -8,6 +8,7 @@ from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import db
 import fixtures
 import paths
 import prep
@@ -205,6 +206,15 @@ class Routes(Server):
         for body in [dict(version=2, notes=3), dict(version=2, checklist=dict(other=True)), dict(version=2, checklist=dict(visa='yes'))]:
             self.assertEqual(self.request('/prep/roles/i1', body)[0], 422, body)
         self.assertEqual(self.request('/prep/roles/nobody', dict(notes='x'))[0], 404)
+
+    def test_the_prep_file_comes_back_equal_and_an_update_survives_a_restart(self):
+        Path('prep.json').write_text(json.dumps(dict(stories=dict(s=dict(bullet='b', version=1)), practice=dict(p=dict(rating='ok', count=1)))))
+        self.assertEqual(prep.load(), dict(stories=dict(s=dict(bullet='b', version=1)), companies={}, practice=dict(p=dict(rating='ok', count=1))))
+        self.request('/prep/practice/b-conflict', dict(rating='work'))
+        before = prep.load()
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(prep.load(), before)
 
     def test_practice_ratings_persist(self):
         self.request('/prep/practice/b-conflict', dict(rating='work'))

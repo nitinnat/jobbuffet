@@ -1,11 +1,10 @@
-import json
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from secrets import token_urlsafe
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+import db
 import discover
 import eligibility
 import immigration
@@ -16,10 +15,9 @@ import store
 import user
 
 config = dict(text=20000, field=300, url=2048, title=300, body=256 * 1024, pending=20, hours=24)
-path = Path('captures.json')
 inbox = '/capture'
-# each cross-origin inbox and the store and app address its pending captures go to
-boxes = {inbox: (path, '/#capture?id='), '/capture/people': (Path('people-captures.json'), '/#people?capture=')}
+# each cross-origin inbox, the box its pending captures are kept in and the app address they land on
+boxes = {inbox: ('posting', '/#capture?id='), '/capture/people': ('people', '/#people?capture=')}
 route = re.compile(r'/capture/(?:read|claim|save)')
 fields = ('company', 'title', 'url', 'location', 'pay')
 web_url = re.compile(r'https?://[^\s\x00-\x1f\x7f]+', re.I)
@@ -152,22 +150,21 @@ def save(item, now):
     return job, 200
 
 
-def pending(now, file=path):
-    rows = json.loads(file.read_text()) if file.exists() else []
+def pending(now, box):
+    rows = db.rows('captures', 'WHERE _box = ? ORDER BY _order', box)
     return [row for row in rows if datetime.fromisoformat(row['at']) > now - timedelta(hours=config['hours'])]
 
 
-def keep(rows, file=path):
-    temp = file.with_suffix('.tmp')
-    temp.write_text(json.dumps(rows[:config['pending']], ensure_ascii=False))
-    temp.replace(file)
+def keep(rows, box):
+    db.fill('captures', rows[:config['pending']], _box=box)
 
 
 @store.locked
-def taken(item, now, file=path):
-    rows = pending(now, file)
-    row = next((row for row in rows if row['id'] == item.get('id')), None)
-    keep([other for other in rows if other is not row], file)
+def taken(item, now, box='posting'):
+    row = next((row for row in pending(now, box) if row['id'] == item.get('id')), None)
+    if row:
+        with db.transaction() as connection:
+            connection.execute('DELETE FROM captures WHERE _box = ? AND id = ?', (box, row['id']))
     return row
 
 
@@ -196,9 +193,9 @@ def receive(headers, read, now=None, box=inbox):
     except ValueError as error:
         print('[capture.receive] rejected', error)
         return 422, None
-    file, landing = boxes[box]
+    name, landing = boxes[box]
     with store.lock:
-        keep([row, *pending(now, file)], file)
+        keep([row, *pending(now, name)], name)
     print('[capture.receive] pending', box, row['id'], 'chars', len(row['text']))
     return 303, landing + row['id']
 

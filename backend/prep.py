@@ -2,11 +2,11 @@ import json
 import re
 from datetime import datetime, timezone
 from hashlib import sha1
-from pathlib import Path
 from urllib.parse import unquote
 from uuid import uuid4
 
 import companies
+import db
 import drafts
 import immigration
 import kit
@@ -19,7 +19,6 @@ import scored
 import sponsors
 import store
 
-path = Path('prep.json')
 bank = json.loads(paths.config('prep-prompts.json').read_text())
 themes = {theme['key']: theme for theme in bank['themes']}
 fields = ('situation', 'task', 'action', 'result', 'numbers', 'followUps')
@@ -29,14 +28,7 @@ ratings = ('confident', 'work')
 route = re.compile(r'/prep/(stories|roles|practice|drafts|likely)/([^/?]+)')
 # a callable(story, notes) that returns suggested STAR fields; tests swap it
 drafter = drafts.outline
-
-
-def read(name):
-    return json.loads(Path(name).read_text())
-
-
-def load():
-    return read(path) if path.exists() else {}
+tables = dict(stories='prep_stories', companies='prep_companies', practice='prep_practice')
 
 
 def hits(text):
@@ -100,6 +92,11 @@ def prompts(rows, practice):
 
 def jobs():
     return scored.openings()['jobs']
+
+
+def load():
+    with db.reading():
+        return {name: db.keyed(table) for name, table in tables.items()}
 
 
 def master():
@@ -264,6 +261,7 @@ def post(url, item, now=None):
     if kind in ('drafts', 'likely'):
         return draft(kind, key)
     saved = load()
+    before = {name: dict(rows) for name, rows in saved.items()}
     try:
         if not isinstance(item, dict):
             raise ValueError('body must be an object')
@@ -279,6 +277,12 @@ def post(url, item, now=None):
         return dict(error=str(error)), 422
     if value:
         value['updated'] = now.isoformat()
-    resume.save_file(path, json.dumps(saved, ensure_ascii=False, indent=2).encode())
+    with db.transaction() as connection:
+        for name, table in tables.items():
+            for gone in before[name].keys() - saved[name].keys():
+                connection.execute(f'DELETE FROM {table} WHERE _id = ?', (gone,))
+            for row_key, row in saved[name].items():
+                if before[name].get(row_key) != row:
+                    db.put(table, row, _id=row_key)
     print('[prep.post]', kind, key, 'version', (value or {}).get('version'), 'deleted' if value is None else '')
     return dict(value or {}, id=key), 200

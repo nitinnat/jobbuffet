@@ -12,6 +12,7 @@ from threading import Thread
 from urllib.parse import urlencode
 
 import capture
+import db
 import pipeline
 import score
 import server
@@ -186,7 +187,7 @@ class Http(Store):
         ]
         for headers, fields, expected in cases:
             self.assertEqual(self.bookmark(fields, **headers)[0], expected, (headers, list(fields)))
-        self.assertFalse(capture.path.exists())
+        self.assertEqual(db.rows('captures'), [])
         for path in ('/capture/read', '/capture/save'):
             self.assertEqual(self.call(path, ROLE, origin='https://www.linkedin.com')[0], 403)
             self.assertEqual(self.send(path, urlencode(ROLE), **{'Origin': 'https://www.linkedin.com',
@@ -201,13 +202,24 @@ class Http(Store):
         status, headers, _ = self.bookmark(dict(url='https://example.com/2', page='', text='x' * 20500))
         self.assertEqual(len(self.call('/capture/claim', dict(id=headers['Location'].rpartition('=')[2]))[1]['description']), 20000)
 
+    def test_a_capture_file_is_imported_and_taken_once_across_a_restart(self):
+        row = dict(id='a', at=NOW.isoformat(), url='https://example.com/a', page='Page', text='Posting text')
+        Path('captures.json').write_text(json.dumps([row]))
+        self.assertEqual(db.rows('captures', "WHERE _box = 'posting'"), [row])
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(capture.taken(dict(id='a'), NOW), row)
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(capture.pending(NOW, 'posting'), [])
+
     def test_pending_captures_are_capped_and_expire(self):
         old = dict(id='old', at=(NOW - timedelta(hours=25)).isoformat(), url='https://example.com', page='', text='x')
-        capture.path.write_text(json.dumps([old]))
+        Path('captures.json').write_text(json.dumps([old]))
         for n in range(capture.config['pending'] + 5):
             form = urlencode(dict(url=f'https://example.com/{n}', page='', text='x')).encode()
             capture.receive({'Content-Type': 'application/x-www-form-urlencoded'}, lambda: form, NOW)
-        rows = json.loads(capture.path.read_text())
+        rows = db.rows('captures', "WHERE _box = 'posting' ORDER BY _order")
         self.assertEqual(len(rows), capture.config['pending'])
         self.assertNotIn('old', [row['id'] for row in rows])
 

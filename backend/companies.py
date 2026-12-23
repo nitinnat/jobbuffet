@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import db
 import dol
 import importer
 import paths
@@ -16,7 +17,6 @@ import scored
 import sponsors
 import store
 
-path = Path('companies.json')
 route = re.compile(r'/companies/([^/?]+)(?:/(contacts|drafts))?')
 # board address per platform, filled with the slug's parts ('tenant.wd12/Site' for Workday, the country for Amazon)
 boards = dict(Greenhouse='https://job-boards.greenhouse.io/{}', Ashby='https://jobs.ashbyhq.com/{}', Lever='https://jobs.lever.co/{}',
@@ -29,6 +29,23 @@ note_limit = 4000
 def read(name, default=None):
     file = Path(name)
     return json.loads(file.read_text()) if file.exists() else default
+
+
+def load():
+    """Every company's saved state. Its contacts are the rows of its contacts table, or the empty list it was saved with."""
+    with db.reading():
+        saved, contacts = db.keyed('companies'), db.lists('contacts', '_company')
+    return {key: row | ({'contacts': contacts[key]} if key in contacts else {}) for key, row in saved.items()}
+
+
+def save(key, row, contacts=None):
+    """Writes one company. Given `contacts`, they replace the company's stored list; an empty list is also kept in the row, so
+    a company saved with no contacts and one saved with an empty list load back as they were."""
+    with db.transaction():
+        kept = {name: value for name, value in row.items() if name != 'contacts'}
+        db.put('companies', kept | dict(contacts=[]) if row.get('contacts') == [] else kept, _id=key)
+        if contacts is not None:
+            db.fill('contacts', contacts, _company=key)
 
 
 def keys(sponsor_rows=None):
@@ -87,7 +104,7 @@ def build(sponsor_rows, jobs, decisions, leads, saved, careers=(), sources=(), s
 
 def get(now=None):
     found = scored.current(now)
-    rows = build(read(sponsors.output()), found['feed']['jobs'], found['decisions'], found['leads'], read(path, {}), read(paths.config('careers.json')),
+    rows = build(read(sponsors.output()), found['feed']['jobs'], found['decisions'], found['leads'], load(), read(paths.config('careers.json')),
                  read(paths.config('sources.json')), importer.document('preferences', {}).get('schools', ()), now, found['queue'])
     network = people.colleagues(people.network())
     for row in rows:
@@ -97,7 +114,7 @@ def get(now=None):
 
 
 def attach(jobs, named=True):
-    key, saved, schools = keys(), read(path, {}), importer.document('preferences', {}).get('schools', ())
+    key, saved, schools = keys(), load(), importer.document('preferences', {}).get('schools', ())
     for job in jobs:
         job['referral'] = dict(referrals.summary(job['company'], saved.get(key(job.get('company')), {}).get('contacts', []), schools),
                                key=key(job.get('company')))
@@ -127,8 +144,7 @@ def post(url, item, now=None):
     now = now or datetime.now(timezone.utc)
     match = route.fullmatch(url)
     key = keys()(unquote(match[1]))
-    saved = read(path, {})
-    current = saved.get(key, {})
+    current = load().get(key, {})
     if not key or not isinstance(item, dict):
         return dict(error='unknown company'), 422
     if match[2] == 'drafts':
@@ -150,8 +166,8 @@ def post(url, item, now=None):
         return dict(error=f'target must be true or false and note text of at most {note_limit} characters'), 422
     if 'note' in changes:
         changes['note'] = changes['note'].strip()
-    saved[key] = current | changes | dict(version=current.get('version', 0) + 1, updated=now.isoformat())
-    resume.save_file(path, json.dumps(saved, ensure_ascii=False, indent=2).encode())
-    print('[companies.post]', key, 'target', saved[key].get('target', False), 'note', len(saved[key].get('note', '')),
-          'contacts', len(saved[key].get('contacts', [])), 'version', saved[key]['version'])
-    return saved[key], 200
+    saved = current | changes | dict(version=current.get('version', 0) + 1, updated=now.isoformat())
+    save(key, saved, changes.get('contacts'))
+    print('[companies.post]', key, 'target', saved.get('target', False), 'note', len(saved.get('note', '')),
+          'contacts', len(saved.get('contacts', [])), 'version', saved['version'])
+    return saved, 200

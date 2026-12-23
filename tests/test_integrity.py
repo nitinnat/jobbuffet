@@ -230,7 +230,7 @@ class Concurrent(Http):
             edited, noted = leads[f'lead-{n}'], leads[f'lead-{n + 20}']
             self.assertEqual((edited['notes'], edited['version'], noted['events'][-1]['note'], noted['version']), (f'note {n}', 2, f'event {n}', 2))
         self.assertEqual(sorted(json.loads(Path('opportunity-decisions.json').read_text())), sorted(f'posting-{n}' for n in range(20)))
-        self.assertEqual(sorted(row['note'] for row in json.loads(Path('companies.json').read_text()).values()),
+        self.assertEqual(sorted(row['note'] for row in db.keyed('companies').values()),
                          sorted(f'company {n}' for n in range(20)))
 
     def test_parallel_edits_of_one_version_let_exactly_one_through(self):

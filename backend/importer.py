@@ -139,7 +139,7 @@ def usage():
     keep('usage', read('llm-usage.json', {}))
 
 
-@moves('network', 'network.json', tables=('connections', 'conversations'))
+@moves('network', 'network.json', tables=('connections', 'conversations'), ported=True)
 def network():
     if found := read('network.json'):
         db.fill('connections', listed('network.json connections', found.pop('connections', [])))
@@ -147,12 +147,12 @@ def network():
         db.put_document('network', found)
 
 
-@moves('team-reads', 'people-reads.json', tables=('team_reads',))
+@moves('team-reads', 'people-reads.json', tables=('team_reads',), ported=True)
 def team_reads():
     keep('team_reads', read('people-reads.json', {}))
 
 
-@moves('companies', 'companies.json', tables=('companies', 'contacts'))
+@moves('companies', 'companies.json', tables=('companies', 'contacts'), ported=True)
 def companies():
     for key, row in read('companies.json', {}).items():
         contacts = row.pop('contacts', None)
@@ -160,7 +160,7 @@ def companies():
         db.fill('contacts', listed('companies.json contacts', contacts or []), _company=key)
 
 
-@moves('captures', 'captures.json', 'people-captures.json', tables=('captures',))
+@moves('captures', 'captures.json', 'people-captures.json', tables=('captures',), ported=True)
 def captures():
     for box, file in (('posting', 'captures.json'), ('people', 'people-captures.json')):
         db.fill('captures', listed(file, read(file, [])), _box=box)
@@ -175,7 +175,7 @@ def answers():
             db.put('answer_edits', dict(kind=kind, text=text), _id=key)
 
 
-@moves('prep', 'prep.json', 'prep-likely.json', tables=('prep_stories', 'prep_companies', 'prep_practice', 'prep_questions'))
+@moves('prep', 'prep.json', 'prep-likely.json', tables=('prep_stories', 'prep_companies', 'prep_practice', 'prep_questions'), ported=True)
 def prep():
     found = read('prep.json', {})
     for table in ('stories', 'companies', 'practice'):

@@ -9,10 +9,12 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'fakes'))
 
 import anthropic_api
+import db
 import drafts
 import judge
 import llm
 import pipeline
+import prep
 import test_prep
 
 OUTLINE = dict(situation='Search at Initech missed exact part codes across 40,000 documents.', task='I owned retrieval end to end.',
@@ -54,11 +56,11 @@ class Drafts(Polling):
     def test_a_draft_is_a_suggestion_that_saves_nothing(self):
         story = self.story('Owned RAG')
         self.request(f"/prep/stories/{story['id']}", dict(numbers='Recall 0.62 to 0.81 on 500 queries'))
-        saved = Path('prep.json').read_text()
+        saved = prep.load()
         self.assertTrue(self.overview()['llm'])
         found = self.draft(story['id'])
         self.assertEqual((found['state'], found['model'], found['fields']), ('done', 'fake-model', OUTLINE))
-        self.assertEqual(Path('prep.json').read_text(), saved)
+        self.assertEqual(prep.load(), saved)
         sent = self.calls[0]
         self.assertEqual(sent['purpose'], 'prep-outline')
         self.assertIn('<line>\nInitech, Senior Software Engineer · Jan 2020 – Present\nOwned RAG from ingestion to answers', sent['user'])
@@ -112,13 +114,21 @@ class Drafts(Polling):
         self.request('/prep/likely/i1', {})
         self.wait('/prep/likely/i1')
         self.assertEqual(len(self.calls), 2)
-        self.assertEqual(os.stat('prep-likely.json').st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat('jobbasaur.db').st_mode & 0o777, 0o600)
+
+    def test_likely_questions_survive_a_restart(self):
+        pipeline.save(test_prep.LEADS + [dict(id='i1', company='Initech', stage='Saved')])
+        self.request('/prep/likely/i1', {})
+        found = self.wait('/prep/likely/i1')
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(self.request('/prep/roles/i1')[1]['likely']['questions'], found['questions'])
 
     def test_fewer_than_five_questions_or_no_posting_text(self):
         self.answers['questions'] = QUESTIONS[:3]
         self.request('/prep/likely/i1', {})
         self.assertEqual(self.wait('/prep/likely/i1')['state'], 'failed')
-        self.assertFalse(Path('prep-likely.json').exists())
+        self.assertEqual(db.rows('prep_questions'), [])
         leads = test_prep.LEADS + [dict(id='lead-4', company='Hooli', title='Agent Engineer', stage='Saved', notes='PRIVATE note')]
         pipeline.save(leads)
         self.assertEqual((self.request('/prep/likely/lead-4', {})[0], self.request('/prep/roles/lead-4')[1]['text']), (422, False))

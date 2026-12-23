@@ -1,15 +1,14 @@
 import csv
 import io
-import json
 import re
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
-from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 import capture
 import companies
+import db
 import drafts
 import importer
 import judge
@@ -26,8 +25,6 @@ import store
 
 VERSION = 'team-v1'
 config = dict(people=50, headline=200, upload=64 << 20, unpacked=256 << 20, wait=7, nudges=2, keywords=6, recent=365, sequence=(2, 1, 2))
-reads = Path('people-reads.json')
-network_path = Path('network.json')
 route = re.compile(r'/people(?:/(role|read|drafts|people|outcome|claim|network)/([^/?]+)|/(parse))?')
 upload = '/people/import'
 profile = re.compile(r'https?://(?:[a-z]{2,3}\.)?linkedin\.com/in/([^/?#\s]+)/?(?:[?#]\S*)?', re.I)
@@ -82,10 +79,6 @@ org_patterns = [
 reports = re.compile(r'\breports? (?:directly )?(?:in)?to (?:the |our |a )?(?P<v>(?:[A-Z][\w&+/.-]*|of|AI|ML|,)(?: (?:[A-Z][\w&+/.-]*|of|AI|ML|&|,)){0,6})')
 title_parts = re.compile(r'(?:,| [-–—|] | \()\s*(?P<v>[^,()|–—]+?)\)?\s*$')
 level_words = re.compile(r'\b(?:senior|staff|principal|lead|sr\.?|jr\.?|junior|ii|iii|iv|i|remote|hybrid|us|usa|new grad|contract)\b', re.I)
-
-
-def read_json(path, default):
-    return json.loads(path.read_text()) if path.exists() else default
 
 
 def plain(value, limit):
@@ -158,14 +151,14 @@ def ai_read(job):
                 keywords=list(dict.fromkeys(plain(word, 40) for word in data['keywords'] if word.strip()))[:config['keywords']],
                 evidence=evidence[:240] if evidence and evidence.lower() in plain_text else '', source='ai', model=answer['model'])
     entry = dict(hash=digest(job), prompt=VERSION, at=datetime.now(timezone.utc).isoformat(), read=read)
-    with store.lock:
-        llm.save_private(reads, read_json(reads, {}) | {job['id']: entry})
+    with db.transaction():
+        db.put('team_reads', entry, _id=job['id'])
     print('[people.read]', job['id'], 'keywords', len(read['keywords']), 'team' if read['team'] else 'no team', answer['model'])
     return dict(read=read)
 
 
 def cached(job):
-    found = read_json(reads, {}).get(job['id'])
+    found = next(iter(db.rows('team_reads', 'WHERE _id = ?', job['id'])), None)
     return found['read'] if found and found['hash'] == digest(job) and found['prompt'] == VERSION else None
 
 
@@ -272,13 +265,16 @@ def parse(files):
 
 def keep(files, now):
     found = parse(files)
-    current = read_json(network_path, dict(connections=[], messages=[]))
+    current = network() or dict(connections=[], messages=[])
     kept = {key: found[key] if found[key] is not None else current.get(key, []) for key in ('connections', 'messages')}
     columns = bool(any(row['company'] for row in kept['connections']))
-    network = dict(kept, imported=now.isoformat(), companies=columns)
-    llm.save_private(network_path, network)
+    network_ = dict(kept, imported=now.isoformat(), companies=columns)
+    with db.transaction():
+        db.fill('connections', kept['connections'])
+        db.fill('conversations', kept['messages'])
+        db.put_document('network', dict(imported=network_['imported'], companies=columns))
     print('[people.import] connections', len(kept['connections']), 'conversations', len(kept['messages']), 'company column', columns)
-    return summary(network)
+    return summary(network_)
 
 
 def summary(network):
@@ -286,8 +282,21 @@ def summary(network):
                             companies=network['companies'])
 
 
+cache = {}
+
+
 def network():
-    return read_json(network_path, None)
+    """The imported network, or None before an import. Read again only when the stamp moves, so the pages that use it share
+    one load per import. Callers must not change what it returns."""
+    with db.reading():
+        found = importer.document('network')
+        key = db.file.absolute(), importer.stamp('network'), found
+        if cache.get('key') == key:
+            return cache['value']
+        value = None if found is None else found | dict(connections=db.rows('connections', 'ORDER BY _order'),
+                                                       messages=db.rows('conversations', 'ORDER BY _order'))
+        cache.update(key=key, value=value)
+    return value
 
 
 def employer_key():
@@ -457,7 +466,7 @@ def searches(company, read, background_):
 
 def saved_company(job):
     key = companies.keys()(job['company'])
-    return key, companies.read(companies.path, {}).get(key, {})
+    return key, companies.load().get(key, {})
 
 
 def strongest(states):
@@ -473,7 +482,7 @@ def state_of(contacts, role_id):
 
 def roles(now):
     rows = []
-    saved = companies.read(companies.path, {})
+    saved = companies.load()
     key = companies.keys()
     due = {row['lead']['id'] for row in followups(now)['due']}
     network_ = colleagues(network())
@@ -528,7 +537,7 @@ def nudge(entry):
 def followups(now):
     today = pipeline.local(now)
     found = dict(due=[], upcoming=[])
-    for company_key, saved in companies.read(companies.path, {}).items():
+    for company_key, saved in companies.load().items():
         for contact in saved.get('contacts', []):
             for role_id, entry in contact.get('roles', {}).items():
                 if when := nudge(entry):
@@ -620,11 +629,10 @@ def write(job, item, change, now):
     key, saved = saved_company(job)
     if item.get('version', 0) != saved.get('version', 0):
         return dict(error='changed elsewhere'), 409
-    every = companies.read(companies.path, {})
     contacts, note = change(saved.get('contacts', []))
-    every[key] = saved | dict(contacts=contacts, version=saved.get('version', 0) + 1, updated=now.isoformat())
-    resume.save_file(companies.path, json.dumps(every, ensure_ascii=False, indent=2).encode())
-    print('[people.write]', job['id'], key, note, 'contacts', len(contacts), 'version', every[key]['version'])
+    row = saved | dict(contacts=contacts, version=saved.get('version', 0) + 1, updated=now.isoformat())
+    companies.save(key, row, contacts)
+    print('[people.write]', job['id'], key, note, 'contacts', len(contacts), 'version', row['version'])
     return page(job, now), 200
 
 
@@ -708,7 +716,7 @@ def post(url, item, now=None):
     if kind == 'parse':
         return dict(people=parse_paste(item.get('text', '') if isinstance(item.get('text'), str) else '')), 200
     if kind == 'claim':
-        row = capture.taken(dict(id=key), now, capture.boxes['/capture/people'][0])
+        row = capture.taken(dict(id=key), now, 'people')
         return (claimed(row), 200) if row else (dict(error='no such capture'), 404)
     job = prep.posting(key)
     if not job:
@@ -755,14 +763,13 @@ def imported(name, data, now=None):
 @store.locked
 def migrate():
     """Contacts saved before people were ranked per role gain the fields capture and outcomes use."""
-    every = companies.read(companies.path, {})
     moved = 0
-    for saved in every.values():
-        for contact in saved.get('contacts', []):
-            if 'roles' not in contact:
-                contact.update({field: contact.get(field, default) for field, default in (('headline', ''), ('degree', ''), ('source', 'manual'))}, roles={})
-                moved += 1
-    if moved:
-        resume.save_file(companies.path, json.dumps(every, ensure_ascii=False, indent=2).encode())
+    for key, saved in companies.load().items():
+        stale = [contact for contact in saved.get('contacts', []) if 'roles' not in contact]
+        for contact in stale:
+            contact.update({field: contact.get(field, default) for field, default in (('headline', ''), ('degree', ''), ('source', 'manual'))}, roles={})
+        if stale:
+            companies.save(key, saved, saved['contacts'])
+            moved += len(stale)
     print('[people.migrate]', moved, 'contacts migrated')
     return moved

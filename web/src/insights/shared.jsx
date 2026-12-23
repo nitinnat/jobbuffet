@@ -1,3 +1,5 @@
+import Info from '../Info'
+
 export const money = (value) => (value == null ? '—' : '$' + Math.round(value).toLocaleString('en-US'))
 export const short = (value) => (value == null ? '—' : `$${Math.round(value / 1000)}K`)
 export const signed = (value) => (value == null ? '—' : (value < 0 ? '−' : '+') + money(Math.abs(value)))
@@ -6,10 +8,10 @@ export const rolesIn = (filters) => `#roles?${new URLSearchParams(filters)}`
 
 export function Heading({ id, title, note }) {
   return (
-    <div id={id} className="flex scroll-mt-16 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-8 pb-3">
-      <h2 className="text-heading font-black tracking-[-0.03em]">{title}</h2>
-      {note && <p className="max-w-[70ch] text-[12px] text-muted">{note}</p>}
-    </div>
+    <h2 id={id} className="scroll-mt-16 pt-8 pb-3 text-heading font-black tracking-[-0.03em]">
+      {title}
+      {note && <Info label={title}>{note}</Info>}
+    </h2>
   )
 }
 

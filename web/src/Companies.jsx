@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Info from './Info'
 import { get, post, useProfile, useResource, useSponsored } from './api'
 import Known from './Known'
 import { Notice, input } from './Modal'
@@ -402,7 +403,7 @@ function Headlines({ company, dossier, onBackground }) {
         <Label>Money</Label>
         {!dossier ? (
           <>
-            <p className="mt-2 text-muted">Funding and filings come from the background check.</p>
+            <p className="mt-2 text-muted">Not checked yet</p>
             {later}
           </>
         ) : (
@@ -418,7 +419,7 @@ function Headlines({ company, dossier, onBackground }) {
         <Label>Recent</Label>
         {!dossier ? (
           <>
-            <p className="mt-2 text-muted">Press, launches and layoffs come from the background check.</p>
+            <p className="mt-2 text-muted">Not checked yet</p>
             {later}
           </>
         ) : recent.length ? (
@@ -616,7 +617,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                   className={`${input} resize-y leading-[1.5]`}
                 />
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-meta text-muted">{note !== company.note ? 'Unsaved changes' : 'Kept on this computer only.'}</span>
+                  <span className="text-meta text-muted">{note !== company.note && 'Unsaved changes'}</span>
                   <Button type="submit" variant="quiet" disabled={note === company.note}>
                     Save notes
                   </Button>
@@ -857,10 +858,10 @@ export default function Companies() {
           <Tile className="mb-3 animate-rise">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">Companies</h1>
-                <p className="mt-0.5 text-muted">
-                  {plural(rows.length, 'employer')} · {rows.filter(flags.roles[1]).length} with open roles · {count(rows.filter((company) => company.target).length)} starred
-                </p>
+                <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">
+                  Companies
+                  <Info label="the shortlist">Your shortlist holds the companies you star, then {sponsored ? 'strong sponsors' : 'employers'} with open roles or a careers search.</Info>
+                </h1>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="relative min-w-0 flex-1 basis-full sm:basis-64 lg:flex-none">
@@ -944,12 +945,10 @@ export default function Companies() {
             </div>
           </Tile>
 
-          <p role="status" className="mb-3 flex items-baseline gap-3 px-1 text-[12px] text-muted">
+          <p role="status" className={words || filtered ? 'mb-3 flex items-baseline gap-3 px-1 text-[12px] text-muted' : 'sr-only'}>
             {words
               ? `${shown.length} ${shown.length === 1 ? 'company' : 'companies'} matching “${query.trim()}”`
-              : view === 'targets'
-                ? `${shown.length} of ${targets.length} on your shortlist: starred companies, then ${sponsored ? 'strong sponsors' : 'employers'} with open roles or a careers search`
-                : `${shown.length} of ${rows.length} employers from ${sponsored ? 'the sponsor data' : 'the company list'}, the feed and your pipeline`}
+              : `${shown.length} of ${view === 'targets' ? targets.length : rows.length} companies`}
             {filtered && (
               <button
                 onClick={() => {

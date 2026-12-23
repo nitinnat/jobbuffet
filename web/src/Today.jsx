@@ -12,7 +12,7 @@ import Tailor from './Tailor'
 import Tiles from './Tiles'
 import Toasts from './Toast'
 import { rounds } from './stages'
-import { counted, number, terms } from './terms'
+import { number } from './terms'
 import { BigNumber, Button, Label, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
@@ -251,9 +251,6 @@ export default function Today() {
         <Tile as="a" href="#find" className="flex flex-col transition-colors hover:bg-page">
           <Label as="h2">New since yesterday</Label>
           {today.loading ? <div className="skeleton mt-2 h-10 w-16" /> : <BigNumber value={number(today.data?.fresh)} size="md" className="mt-2" />}
-          <span title={terms.feed[1]} className="mt-auto pt-2 text-meta text-muted">
-            of {counted(today.data?.scanned, 'feed')}
-          </span>
         </Tile>
         <Tile tone={next ? 'interview' : 'neutral'} className="flex flex-col">
           <Label as="h2">Next interview</Label>
@@ -270,19 +267,17 @@ export default function Today() {
               </a>
             </>
           ) : (
-            <p className="mt-2 text-muted">None scheduled. Log rounds on a role in Applications.</p>
+            <p className="mt-2 text-muted">None scheduled</p>
           )}
         </Tile>
         <Tile tone={replies.length ? 'people' : 'neutral'} className="flex flex-col max-sm:col-span-2">
           <Label as="h2">Replies waiting</Label>
           <BigNumber value={followups.loading ? '–' : replies.length} size="md" className="mt-2" />
-          {replies.length > 0 ? (
+          {replies.length > 0 && (
             <a href={`#applications?lead=${encodeURIComponent(replies[0].lead.id)}`} className="tap mt-auto truncate pt-2 text-meta font-bold underline underline-offset-2">
               {replies[0].lead.company} recruiter
               {replies.length > 1 && ` +${replies.length - 1}`}
             </a>
-          ) : (
-            <span className="mt-auto pt-2 text-meta text-muted">No recruiter waiting on you</span>
           )}
         </Tile>
       </div>

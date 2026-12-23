@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Info from './Info'
 import { get, importNetwork, post, useResource } from './api'
 import { connections } from './Known'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
@@ -77,14 +78,14 @@ function Dot({ className }) {
 }
 
 export function Summary({ overview }) {
-  const { roles, network } = overview
+  const { roles } = overview
   const referred = roles.filter((role) => ['agreed', 'referred'].includes(role.status)).length
   const asked = roles.reduce((sum, role) => sum + role.asked, 0)
   const due = roles.filter((role) => role.due).length
+  if (!referred && !asked && !due) return null
   return (
     <p className="text-meta text-muted">
       <b className="text-ink">{referred}</b> of {plural(roles.length, 'role')} referred · <b className="text-ink">{asked}</b> asks waiting · <b className="text-ink">{due}</b> follow-ups due
-      {network ? ` · ${connections(network.connections)} and ${network.messages.toLocaleString('en-US')} conversations imported ${short(network.imported)}` : ' · LinkedIn export not imported'}
     </p>
   )
 }
@@ -120,7 +121,7 @@ function TeamRead({ role, reload }) {
     : !role.llm
       ? (
           <>
-            Read from the posting’s own words. An AI read is off: turn it on in{' '}
+            Turn on AI for a fuller read, in{' '}
             <a href="#settings" className={link}>
               Settings
             </a>
@@ -333,8 +334,7 @@ function Plan({ role, onOutcome }) {
         <div className="mt-3 rounded-xl bg-page px-4 py-6 text-center">
           <p className="font-semibold">No one picked to ask at {role.company} yet</p>
           <p className="mx-auto mt-1 max-w-[46ch] text-[12.5px] text-muted">
-            {role.nearby.length ? 'Add people you know from the list above, or open' : 'Open'} a search in Find people, then paste
-            their profile links under Add people. Each person is ranked for this role.
+            {role.nearby.length ? 'Add someone from the list above, or paste' : 'Search LinkedIn, then paste'} a profile link under Add people.
           </p>
         </div>
       ) : winner ? (
@@ -367,8 +367,10 @@ function Plan({ role, onOutcome }) {
 function Searches({ role }) {
   return (
     <Card>
-      <h3 className="text-[14px] font-semibold">Find people</h3>
-      <p className="mt-1 text-[12.5px] text-muted">Opens LinkedIn in your browser. This app never contacts LinkedIn.</p>
+      <h3 className="text-[14px] font-semibold">
+        Search LinkedIn
+        <Info label="these searches">They open LinkedIn in your browser. This app never contacts LinkedIn itself.</Info>
+      </h3>
       {groups.map(([group, title]) => {
         const links = role.searches.filter((search) => search.group === group)
         return (
@@ -534,8 +536,15 @@ function Network({ role, onImported }) {
       </h3>
       <p className="mt-1 text-[12.5px] text-muted">
         {network
-          ? `${network.connections.toLocaleString('en-US')} connections and ${network.messages.toLocaleString('en-US')} conversations mark who you know and who you have messaged. Only names, profile links and dates are kept, on this computer.`
-          : 'LinkedIn can send you a file of your connections (Settings & Privacy, Data privacy, Get a copy of your data). Pick Connections and Messages, and when the email comes, choose the zip here. Only names, profile links and dates are kept, on this computer.'}
+          ? `${network.connections.toLocaleString('en-US')} connections · ${network.messages.toLocaleString('en-US')} conversations`
+          : (
+              <>
+                Mark people you already know with a file from LinkedIn.{' '}
+                <a href="#settings/data" className={link}>
+                  How to get it
+                </a>
+              </>
+            )}
       </p>
       <label className={`${quiet} mt-3 inline-flex cursor-pointer items-center gap-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink`}>
         {state?.busy ? 'Importing…' : network ? 'Import a newer export' : 'Choose the export'}
@@ -544,7 +553,7 @@ function Network({ role, onImported }) {
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      {network && !network.companies && <p className="mt-3 text-[12px] text-muted">This export doesn’t say where people work (LinkedIn stopped including it on December 20, 2026), so connections are matched to people you add here by profile link and name.</p>}
+      {network && !network.companies && <p className="mt-3 text-[12px] text-muted">This file doesn’t say where people work, so connections are matched only to people you add here.</p>}
     </Card>
   )
 }

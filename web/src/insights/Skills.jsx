@@ -1,4 +1,5 @@
 import { Label, Tile } from '../ui/bento'
+import Info from '../Info'
 
 function Status({ row }) {
   if (row.covered == null) return <span className="text-[11px] text-muted">Not catalogued</span>
@@ -21,11 +22,12 @@ export default function Skills({ skills }) {
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
       <Tile className="lg:col-span-8">
-        <Label as="h3">Most asked for</Label>
-        <p className="mt-0.5 text-[12px] text-muted">
-          Requirement lines of your {skills.postings} top-scored postings, with{' '}
-          {skills.source === 'resume' ? 'coverage checked against your master résumé' : 'the skills catalog standing in until there is a master résumé'}
-        </p>
+        <Label as="h3">
+          Most asked for
+          <Info label="most asked for">
+            From the requirements of your {skills.postings} top-scored postings, checked against {skills.source === 'resume' ? 'your master résumé' : 'the skills catalog until there is a master résumé'}.
+          </Info>
+        </Label>
         <div className="mt-4 grid gap-x-8 sm:grid-cols-2">
           {[skills.rows.slice(0, half), skills.rows.slice(half)].map((rows, column) => (
             <ol key={column} start={column * half + 1} className="flex flex-col">
@@ -48,10 +50,7 @@ export default function Skills({ skills }) {
         </div>
       </Tile>
       <Tile className="flex flex-col lg:col-span-4">
-        <Label as="h3">Learn next</Label>
-        <p className="mt-0.5 text-[12px] text-muted">
-          Asked often, missing from {skills.source === 'resume' ? 'your résumé' : 'your background in the catalog'}. If you have the skill, add it to your résumé; if not, practise it.
-        </p>
+        <Label as="h3">Asked for, not on your résumé</Label>
         {skills.learn.length ? (
           <ol className="mt-3 flex flex-col gap-3">
             {skills.learn.map((row, index) => (

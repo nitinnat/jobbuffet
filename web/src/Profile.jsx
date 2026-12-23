@@ -42,8 +42,7 @@ export default function Profile() {
         Raw profile file
       </h2>
       <p className="mt-1 max-w-[62ch] text-muted">
-        Everything in profile.json, including the title patterns, role tags and what the AI fit read is told about the work you want. The
-        same fields as Profile &amp; targets, plus the rest. Kept on this computer, never committed.
+        Every field, including ones Profile &amp; targets doesn’t show.
         {!found.saved && ' You are on the shipped generic profile until you save your own.'}
       </p>
       <form onSubmit={save} className="mt-3">

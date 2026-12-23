@@ -187,10 +187,9 @@ export default function Vet() {
       ) : (
         <Card className="flex min-h-64 flex-col justify-center text-center">
           <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
-          <p className="text-[15px] font-semibold">A visual dossier in about half a minute</p>
+          <p className="text-[15px] font-semibold">Check a company in about half a minute</p>
           <p className="mx-auto mt-1 max-w-[56ch] text-muted">
-            Trust checks on the sender and the domain, SEC filings and funding, press and Hacker News, GitHub activity, and what this app already knows:{' '}
-            {sponsored && 'H-1B filings, '}open roles and your connections.
+            Trust checks, funding, press{sponsored && ', H-1B filings'} and who you know there.
           </p>
         </Card>
       )}

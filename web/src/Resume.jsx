@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Info from './Info'
 import { get, useResource } from './api'
 import Modal, { Close } from './Modal'
 import { short } from './stages'
@@ -22,7 +23,7 @@ const lineLink = (item, violation) => {
 const images = (item, length) =>
   item.key === 'master' ? get('/document').then((master) => [master.image]) : get(`${source(item, length)}&preview=1`)
 const pages = (count) => `${count} ${count === 1 ? 'page' : 'pages'}`
-const issues = (gate) => `${gate.violations.length} gate ${gate.violations.length === 1 ? 'issue' : 'issues'}`
+const issues = (gate) => `${gate.violations.length} ${gate.violations.length === 1 ? 'problem' : 'problems'} to fix`
 // the targets' tiles take the bento colours in turn, as on the phone mockup
 const tones = ['progress', 'neutral', 'people', 'interview']
 const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -62,7 +63,7 @@ function Preview({ item, onClose }) {
           <Close onClick={onClose} />
         </header>
         <div className="flex flex-col gap-4 overflow-y-auto bg-page p-4 sm:p-6">
-          {failed ? <p className="py-16 text-center text-muted">No preview while this version fails the gate.</p> : <Pages images={found} label={item.name} stale={loading} />}
+          {failed ? <p className="py-16 text-center text-muted">No preview until this version’s problems are fixed.</p> : <Pages images={found} label={item.name} stale={loading} />}
         </div>
       </div>
     </Modal>
@@ -103,7 +104,7 @@ function Item({ item, marked, onPreview, onEdit }) {
         className="group relative block h-[230px] overflow-hidden rounded-[12px] bg-page px-7 pt-6 max-sm:hidden"
       >
         {failed ? (
-          <span className="flex h-full items-center justify-center pb-6 text-muted">No preview while the gate fails</span>
+          <span className="flex h-full items-center justify-center pb-6 text-muted">No preview until its problems are fixed</span>
         ) : found ? (
           <img
             src={`data:image/png;base64,${found[0]}`}
@@ -170,14 +171,11 @@ function Item({ item, marked, onPreview, onEdit }) {
   )
 }
 
-function Heading({ id, title, note }) {
+function Heading({ id, title }) {
   return (
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h2 id={id} className="text-heading font-black tracking-[-0.03em]">
-        {title}
-      </h2>
-      {note && <p className="max-w-[62ch] text-meta text-muted">{note}</p>}
-    </div>
+    <h2 id={id} className="mb-3 text-heading font-black tracking-[-0.03em]">
+      {title}
+    </h2>
   )
 }
 
@@ -187,7 +185,7 @@ function Overview({ library, editing, onEdit }) {
     <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:flex lg:gap-3">
       <Tile tone="decide" className="col-span-2 flex flex-col sm:col-span-3 lg:w-[34%] lg:flex-none">
         <Label as="h2">Master · v{master.version}</Label>
-        <p className="mt-2 text-heading leading-tight font-black tracking-[-0.03em]">{master.gate.passed ? 'Passes the gate ✓' : issues(master.gate)}</p>
+        <p className="mt-2 text-heading leading-tight font-black tracking-[-0.03em]">{master.gate.passed ? 'Passes every check ✓' : issues(master.gate)}</p>
         <p className="mt-1 text-[#c8c8c2]">
           Published {short(master.created)} · {pages(master.pages)}
         </p>
@@ -239,7 +237,7 @@ function Copies({ library }) {
   if (!copies.data?.length) return null
   return (
     <section aria-labelledby="copies-title" className="mt-8">
-      <Heading id="copies-title" title="Copies for roles" note="A target edited for one posting. Downloads and “I applied” for that role use the copy." />
+      <Heading id="copies-title" title="Copies for roles" />
       <Tile className="py-2 sm:py-2">
         <ul className="divide-y divide-tile-line">
           {copies.data.map((entry) => (
@@ -302,14 +300,13 @@ export default function Resume() {
   return (
     <>
       <div className="pt-4 pb-4">
-        <h1 className="text-[26px] leading-tight font-black tracking-[-0.03em]">Résumé</h1>
-        <p className="mt-1 max-w-[70ch] text-muted">
-          {copy && master
-            ? `${name} is built from master v${master.version}. Your edits sit on top of it: lines you leave alone follow the master, and a line you both changed is flagged for you to choose.`
-            : master
-              ? 'Every change is checked against the gate, and publishing makes a new master version that each target is rebuilt from. Pick a target to edit its own lines.'
-              : 'One master and the targets built from it.'}
-        </p>
+        <h1 className="text-[26px] leading-tight font-black tracking-[-0.03em]">
+          Résumé
+          <Info label="the master and targets">
+            Every target is built from the master résumé. Publishing the master rebuilds them; lines you edited on a target stay, and one you changed in both is flagged for
+            you to choose.
+          </Info>
+        </h1>
       </div>
       {library.data?.length > 0 && <Overview library={library.data} editing={editing} onEdit={edit} />}
       {notice && (
@@ -333,7 +330,7 @@ export default function Resume() {
       <Versions key={`versions-${editing}`} copy={copy} stamp={stamp} onRestored={restored} />
       {library.data?.length !== 0 && (
         <div className="mt-8">
-          <Heading title="Targets" note="Each is the master tailored for one kind of role, with the edits you published for it. Preview and download them here." />
+          <Heading title="Targets" />
         </div>
       )}
       {library.error ? (

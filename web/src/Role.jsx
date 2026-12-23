@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import Info from './Info'
 import { undoWindow, useVerdicts } from './actions'
 import { post, useResource, useSponsored } from './api'
 import Connections from './Connections'
@@ -84,8 +85,10 @@ function Overview({ job }) {
         </ul>
       </Tile>
       <Tile>
-        <Label as="h2">Score breakdown</Label>
-        <p className="mt-1 mb-3 text-meta text-muted">{explained}</p>
+        <Label as="h2" className="mb-3">
+          Score breakdown
+          <Info label="the match score">{explained}</Info>
+        </Label>
         <Breakdown job={job} columns="grid-cols-1 sm:grid-cols-2" />
       </Tile>
       {sponsored && (

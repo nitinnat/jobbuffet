@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Info from '../Info'
 import { post } from '../api'
 import { label, money, signed } from './shared'
 import { Label, Tile } from '../ui/bento'
@@ -84,8 +85,10 @@ function Offers({ inputs, setInputs, results, reference, saving }) {
   const baseline = reference.places[reference.baseline].label
   return (
     <Tile className="lg:col-span-7">
-      <Label as="h3">Compare offers</Label>
-      <p className="mt-0.5 text-[12px] text-muted">Annual figures. Equity is the grant’s value spread over its vesting years; the sign-on counts in year one only.</p>
+      <Label as="h3">
+        Compare offers
+        <Info label="how offers compare">Yearly figures. Equity is the grant spread over its vesting years; the sign-on counts in year one only.</Info>
+      </Label>
       <div className={`mt-4 grid gap-4 sm:grid-cols-2 ${saving ? 'opacity-90' : ''}`}>
         {offers.map((offer, index) => {
           const result = done[index]
@@ -147,7 +150,6 @@ function Move({ inputs, setInputs, results, reference }) {
   return (
     <Tile className="flex flex-col lg:col-span-5">
       <Label as="h3">Relocation break-even</Label>
-      <p className="mt-0.5 text-[12px] text-muted">How long a move takes to pay for itself, counting tax and the price level of each place.</p>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Place name="From" value={move.from} places={places} onChange={(value) => set('from', value)} />
         <Place name="To" value={move.to} places={places} onChange={(value) => set('to', value)} />

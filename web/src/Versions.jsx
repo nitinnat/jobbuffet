@@ -69,12 +69,12 @@ function Impact({ version, latest, onRestore, onClose }) {
           ) : failing.length === 0 ? (
             <p className="flex items-center gap-2 text-[12.5px]">
               <i className="size-1.5 rounded-full bg-lime" />
-              Every target still passes the gate with v{version.number}.
+              Every target still passes every check with v{version.number}.
             </p>
           ) : (
             <>
               <p role="alert" className="font-semibold text-amber-900">
-                {count(failing.length, 'target')} would fail the gate and lose {failing.length === 1 ? 'its' : 'their'} downloads: {failing.length === 1 ? 'it cites' : 'they cite'} facts v
+                {count(failing.length, 'target')} would fail a check and lose {failing.length === 1 ? 'its' : 'their'} downloads: {failing.length === 1 ? 'it cites' : 'they cite'} facts v
                 {version.number} doesn’t have.
               </p>
               <ul className="mt-3 space-y-3">
@@ -147,7 +147,7 @@ export default function Versions({ stamp, onRestored, copy }) {
               text: `Restored v${version.number} as v${saved.number}. It is the master now.`,
               detail: align
                 ? `${saved.aligned.length ? `Updated ${count(saved.aligned.length, 'target')} to its wording.` : 'No target could be updated automatically.'} Check the targets below.`
-                : failing && `${count(failing, 'target')} now ${failing === 1 ? 'fails' : 'fail'} the gate and can’t be downloaded. Each one below links to the lines to fix.`,
+                : failing && `${count(failing, 'target')} now ${failing === 1 ? 'fails' : 'fail'} a check and can’t be downloaded. Each one below links to the lines to fix.`,
               warn: !align && Boolean(failing),
             })
           setNotice({
@@ -181,7 +181,7 @@ export default function Versions({ stamp, onRestored, copy }) {
         <p className="mr-auto text-[12px] text-muted sm:mr-0 sm:ml-auto">
           {copy && !versions.loading && !versions.error && !history.length
             ? 'No edits published yet. This is the generated version.'
-            : 'Restoring publishes the old copy as a new version. Nothing is deleted.'}
+            : ''}
         </p>
         {copy && latest > 0 && (
           <button

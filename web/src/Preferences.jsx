@@ -97,11 +97,10 @@ export function WorkAuthorization() {
   return (
     <Tile aria-labelledby="work-title">
       <Heading id="work-title" title="Work authorization">
-        Decides whether sponsorship matters: which roles a no-sponsorship line rules out, whether sponsor evidence counts, and the wording in
-        answers, replies and prep. Until it is set, the app assumes you need no sponsorship.
+        {!value.status && 'Until you choose one, the app assumes you need no sponsorship.'}
       </Heading>
       <div className="mt-3">
-        <Row label={<>Status <Status state={state?.state} className="ml-2" /></>} hint={status && `What an employer must do: ${status.employer}`}>
+        <Row label={<>Status <Status state={state?.state} className="ml-2" /></>} name="status" hint={status && `What an employer must do: ${status.employer}`}>
           <select
             value={value.status}
             onChange={(event) => set({ status: event.target.value }).catch(() => {})}
@@ -141,13 +140,13 @@ export function Routine() {
     <Tile aria-labelledby="routine-title">
       <Heading id="routine-title" title="Routine" />
       <div className="mt-3">
-        <Row label="Daily goal" hint="Applications a day. Today tracks it and an apply sprint stops when it is met.">
+        <Row label="Applications a day">
           <AutoInput label="Daily application goal" value={stored.goal ?? 5} format={String} parse={whole} save={(goal) => preferences.save({ goal })} inputMode="numeric" className="max-w-24 tabular-nums" />
         </Row>
-        <Row label="Follow up after" hint="Days without a reply before the first follow-up reminder. The second comes at twice that.">
+        <Row label="Days before a follow-up" hint="With no reply after this many days you get a reminder, and a second one at twice that.">
           <AutoInput label="Days before a follow-up" value={stored.followUpDays ?? 7} format={String} parse={whole} save={(followUpDays) => preferences.save({ followUpDays })} inputMode="numeric" className="max-w-24 tabular-nums" />
         </Row>
-        <Row label="Schools" hint="Referral search adds an alumni link for each, up to 5.">
+        <Row label="Schools" hint="Adds an alumni search for each to Who to ask, up to 5.">
           <AutoInput
             label="Schools, separated by commas"
             value={stored.schools ?? []}
@@ -170,9 +169,7 @@ export function Answers() {
   const answers = preferences.data.answers ?? {}
   return (
     <Tile aria-labelledby="answers-title">
-      <Heading id="answers-title" title="Form answers">
-        Shown with Copy in the tailoring panel for every role. A blank work-authorization answer uses the suggested wording.
-      </Heading>
+      <Heading id="answers-title" title="Form answers" />
       <div className="mt-4 grid gap-3">
         {questions.data.map((item) => (
           <label key={item.key} className="block">
@@ -198,7 +195,7 @@ export function SecContact() {
   const preferences = usePreferences()
   if (!preferences.data) return <Loading what="the SEC contact" retry={preferences.retry} error={preferences.error} />
   return (
-    <Row label="SEC contact" hint="SEC EDGAR asks every automated client for a name and email. Vet sends it only to sec.gov; empty turns SEC lookups off.">
+    <Row label="SEC contact" note="Sent only to sec.gov, which asks for a name and email. Leave it empty to turn SEC lookups off.">
       <AutoInput
         label="SEC contact"
         value={preferences.data.secContact}

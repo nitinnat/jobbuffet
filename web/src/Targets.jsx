@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Info from './Info'
 import { post, reloadProfile, reloadSetup, useProfile, useSetup } from './api'
 import { input } from './Modal'
 import { AutoInput, FieldError, Status, useQueue } from './Saved'
@@ -14,12 +15,15 @@ export function money(text) {
   return amount < 1000 ? amount * 1000 : amount
 }
 
-export function Row({ label, hint, children }) {
+export function Row({ label, name, hint, note, children }) {
   return (
     <div className="border-t border-line py-4 first:border-t-0 sm:grid sm:grid-cols-[190px_1fr] sm:gap-6">
       <div>
-        <p className="font-medium">{label}</p>
-        {hint && <p className="mt-0.5 text-[12px] text-muted">{hint}</p>}
+        <p className="font-medium">
+          {label}
+          {hint && <Info label={name ?? label}>{hint}</Info>}
+        </p>
+        {note && <p className="mt-0.5 text-[12px] text-muted">{note}</p>}
       </div>
       <div className="mt-2.5 min-w-0 sm:mt-0">{children}</div>
     </div>
@@ -125,9 +129,8 @@ export default function Targets() {
           Change the kind of work with the setup wizard
         </a>
       </div>
-      <p className="mt-1 max-w-[62ch] text-muted">Decides which roles reach your queue and how they rank. Each change saves on its own.</p>
       <div className="mt-3">
-        <Row label={<>Where {status('markets')}</>} hint={`A higher weight ranks a place’s roles higher; 0 keeps them but ranks them lowest. The AI fit read is told your places too.`}>
+        <Row label={<>Where {status('markets')}</>} name="where" hint="A higher number ranks that place’s roles higher. 0 keeps them, ranked lowest.">
           <ul className="flex flex-col gap-1.5">
             {profile.remote && <Weight key={`Remote${profile.remote.weight}`} name="Remote (US)" value={profile.remote.weight} onSave={(weight) => save('markets', { remote: weight }).catch(() => {})} onRemove={() => save('markets', { remote: null }).catch(() => {})} />}
             {markets.map((market, index) => (
@@ -151,7 +154,7 @@ export default function Targets() {
           {problem('markets')}
           {problem('remote')}
         </Row>
-        <Row label={<>Role families {status('families')}</>} hint="The kinds of role you want most rank highest. The others still show, lower down.">
+        <Row label={<>Role families {status('families')}</>} name="role families" hint="The ones you pick rank highest. The others still show, lower down.">
           <div role="group" aria-label="Role families" className="flex flex-wrap gap-1.5">
             {profile.roles.families.map(({ name }) => {
               const on = core.includes(name)
@@ -170,7 +173,7 @@ export default function Targets() {
           </div>
           {problem('families')}
         </Row>
-        <Row label={<>Level {status('level')}</>} hint="Titles above it count as a stretch; junior titles rank lowest.">
+        <Row label={<>Level {status('level')}</>} name="level" hint="Titles above it count as a stretch; junior titles rank lowest.">
           <Segmented
             label="Level"
             value={level}
@@ -180,7 +183,7 @@ export default function Targets() {
           {!level && <p className="mt-1.5 text-[12px] text-muted">Now: {profile.level.label}, set in the raw profile.</p>}
           {problem('level')}
         </Row>
-        <Row label="Pay" hint="Base salary, USD a year. Roles that pay below the floor rank lower, and recruiter messages under it are flagged.">
+        <Row label="Base pay, USD a year" name="pay" hint="Roles that pay below the floor rank lower, and recruiter messages under it are flagged.">
           <div className="grid max-w-md gap-3 sm:grid-cols-2">
             {[
               ['target', 'Target'],
@@ -203,7 +206,7 @@ export default function Targets() {
             ))}
           </div>
         </Row>
-        <Row label={<>Never show {status('blockedCompanies')}</>} hint="Roles at these companies never reach your queue.">
+        <Row label={<>Never show {status('blockedCompanies')}</>}>
           <div className="flex flex-wrap gap-1.5">
             {profile.blockedCompanies.map((name) => (
               <span key={name} className="inline-flex items-center gap-1 rounded-full bg-page py-1 pr-1 pl-3 text-[12px] font-medium">

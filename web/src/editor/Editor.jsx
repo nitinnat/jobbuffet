@@ -315,7 +315,7 @@ function Publish({ number, base, doc, copy, name, onClose, onDone, onStale }) {
     post(copy ? '/document/copy' : '/document', { ...copy, base: number, label: label.trim(), document: doc, requestId: request }).then(onDone, (error) =>
       error.status === 409
         ? onStale()
-        : setState({ error: error.body?.violations ?? ['Couldn’t publish. Check the gate and try again.'] }),
+        : setState({ error: error.body?.violations ?? ['Couldn’t publish. Fix what is flagged and try again.'] }),
     )
   }
   return (
@@ -610,7 +610,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       : !current
       ? 'Checking the draft…'
       : issueCount
-        ? `Fix ${issueCount} gate ${issueCount === 1 ? 'issue' : 'issues'} to publish`
+        ? `Fix ${issueCount} ${issueCount === 1 ? 'problem' : 'problems'} to publish`
         : check.problem
           ? check.problem
           : check.room < 0
@@ -759,12 +759,12 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
               >
                 <i className="size-1.5 rounded-full bg-amber-500" />
                 {issueCount}
-                <span className="max-sm:sr-only">gate {issueCount === 1 ? 'issue' : 'issues'}</span>
+                <span className="max-sm:sr-only">{issueCount === 1 ? 'problem' : 'problems'}</span>
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap">
                 <i className="size-1.5 rounded-full bg-lime" />
-                <span className="max-sm:sr-only">Passes gate</span>
+                <span className="max-sm:sr-only">Checks passed</span>
               </span>
             )}
             <span className={dirty ? 'contents' : 'lg:hidden'}>

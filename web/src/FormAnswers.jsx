@@ -12,7 +12,6 @@ export default function FormAnswers() {
       <h3 id="form-answers-title" className={heading}>
         Form answers
       </h3>
-      <p className="mt-1 text-[12px] text-muted">The questions every application form asks. Copy each into the form.</p>
       {error ? (
         <p role="alert" className="mt-3 text-[12.5px] text-muted">
           Couldn’t load the form answers.{' '}

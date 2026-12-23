@@ -32,7 +32,6 @@ function Settings({ visa, onClose, i140 = true }) {
         <h2 id="visa-dates" className="text-[14px] font-semibold">
           Visa dates
         </h2>
-        <p className="mt-1 text-[12px] text-muted">Kept in preferences.json on this computer. Never committed.</p>
         {i140 && (
           <label className="mt-4 block font-medium">
             I-140 approval date

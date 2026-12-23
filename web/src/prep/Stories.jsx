@@ -90,7 +90,7 @@ function Editor({ story, prep, save, ai, setAi }) {
           <h3 className={`mb-3 ${heading}`}>Themes this story answers</h3>
           {suggestions.length > 0 && (
             <div className="mb-3 rounded-xl bg-amber-50/60 px-3 py-2.5 ring-1 ring-amber-200/70">
-              <p className="text-[12px] text-amber-900">Guessed from the wording. A guess counts for nothing until you accept it.</p>
+              <p className="text-[12px] text-amber-900">Suggested. Click to add.</p>
               <ul aria-label="Suggested themes" className="mt-2 flex flex-wrap gap-1.5">
                 {suggestions.map((theme) => (
                   <li key={theme.key} className="flex items-center rounded-full border border-dashed border-amber-400 bg-white text-[12px] font-medium">
@@ -301,7 +301,7 @@ function Add({ save }) {
       }}
     >
       <label className="block text-[12px] text-muted" htmlFor="own-story">
-        A conflict, a failure or a mentoring story is rarely on the résumé. Add it here.
+        A story that isn’t on your résumé
       </label>
       <div className="mt-2 flex gap-2">
         <input id="own-story" required maxLength={400} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="One line that names the story" className={input} />

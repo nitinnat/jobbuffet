@@ -1,5 +1,5 @@
 import { useResource, useSponsored } from '../api'
-import { counted, terms } from '../terms'
+import Info from '../Info'
 import { Arrow, Failure } from '../ui'
 import Calculators from './Calculators'
 import Community from './Community'
@@ -15,7 +15,6 @@ const sections = [
   ['calculators', 'Calculators'],
   ['skills', 'Skills'],
 ]
-const count = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const percent = (rate) => `${+(rate * 100).toFixed(3)}%`
 const top = (brackets) => (brackets.length ? `${percent(brackets[0][1])}–${percent(brackets.at(-1)[1])}` : 'None on wages')
 
@@ -82,7 +81,15 @@ function Numbers({ data }) {
     <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {tiles.map(([tone, name, value, href, more]) => (
         <Tile key={name} tone={tone} className="flex min-h-[132px] flex-col">
-          <Label as="h2">{name}</Label>
+          <Label as="h2">
+            {name}
+            {tone === 'decide' && (
+              <Info label={name}>
+                Open roles the ranking can pick from: not saved, applied to or passed, not a manager role{sponsored && ', not at an employer on record as not sponsoring'}, posted in
+                the last 90 days, with duplicates grouped.
+              </Info>
+            )}
+          </Label>
           <BigNumber value={value} className="mt-auto pt-3" />
           {href && (
             <a href={href} className="mt-2 self-start font-bold underline underline-offset-2">
@@ -114,7 +121,6 @@ export default function Insights() {
   const insights = useResource('/insights')
   const notes = useResource('/community').data?.notes ?? []
   const sponsored = useSponsored()
-  const filings = sponsored ? ', H-1B filings' : ''
   const data = insights.data
   const checked = data?.checked && new Date(data.checked).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -123,16 +129,7 @@ export default function Insights() {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-4 pb-1">
         <div>
           <h1 className="text-[26px] leading-tight font-black tracking-[-0.03em]">Market</h1>
-          <p className="mt-1 max-w-[66ch] text-muted">Where and what to apply to, from your open roles{filings} and estimated tax and prices.</p>
-          {data && (
-            <p className="mt-1 max-w-[76ch] text-[12px] text-muted">
-              <a href="#roles" className="font-semibold text-ink underline underline-offset-2">
-                {counted(data.roles, 'eligible')}
-              </a>{' '}
-              {checked && `as of ${checked}`}: the {data.scanned.toLocaleString('en-US')} live postings scanned, less the ones you passed, saved or applied to,
-              old postings and management roles{sponsored && ', and employers on record as not sponsoring'}, with duplicate requisitions folded into one.
-            </p>
-          )}
+          {checked && <p className="mt-0.5 text-muted">Updated {checked}</p>}
         </div>
       </div>
       <nav aria-label="Market sections" className="sticky top-0 z-10 -mx-4 bg-page px-4 py-2 sm:-mx-10 sm:px-10">
@@ -163,18 +160,18 @@ export default function Insights() {
           <Heading
             id="locations"
             title="Locations"
-            note={`Your ${count[data.markets.length] ?? data.markets.length} markets side by side: depth of matching roles, ${sponsored ? 'sponsor strength ' : ''}and what a typical base is worth after tax and prices. A role listed in several of your markets counts in each${data.multiMarket ? ` (${data.multiMarket.toLocaleString('en-US')} are)` : ''}, so the rows add up to more than ${data.roles.toLocaleString('en-US')}.`}
+            note={`A role listed in several of your markets counts in each${data.multiMarket ? ` (${data.multiMarket.toLocaleString('en-US')} are)` : ''}, so the rows add up to more than ${data.roles.toLocaleString('en-US')}.`}
           />
           <Locations data={data} />
-          <Heading id="pay" title="Pay" note="Posted base ranges in your role families, from the best-ranked market each posting lists." />
+          <Heading id="pay" title="Pay" note="Only postings in your role families that list a base range, from the best-ranked market each one lists." />
           <Pay data={data} />
-          <Heading id="calculators" title="Calculators" note="Tax and prices come from the reference figures below. Your inputs are saved on this computer only." />
+          <Heading id="calculators" title="Calculators" note="Estimates, from the tax and price figures under Sources." />
           <Calculators data={data} />
           <Heading id="skills" title="Skills market" />
           <Skills skills={data.skills} />
           {notes.length > 0 && (
             <>
-              <Heading id="community" title="Community notes" note="Tips the daily web research picked up from forums and blogs, newest first. They are one person’s view: check the source before you act on one." />
+              <Heading id="community" title="Community notes" note="From forums and blogs, found by the daily web research. Each is one person’s view, so check the source before you act on it." />
               <Community notes={notes} />
             </>
           )}

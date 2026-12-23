@@ -48,7 +48,7 @@ def bullets(doc):
         elif block['kind'] == 'line':
             employer = text
         elif block['kind'] == 'role':
-            where = ' · '.join(filter(None, [text.replace('  /  ', ', ') if '/' in text else f'{employer}, {text}', block.get('date')]))
+            where = ' · '.join(filter(None, [text.replace('  /  ', ', ') if '/' in text or not employer else f'{employer}, {text}', block.get('date')]))
     return rows
 
 

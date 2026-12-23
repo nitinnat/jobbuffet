@@ -64,25 +64,25 @@ function Summary({ prep }) {
   const first = !written && prep.stories[0]
   return (
     <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat tone="progress" label="Stories written" value={written} of={prep.stories.length}>
-        {written ? 'With a situation, an action and a result' : 'Start with the one you would tell first'}
-      </Stat>
+      <Stat tone="progress" label="Stories written" value={written} of={prep.stories.length} />
       <Stat label="Prompts with a story" value={count('ready') + count('linked')} of={needing.length}>
         <Bar parts={Object.entries(statuses).map(([status, [, colour]]) => [count(status), status === 'uncovered' ? 'bg-pill' : status === 'suggested' ? 'bg-amber-200' : colour])} />
         <span className="mt-2 block text-muted">
-          {count('ready')} ready · {count('suggested')} suggested · {count('uncovered')} with none. Counts the prompts a story can answer.
+          {count('ready')} ready · {count('suggested')} suggested · {count('uncovered')} with none
         </span>
       </Stat>
       <Stat className="col-span-2 lg:col-span-1" label="Practised" value={practised.length} of={prep.prompts.filter((prompt) => timed[prompt.kind]).length}>
-        <span className="text-muted">
-          {practised.length ? `${confident} confident · ${practised.length - confident} need work` : 'Out loud, against the clock'}. Counts the timed prompts, not guides or questions to ask.
-        </span>
+        {practised.length > 0 && (
+          <span className="text-muted">
+            {confident} confident · {practised.length - confident} need work
+          </span>
+        )}
       </Stat>
       <Tile tone="decide" className="col-span-2 flex flex-col justify-between gap-4 lg:col-span-1">
         <div>
           <Label as="h2">Practice</Label>
           <p className="mt-1.5 text-title leading-[1.3] font-black text-balance">
-            {first ? 'Practice works best with a story behind it. Write the one you would tell first.' : 'One prompt, a timer, then check yourself against a strong answer.'}
+            {first ? 'Start with one story' : 'Answer one out loud'}
           </p>
         </div>
         <a href={first ? href({ story: first.id }) : href({ view: 'practice' })} className={button('primary')}>
@@ -133,11 +133,6 @@ export default function Prep() {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-4 pb-4 print:hidden">
         <div>
           <h1 className="text-[26px] leading-tight font-black tracking-[-0.03em]">Stories</h1>
-          <p className="mt-1 max-w-[62ch] text-muted">
-            {data?.master
-              ? 'A story for each résumé bullet, the questions these roles ask, and what each posting wants to hear.'
-              : 'Stories, questions and company prep.'}
-          </p>
         </div>
         <Segmented
           label="Story sections"

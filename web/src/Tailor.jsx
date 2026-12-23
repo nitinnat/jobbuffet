@@ -106,7 +106,6 @@ function Coverage({ coverage }) {
               : musts.length === 0
                 ? 'No checkable must-haves were found in the posting text, so there is no score. '
                 : ''}
-            Covered means a résumé line names the skill or shows the concept on the chip. Nothing is added to close a gap.
           </p>
         )}
       </div>
@@ -117,12 +116,9 @@ function Coverage({ coverage }) {
               <h4 className="flex items-baseline justify-between gap-3 text-[12.5px] font-semibold">
                 {label}
                 <span className="text-right font-normal text-muted tabular-nums">
-                  {scored ? `${count(rows)} of ${rows.length}` : `${rows.length}, outside the score`}
+                  {scored ? `${count(rows)} of ${rows.length}` : `${rows.length} to judge yourself`}
                 </span>
               </h4>
-              {!scored && (
-                <p className="mt-1 text-[12px] text-muted">These lines name no skill or concept the check knows. Judge them yourself.</p>
-              )}
               <ul className="mt-1 divide-y divide-line">
                 {rows.map((item) => (
                   <Requirement key={item.text} item={item} />
@@ -288,7 +284,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                 (kit.gate.passed ? (
                   <p className="mt-3 flex items-center gap-2 text-[12px] text-muted">
                     <i className="size-1.5 rounded-full bg-lime" />
-                    Passes the wording gate
+                    Passes the wording checks
                   </p>
                 ) : (
                   <div role="alert" className="mt-3 rounded-xl bg-amber-50 px-3.5 py-3 text-[12.5px] text-amber-900 ring-1 ring-amber-200">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Info from './Info'
 import { get, post, useResource } from './api'
 import { Notice } from './Modal'
 import { short } from './stages'
@@ -85,10 +86,8 @@ export default function Sources() {
         <div className="min-w-0 flex-1 basis-64">
           <h2 id="sources-title" className="text-heading font-black tracking-[-0.03em]">
             Sources
+            <Info label="sources">Read every hour. A board that fails keeps its last roles, marked stale, until it answers again.</Info>
           </h2>
-          <p className="mt-1 max-w-[62ch] text-muted">
-            Employer boards and job searches are read every hour. A board that fails keeps its last roles, marked stale, until it answers again.
-          </p>
         </div>
         <button onClick={start} disabled={running} className={`${button('primary')} disabled:opacity-60`}>
           {running ? 'Scanning…' : 'Scan now'}

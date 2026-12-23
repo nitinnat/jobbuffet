@@ -105,8 +105,7 @@ export default function Score({ job, muted, place = 'right-0' }) {
       }`}
       trigger={job.score}
     >
-      <b className="block text-[14px] font-semibold">Match {job.score}</b>
-      <span className="mb-2.5 block text-[11.5px] text-muted">{explained}</span>
+      <b className="mb-2 block text-[14px] font-semibold">Match {job.score}</b>
       <Loaded job={job} />
     </Tip>
   )

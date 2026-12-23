@@ -297,7 +297,7 @@ def boost(jobs, colleagues):
             job['connections'] = len(people)
             job['boost'] = dict(name='Connections', points=points, max=points,
                                 reason=f"{len(people)} {'connection' if len(people) == 1 else 'connections'} at {job['company']}"
-                                       + (f', {messaged} messaged before' if messaged else '') + '. Orders roles within an AI band, never across')
+                                       + (f', {messaged} messaged before' if messaged else ''))
             job['score'] = min(100, job['score'] + points)
             if 'rank' in job:
                 job['rank'] += points

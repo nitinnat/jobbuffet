@@ -459,8 +459,6 @@ export default function Referrals({ company, onChange }) {
         ))}
       </div>
       <p className="mt-2.5 text-[12px] text-muted">
-        Opens LinkedIn search in your browser. Find people you know: your 1st- and 2nd-degree connections whose profiles mention {company.name}, now or in the past.
-        {referral.alumni.length > 0 && ' School links search everyone who mentions both.'} This app never contacts LinkedIn.{' '}
         {!schooling && (
           <button id="referral-schools" onClick={() => setSchooling(true)} className={`text-ink ${link}`}>
             {referral.alumni.length ? 'Edit schools' : 'Add your schools'}

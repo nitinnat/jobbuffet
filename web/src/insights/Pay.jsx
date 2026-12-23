@@ -1,4 +1,5 @@
 import { useSponsored } from '../api'
+import Info from '../Info'
 import { Axis, PayLegend, Range, domain, label, rolesIn, short } from './shared'
 import { Label, Tile } from '../ui/bento'
 
@@ -20,12 +21,11 @@ function Floor({ row }) {
   )
 }
 
-function Ranges({ title, rows, pay, note }) {
+function Ranges({ title, rows, pay }) {
   const scale = domain(rows, pay.floor)
   return (
     <Tile className="flex flex-col">
       <Label as="h3">{title}</Label>
-      <p className="mt-0.5 text-[12px] text-muted">{note}</p>
       <div className="mt-2">
         <PayLegend line={pay.floor} />
       </div>
@@ -97,8 +97,10 @@ function Families({ families, strong }) {
   }`
   return (
     <Tile className="lg:col-span-12">
-      <Label as="h3">What to apply to</Label>
-      <p className="mt-0.5 text-[12px] text-muted">The ten role families with the most strong matches (score {strong}+), by title. Open one to see its roles.</p>
+      <Label as="h3">
+        What to apply to
+        <Info label="strong matches">A strong match scores {strong} or more.</Info>
+      </Label>
       <div role="table" aria-label="Role families" className="mt-3 text-[13px]">
         <div role="row" className={`grid gap-3 border-b border-line pb-2 text-[11.5px] ${columns} ${label}`}>
           <span role="columnheader">Family</span>
@@ -141,10 +143,10 @@ export default function Pay({ data }) {
         <FloorCard pay={pay} />
       </div>
       <div className="grid gap-3 lg:col-span-8">
-        <Ranges title="Posted base by level" note={`${pay.roles} postings in your role families that list a base range`} rows={pay.levels} pay={pay} />
+        <Ranges title="Posted base by level" rows={pay.levels} pay={pay} />
       </div>
       <div className="lg:col-span-12">
-        <Ranges title="Posted base by company" note="The ten employers with the most such postings" rows={pay.companies} pay={pay} />
+        <Ranges title="Posted base, top ten companies" rows={pay.companies} pay={pay} />
       </div>
       <Families families={data.families} strong={data.strong} />
     </div>

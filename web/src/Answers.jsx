@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Info from './Info'
 import { post } from './api'
 import { Notice, input, primary, quiet } from './Modal'
 import { Gate } from './ui'
@@ -123,7 +124,6 @@ function Outline({ outline }) {
   return (
     <div className="rounded-[16px] bg-white p-4 shadow-card">
       <h4 className="text-[13.5px] font-semibold">Outline to write from</h4>
-      <p className="mt-1 text-[12px] text-muted">The posting’s requirements and the résumé lines that cover them. Nothing here is written for you.</p>
       {outline.points.length === 0 && outline.gaps.length === 0 ? (
         <p className="mt-3 rounded-xl bg-page px-3.5 py-3 text-[12.5px] text-muted">No requirement in the stored posting text matches a résumé line. Open the posting and write from it.</p>
       ) : (
@@ -180,6 +180,7 @@ export default function Answers({ id }) {
         <div>
           <h3 id="answers-title" className={heading}>
             Answers
+            <Info label="answers">For the form’s free-text questions. Each one is checked for wording, and for claims that neither your résumé nor the posting contains.</Info>
           </h3>
           <p className="mt-1 text-[12px] text-muted" role="status">
             {state.loading
@@ -187,8 +188,8 @@ export default function Answers({ id }) {
               : drafting
                 ? 'Drafting from your résumé and this posting…'
                 : drafted
-                  ? `Drafted by ${data.model} from your résumé and this posting. Every answer is checked for wording and for claims neither contains.`
-                  : 'For the form’s free-text questions. Each answer is checked for wording and for claims your résumé and the posting do not contain.'}
+                  ? `Drafted by ${data.model}`
+                  : ''}
           </p>
         </div>
         {data?.llm && data.posting && !drafted && (

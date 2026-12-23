@@ -14,9 +14,9 @@ const count = (value) => value.toLocaleString('en-US')
 function Requirements({ role, stories }) {
   const { items, source, cut } = role.coverage
   const groups = [
-    ['gap', 'Prepare an answer for', 'The posting asks for these and the résumé does not show them. Have an honest line ready: the closest thing you have done and how fast you would get there.'],
-    ['covered', 'You can evidence', 'Each with the résumé line that backs it. Open the story and rehearse it.'],
-    ['unchecked', 'Check yourself', 'These name nothing the app can match, so read them and decide.'],
+    ['gap', 'Prepare an answer for', 'Not on your résumé. Have an honest line ready: the closest thing you have done.'],
+    ['covered', 'You can evidence', null],
+    ['unchecked', 'Check yourself', null],
   ]
     .map(([status, title, note]) => [status, title, note, items.filter((item) => item.status === status)])
     .filter(([, , , rows]) => rows.length)
@@ -42,7 +42,7 @@ function Requirements({ role, stories }) {
         groups.map(([status, title, note, rows]) => (
           <section key={status} className="mt-5 border-t border-line pt-4">
             <h4 className={heading}>{title}</h4>
-            <p className="mt-1 text-[12.5px] text-muted">{note}</p>
+            {note && <p className="mt-1 text-[12.5px] text-muted">{note}</p>}
             <ul className="mt-3 flex flex-col gap-3.5">
               {rows.map((item) => (
                 <li key={item.text} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
@@ -417,7 +417,6 @@ function Role({ id, prep, lead, onLead }) {
       {lead && (
         <Notes
           title="Notes"
-          note="The same notes as on this role in Pipeline."
           draftKey={`lead:${lead.id}:notes`}
           text={lead.notes ?? ''}
           onSave={(notes) =>

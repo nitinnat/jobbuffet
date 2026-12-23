@@ -14,13 +14,12 @@ const states = {
   error: ['Failed', 'bg-red-500'],
 }
 
-function Shortcut({ label, hint, value, hold, onChange }) {
+function Shortcut({ label, value, hold, onChange }) {
   const [listening, setListening] = useState(false)
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <span className="font-medium">
         {label}
-        <span className="block text-[12px] font-normal text-muted">{hint}</span>
       </span>
       <button
         type="button"
@@ -102,8 +101,7 @@ export default function VoiceSettings() {
             Voice
           </h2>
           <p className="mt-1 max-w-[62ch] text-muted">
-            Dictate into any text field with the mic that appears on it, or by holding a key. Speech is transcribed by a model on this computer;
-            audio never leaves it. Off by default.
+            Dictate into any text field. Audio never leaves this computer.
           </p>
         </div>
         <Segmented
@@ -145,7 +143,6 @@ export default function VoiceSettings() {
           </div>
         )}
         {voice.state === 'error' && <p className="mt-2 text-[12px] text-[#b45309]">{voice.error}</p>}
-        {data.enabled && voice.state === 'missing' && <p className="mt-2 text-[12px] text-muted">Download the model to start dictating.</p>}
       </div>
 
       <form
@@ -156,8 +153,7 @@ export default function VoiceSettings() {
         }}
       >
         <label htmlFor="voice-idle" className="font-medium">
-          Unload when idle
-          <span className="block text-[12px] font-normal text-muted">Frees its memory after this many minutes unused; the next dictation loads it again.</span>
+          Free its memory when unused for
         </label>
         <span className="flex items-center gap-2">
           <span className="w-20">
@@ -169,8 +165,8 @@ export default function VoiceSettings() {
       </form>
 
       <div className="mt-4 grid gap-3">
-        <Shortcut label="Hold to talk" hint="Hold it while a field has focus, speak, release to insert." value={keys.hold} hold onChange={(hold) => remember({ hold })} />
-        <Shortcut label="Start or stop" hint="Press once to listen and again to insert. Esc cancels." value={keys.toggle} onChange={(toggle) => remember({ toggle })} />
+        <Shortcut label="Hold to talk" value={keys.hold} hold onChange={(hold) => remember({ hold })} />
+        <Shortcut label="Start or stop" value={keys.toggle} onChange={(toggle) => remember({ toggle })} />
         {(keys.hold !== defaultKeys.hold || keys.toggle !== defaultKeys.toggle) && (
           <button type="button" onClick={() => remember(defaultKeys)} className="justify-self-end text-[12px] font-semibold text-muted underline underline-offset-2 hover:text-ink">
             Reset shortcuts

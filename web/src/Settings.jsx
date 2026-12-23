@@ -427,8 +427,7 @@ function Ai() {
               AI fit read
             </h2>
             <p className="mt-1 max-w-[62ch] text-muted">
-              Lets an AI re-rank your top 100 matches against your résumé after each scan. Off until you turn it on, and nothing about you is sent
-              to a provider you haven’t allowed.
+              Re-ranks your top 100 matches against your résumé after each scan. Nothing about you goes to a provider you haven’t allowed.
             </p>
           </div>
           <Segmented
@@ -553,16 +552,14 @@ function Outbound() {
             What an AI provider receives
           </h2>
           <p className="mt-1 max-w-[62ch] text-muted">
-            Only the profile below, postings, and for a Prep story draft that line and its saved notes, and only to a provider you allowed. Short
-            sends your headline, the roles you have held and your skills, without figures. Full adds your summary, every bullet, education and
-            projects.
+            The profile below and the postings, only if you allowed that provider. A story draft also sends that line and its notes.
           </p>
         </div>
         <Segmented
           label="Profile sent"
           value={data.profile}
           options={[
-            ['short', 'Short'],
+            ['short', 'Titles and skills'],
             ['full', 'Full résumé'],
           ]}
           onChange={(profile) => save({ profile })}
@@ -574,11 +571,13 @@ function Outbound() {
           {data.outbound.replace(/<\/?[a-z]+>/gi, '')}
         </pre>
       </details>
-      <p className="mt-3 max-w-[72ch] text-[12px] text-muted">
-        Ask for an edit on the Résumé screen sends something different, only when you ask: the instruction you typed and the résumé lines as they
-        stand in the editor (headline, contact labels without their links, summary, roles, dates, bullets, skills and education), without your
-        name. A change to this profile, the providers or a model sets earlier reads aside until each posting is read again.
-      </p>
+      <details className="mt-3">
+        <summary className="cursor-pointer font-medium">When you ask for a résumé edit</summary>
+        <p className="mt-2 max-w-[72ch] text-muted">
+          Your instruction and the résumé lines in the editor are sent: headline, contact labels without their links, summary, roles, dates, bullets, skills and education.
+          Your name is not.
+        </p>
+      </details>
       <div className="mt-3 empty:hidden">
         <Notice>{error}</Notice>
       </div>
@@ -592,14 +591,13 @@ function Privacy() {
       <Outbound />
       <Tile>
         <h2 className="text-heading font-black tracking-[-0.03em]">Your LinkedIn network</h2>
-        <p className="mt-1 max-w-[62ch] text-muted">Marks people you already know at each company. A newer file replaces the list and keeps the companies already known.</p>
+        <p className="mt-1 max-w-[62ch] text-muted">A newer file replaces the list and keeps the companies already known.</p>
         <LinkedInImport />
       </Tile>
       <Tile>
         <h2 className="text-heading font-black tracking-[-0.03em]">Where your data lives</h2>
         <p className="mt-1 max-w-[62ch] text-muted">
-          Your profile, preferences, résumés, keys and usage stay in files in your data folder on this computer and are never committed. Nothing is
-          sent anywhere except the AI calls above and the lookup below.
+          In your data folder on this computer. Nothing about you is sent anywhere except the AI calls above and the lookup below.
         </p>
         <div className="mt-3">
           <SecContact />

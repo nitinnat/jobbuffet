@@ -149,7 +149,7 @@ export default function Practice({ prep, selected, save }) {
               </div>
             ) : (
               <p className="max-w-[52ch] text-[14.5px] text-deck-muted">
-                Answer out loud, as you would in the room. {prompt.kind === 'design' ? 'Ten minutes is enough for the outline: requirements, the main parts, the two hardest problems.' : 'Stop when you have made your point.'}
+                Answer out loud{prompt.kind === 'design' && ': requirements, the main parts, then the two hardest problems'}.
                 {story && (
                   <>
                     {' '}
@@ -228,7 +228,6 @@ export default function Practice({ prep, selected, save }) {
               </button>
             ))}
           </div>
-          <p className="mt-3 text-[12px] text-muted">Prompts with no story and ones you marked as needing work come up more often.</p>
         </Tile>
         <Tile>
           <h2 className="flex items-baseline justify-between text-[14px] font-semibold">
@@ -247,7 +246,7 @@ export default function Practice({ prep, selected, save }) {
               ))}
             </ol>
           ) : (
-            <p className="mt-2 text-muted">Prompts you mark as needing work collect here, so you can come back to them.</p>
+            <p className="mt-2 text-muted">None yet</p>
           )}
           <a href={href({ view: 'questions' })} className={`mt-3 inline-block text-[12px] ${link}`}>
             Browse every prompt

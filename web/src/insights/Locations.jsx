@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Info from '../Info'
 import { useSponsored } from '../api'
 import { chip } from '../ui'
 import { Axis, Mix, MixLegend, PayLegend, Range, domain, label, rolesIn, short } from './shared'
@@ -26,7 +27,13 @@ function Recommendation({ data }) {
   const sponsored = useSponsored()
   return (
     <Tile tone="decide" className="flex flex-col gap-4 lg:col-span-4">
-      <Label as="h3">Where to look first</Label>
+      <Label as="h3">
+        Where to look first
+        <Info label="where to look first">
+          Strong matches score {data.strong}+{sponsored && ' at employers with strong or some H-1B filings'}. Pay is each market’s median posted midpoint, less estimated tax,
+          at regional prices.{remote && ` Remote assumes you live in ${reference.states[remote.state].label}.`}
+        </Info>
+      </Label>
       {pick ? (
         <>
           <p className="text-[19px] leading-[1.3] font-semibold tracking-[-0.01em] text-balance">
@@ -41,10 +48,6 @@ function Recommendation({ data }) {
               <b className="text-deck-text">{short(pick.pay.amount)}</b> after tax, in {baseline(reference)} prices.
             </p>
           )}
-          <p className="mt-auto border-t border-white/10 pt-3 text-[12px] leading-[1.45] text-deck-muted">
-            Strong matches score {data.strong}+{sponsored && ' at employers with strong or some H-1B filings'}. Pay is each market’s median posted midpoint, less estimated
-            tax, scaled by regional prices.{remote && ` Remote assumes you live in ${reference.states[remote.state].label}.`}
-          </p>
         </>
       ) : (
         <p className="text-deck-body">No live roles yet. Run a scan to see where they are.</p>

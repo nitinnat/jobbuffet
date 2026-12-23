@@ -60,7 +60,7 @@ export default function ComingUp({ interviews, followups, className = '' }) {
           {items.length > shown && <li className="pt-1 text-meta text-muted">+{items.length - shown} more in Due below</li>}
         </ul>
       ) : (
-        <p className="mt-1 text-muted">Nothing due. Interviews you log and follow-ups show here.</p>
+        <p className="mt-1 text-muted">Nothing due</p>
       )}
     </section>
   )

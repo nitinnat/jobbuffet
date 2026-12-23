@@ -106,7 +106,7 @@ export default function Plan({ plan, sprint, ended, onStart, onStop, onDismiss, 
           </li>
         ))}
       </ol>
-      <p className="mt-1.5 text-meta text-muted">{streak ? `${streak}-day streak` : 'Apply today to start a streak'}</p>
+      {streak > 0 && <p className="mt-1.5 text-meta text-muted">{streak}-day streak</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
         {sprint ? (
           <>

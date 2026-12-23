@@ -46,7 +46,6 @@ function Coverage({ prompts }) {
           )
         })}
       </dl>
-      <p className="mt-3 text-[12px] text-muted">Only prompts a story can answer count here, so the filter counts below can be higher.</p>
     </Tile>
   )
 }

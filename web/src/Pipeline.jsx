@@ -18,14 +18,6 @@ import { useCommands } from './voice/commands'
 import { openPalette } from './voice/Talk'
 import { ago, daysSince, direct, entered, eventOf, short, stages, tiers, today, zone } from './stages'
 
-const hints = {
-  Saved: 'Roles you save from Today wait here.',
-  Recruiter: 'Recruiter conversations land here.',
-  Applied: 'Applications you send land here.',
-  Interview: 'Interviews in progress.',
-  Offer: 'Offers to decide on.',
-  Closed: 'Rejected and closed roles.',
-}
 const messages = {
   409: 'This role changed elsewhere. The latest version is loaded, so check it and try again.',
   422: 'That was not accepted. Check that the date is not in the future.',
@@ -216,7 +208,7 @@ function Column({ stage, leads, total, filtered, collapsed, hidden, onToggle, ac
         <ul className="flex flex-col gap-2 xl:max-h-[calc(100dvh-250px)] xl:min-h-40 xl:overflow-y-auto xl:rounded-[12px] xl:p-px">{children}</ul>
       ) : (
         <p className="flex flex-1 items-center justify-center rounded-[12px] border border-dashed border-current/30 px-4 py-4 text-center text-meta text-balance xl:min-h-40">
-          {filtered && total ? 'No roles match the filters.' : hints[stage]}
+          {filtered && total ? 'No roles match the filters.' : 'None yet'}
         </p>
       )}
     </section>
@@ -448,20 +440,6 @@ export default function Pipeline() {
       <Tile className="mt-1 mb-3 flex animate-rise flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-[24px] leading-tight font-black tracking-[-0.03em]">Applications</h1>
-          <p className="mt-0.5 text-muted">
-            {summary.total} {summary.total === 1 ? 'role' : 'roles'} · {summary.week.applied} applied this week
-            {dueRows.size > 0 && ` · ${dueRows.size} follow-${dueRows.size === 1 ? 'up' : 'ups'} due`}
-            {' · '}
-            <button
-              onClick={() => {
-                setStatsOpen(true)
-                setTimeout(() => document.getElementById('pipeline-stats').scrollIntoView({ behavior: 'smooth' }))
-              }}
-              className="underline decoration-pill underline-offset-2 hover:text-ink"
-            >
-              Stats
-            </button>
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-0 flex-1 basis-full sm:basis-56 lg:flex-none">
@@ -568,17 +546,15 @@ export default function Pipeline() {
         <Tile>
           <Label as="h2">Reply rate</Label>
           <BigNumber value={stats ? percent(stats.rate) : '–'} size="md" className="mt-2" />
-          <p className="mt-1 text-meta text-muted">{stats && `${stats.responses} of ${stats.applied} applications got a reply`}</p>
+          <p className="mt-1 text-meta text-muted">{stats && `${stats.responses} of ${stats.applied}`}</p>
         </Tile>
         <Tile>
           <Label as="h2">Median days to reply</Label>
           <BigNumber value={stats?.medianDaysToReply ?? '–'} size="md" className="mt-2" />
-          <p className="mt-1 text-meta text-muted">{stats && (stats.medianDaysToReply === null ? 'No replies yet' : 'From applying to the first reply')}</p>
         </Tile>
         <Tile tone="progress">
-          <Label as="h2">This week</Label>
+          <Label as="h2">Applied this week</Label>
           <BigNumber value={summary.week.applied} unit={`/${weekGoal}`} size="md" className="mt-2" />
-          <p className="mt-1 text-meta">Applied since Monday · goal {weekGoal}, {preferences.data?.goal ?? 5} a weekday</p>
         </Tile>
       </div>
       <FollowUps

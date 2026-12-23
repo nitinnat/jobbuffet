@@ -44,7 +44,6 @@ export default function Funnel({ metrics, onOpen, open, onToggle }) {
                   </li>
                 ))}
               </ol>
-              <p className="mt-2 text-[12px] text-muted">The board shows where each role is now.</p>
             </section>
 
             <section>
@@ -118,7 +117,7 @@ export default function Funnel({ metrics, onOpen, open, onToggle }) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-[12.5px] text-muted">Nothing silent for 21+ days. Applications with no reply after 21 days show here.</p>
+                <p className="text-[12.5px] text-muted">None</p>
               )}
             </section>
           </div>

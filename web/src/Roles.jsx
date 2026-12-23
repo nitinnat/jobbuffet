@@ -8,7 +8,7 @@ import Score from './Score'
 import Sponsor, { tierChips, tierOf } from './Sponsor'
 import { short } from './stages'
 import Tailor from './Tailor'
-import { counted, number, plural, terms } from './terms'
+import { number, plural } from './terms'
 import Toasts from './Toast'
 import { Arrow, Failure, Initial, JevPill, Researched } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
@@ -25,8 +25,8 @@ const marketsOf = (job, markets) => {
 const days = (job) => (job.posted ? Math.max(0, Math.floor((Date.now() - Date.parse(job.posted)) / 864e5)) : null)
 const age = (value) => (value === null ? '–' : value === 0 ? 'Today' : `${value}d`)
 const plain = (text) => (text ?? '').toLowerCase()
-// the last visit is the scan time All roles last showed, read once per browser tab so reloads keep it; the first looks back a day
-const since = Number(sessionStorage.getItem('since')) || Date.parse(localStorage.getItem('visit')) || Date.now() - 864e5
+// the last visit is the scan time All roles last showed, read once per browser tab so reloads keep it; before a first one nothing is new
+const since = Number(sessionStorage.getItem('since')) || Date.parse(localStorage.getItem('visit')) || Infinity
 sessionStorage.setItem('since', since)
 const fresh = (job) => Date.parse(job.firstSeen) > since
 const leading = /\bfounding\b|\blead\b|\bhead of\b/i
@@ -36,9 +36,10 @@ const views = {
   lead: ['Founding and lead', 'Lead', (job, status) => status !== 'Passed' && leading.test(job.title)],
   passed: ['Passed', 'Passed', (job, status) => status === 'Passed'],
 }
+if (since === Infinity) delete views.new
 const empty = {
-  new: ['Nothing new since your last visit', `Roles first seen after ${short(new Date(since).toISOString())} land here.`],
-  passed: ['No passed roles', 'Roles you pass on from Today or this list land here, ready to restore.'],
+  new: ['Nothing new since your last visit', ''],
+  passed: ['No passed roles', 'Roles you pass on from Today or this list can be restored here.'],
 }
 const sorts = {
   score: ['Best match', (a, b) => b.score - a.score],
@@ -378,12 +379,10 @@ export default function Roles() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">All roles</h1>
-            <p className="mt-0.5 text-muted">
+            <p className="mt-0.5 min-h-[1.45em] text-muted">
               {feed.data?.checked
-                ? `${counted(jobs.length, 'feed')}, from the scan of ${short(feed.data.checked)}, ${new Date(feed.data.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. Today’s queue holds the best ten.`
-                : feed.data
-                  ? 'The first scan is running. Roles land here as soon as it finishes, in a few minutes.'
-                  : 'Every live role from the last scan.'}
+                ? `Updated ${short(feed.data.checked)}, ${new Date(feed.data.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+                : feed.data && 'The first scan is running. Roles land here as soon as it finishes, in a few minutes.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -483,13 +482,13 @@ export default function Roles() {
         </div>
       </Tile>
 
-      <p role="status" className="mb-3 flex items-baseline gap-3 px-1 text-[12px] text-muted">
+      <p role="status" className={narrowed || hidden > 0 ? 'mb-3 flex items-baseline gap-3 px-1 text-[12px] text-muted' : 'sr-only'}>
         {feed.data && (
-          <span title={view === 'open' ? terms.open[1] : undefined}>
-            {view === 'open' ? counted(folded.length, 'open') : plural(folded.length, 'role')}
+          <span>
+            {plural(folded.length, 'role')}
             {narrowed ? ' match' : ''}
             {family ? ` in the ${family} family` : ''}
-            {hidden > 0 && ` · ${plural(hidden, 'similar requisition')} folded under the best one`}
+            {hidden > 0 && ` · ${number(hidden)} similar grouped`}
           </span>
         )}
         {narrowed && (

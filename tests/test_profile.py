@@ -113,7 +113,7 @@ class DataDirectory(unittest.TestCase):
         self.enterContext(fixtures.targets())
         fixtures.install(Path.cwd())
         Path('sponsors.json').write_text('[]')
-        Path('openings.json').write_text(json.dumps(dict(checked=TODAY, sources=[], jobs=FEED)))
+        discover.save(dict(checked=TODAY, sources=[], jobs=FEED))
 
     def request(self, path, body=None):
         httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)

@@ -13,6 +13,7 @@ from threading import Event, Thread
 from time import sleep
 from unittest import mock
 
+import discover
 import fixtures
 import links
 import pipeline
@@ -74,7 +75,6 @@ class Store(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         os.chdir(self.folder.name)
         Path('sponsors.json').write_text('[]')
-        Path('opportunity-decisions.json').write_text('{}')
         self.write(POSTINGS, LEADS)
 
     def tearDown(self):
@@ -82,7 +82,7 @@ class Store(unittest.TestCase):
         self.folder.cleanup()
 
     def write(self, jobs, leads=None):
-        Path('openings.json').write_text(json.dumps(dict(checked=NOW.isoformat(), jobs=jobs, sources=[])))
+        discover.save(dict(checked=NOW.isoformat(), jobs=jobs, sources=[]))
         if leads is not None:
             pipeline.save(copy.deepcopy(leads))
 

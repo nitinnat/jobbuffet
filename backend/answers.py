@@ -1,11 +1,10 @@
-import json
 import re
 from datetime import datetime, timezone
 from hashlib import sha256
-from pathlib import Path
 from threading import Lock, Thread
 
 import claims
+import db
 import judge
 import kit
 import llm
@@ -13,11 +12,9 @@ import pipeline
 import quality
 import resume
 import scored
-import store
 
 VERSION = 'answers-v2'
 route = re.compile(r'/answers(?:/edit)?')
-path = Path('answers.json')
 # kind: the question, what a good answer holds, and its fewest and most words
 questions = dict(
     why_company=('Why this company?', 'What the posting says the company does or is building, then the résumé line that connects to it.', 60, 120),
@@ -123,17 +120,6 @@ def outline(job, doc):
                 gaps=[dict(requirement=item['text'], missing=item['missing']) for item in items if item['status'] == 'gap'][:4])
 
 
-def load():
-    return json.loads(path.read_text()) if path.exists() else dict(drafts={}, edits={})
-
-
-def change(update):
-    with store.lock:
-        rows = load()
-        update(rows)
-        llm.save_private(path, rows)
-
-
 def prompt(job, failed=None):
     asked = '\n'.join(f'- {kind}: "{question}" {hint}' for kind, (question, hint, *_) in questions.items())
     retry = '\n\nYour previous draft failed these checks. Fix each one:\n' + '\n'.join(
@@ -170,7 +156,8 @@ def run(job, doc, number):
     try:
         found = draft(job, doc)
         entry = dict(found, key=key(job, number), at=datetime.now(timezone.utc).isoformat())
-        change(lambda rows: rows['drafts'].update({job['id']: entry}))
+        with db.transaction():
+            db.put('answer_drafts', entry, _id=job['id'])
         work.pop(job['id'], None)
         print('[answers]', job['id'], 'drafted by', found['provider'], found['model'])
     except llm.Unavailable as error:
@@ -182,23 +169,21 @@ def run(job, doc, number):
         work[job['id']] = dict(state='failed', error='Unexpected error, see the server log.')
 
 
-def current(rows, job, number):
-    stored = rows['drafts'].get(job['id'])
-    return stored if stored and stored['key'] == key(job, number) else dict(drafts={}, model=None, at=None)
+def current(job, number):
+    return next(iter(db.rows('answer_drafts', 'WHERE _id = ? AND key = ?', job['id'], key(job, number))), dict(drafts={}, model=None, at=None))
 
 
 def build(job, generate=False):
     number = resume.latest()
     doc = resume.read(number)['document']
-    rows = load()
-    stored = current(rows, job, number)
+    stored = current(job, number)
     text = bool((job.get('description') or '').strip())
     with guard:
         if generate and text and not stored['drafts'] and llm.usable() and work.get(job['id'], {}).get('state') != 'running':
             work[job['id']] = dict(state='running')
             Thread(target=run, args=(job, doc, number), daemon=True, name='answers').start()
         task = work.get(job['id'], {})
-    edits = rows['edits'].get(job['id'], {})
+    edits = {row['kind']: row['text'] for row in db.rows('answer_edits', 'WHERE _id = ?', job['id'])}
     items = []
     for kind, (question, hint, least, most) in questions.items():
         value = edits.get(kind, stored['drafts'].get(kind, ''))
@@ -215,19 +200,15 @@ def edit(job, kind, text):
         raise ValueError('kind and text')
     number = resume.latest()
     doc = resume.read(number)['document']
-    found = {}
-
-    def save(rows):
-        drafted = current(rows, job, number)['drafts'].get(kind) or ''
-        edits = rows['edits'].setdefault(job['id'], {})
-        if text.strip() and text != drafted:
-            edits[kind] = text
+    with db.transaction() as connection:
+        drafted = current(job, number)['drafts'].get(kind) or ''
+        edited = bool(text.strip()) and text != drafted
+        if edited:
+            db.put('answer_edits', dict(kind=kind, text=text), _id=job['id'])
         else:
-            edits.pop(kind, None)
-        found.update(text=edits.get(kind, drafted), edited=kind in edits)
-
-    change(save)
-    return dict(found, kind=kind, gate=gate(kind, found['text'], job, doc) if found['text'].strip() else None)
+            connection.execute('DELETE FROM answer_edits WHERE _id = ? AND kind = ?', (job['id'], kind))
+    shown = text if edited else drafted
+    return dict(text=shown, edited=edited, kind=kind, gate=gate(kind, shown, job, doc) if shown.strip() else None)
 
 
 def post(url, item):

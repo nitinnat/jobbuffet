@@ -210,7 +210,6 @@ class Concurrent(Http):
     def setUp(self):
         super().setUp()
         shutil.copy(ROOT / 'defaults' / 'sponsors.json', '.')
-        Path('opportunity-decisions.json').write_text('{}')
         for n in range(40):
             self.assertEqual(self.call('POST', '/leads', dict(id=f'lead-{n}', company=f'Company {n}', title='Agent Engineer', stage='Saved'))[0], 204)
 
@@ -229,7 +228,7 @@ class Concurrent(Http):
         for n in range(20):
             edited, noted = leads[f'lead-{n}'], leads[f'lead-{n + 20}']
             self.assertEqual((edited['notes'], edited['version'], noted['events'][-1]['note'], noted['version']), (f'note {n}', 2, f'event {n}', 2))
-        self.assertEqual(sorted(json.loads(Path('opportunity-decisions.json').read_text())), sorted(f'posting-{n}' for n in range(20)))
+        self.assertEqual(sorted(db.keyed('decisions')), sorted(f'posting-{n}' for n in range(20)))
         self.assertEqual(sorted(row['note'] for row in db.keyed('companies').values()),
                          sorted(f'company {n}' for n in range(20)))
 

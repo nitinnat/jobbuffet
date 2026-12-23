@@ -9,6 +9,8 @@ from urllib.request import Request, urlopen
 
 import answers
 import claims
+import db
+import discover
 import fixtures
 import judge
 import llm
@@ -51,7 +53,7 @@ CLEAN = dict(
 class Answers(Fixture):
     def setUp(self):
         super().setUp()
-        Path('openings.json').write_text(json.dumps(dict(jobs=POSTINGS)))
+        discover.save(dict(jobs=POSTINGS))
         llm.update(dict(profile='full', order=['anthropic']))
         answers.work.clear()
 
@@ -216,7 +218,7 @@ class Provider(Answers):
         fixtures.master(4, MASTER)
         self.draft()
         self.assertEqual(len(self.fake.seen), 2)
-        self.assertEqual(list(answers.load()['drafts']), ['north-1'])
+        self.assertEqual(list(db.keyed('answer_drafts')), ['north-1'])
 
     def test_opening_the_panel_never_calls_the_provider(self):
         found = self.open()
@@ -251,7 +253,7 @@ class Fallback(Answers):
         found = self.draft()
         self.assertEqual(found['error'], 'Claude API: The key was rejected.')
         self.assert_outline(found)
-        self.assertEqual(answers.load(), dict(drafts={}, edits={}))
+        self.assertEqual(db.keyed('answer_drafts'), {})
 
     def test_hand_written_answers_survive_drafting_and_new_postings_masters_and_prompts(self):
         llm.update(dict(enabled=False))
@@ -263,7 +265,7 @@ class Fallback(Answers):
         self.assertEqual((found['why_role']['text'], found['why_role']['edited']), ('At Initech AI I cut costs by 73%.', True))
         self.assertTrue(found['why_company']['draft'] and not found['why_company']['edited'])
         changed = dict(NORTHWIND, description=NORTHWIND['description'] + ' ')
-        Path('openings.json').write_text(json.dumps(dict(jobs=[changed])))
+        discover.save(dict(jobs=[changed]))
         fixtures.master(4, MASTER)
         self.assertEqual(self.open()['answers'][1]['text'], 'At Initech AI I cut costs by 73%.')
 

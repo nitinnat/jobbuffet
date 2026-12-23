@@ -13,6 +13,8 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
+import db
+
 agent = 'JobDiscovery/1.0'
 backoff, day = 6*3600, 86400
 # Workday tenants sit behind a firewall that challenges a client after a handful of requests (some after 5 requests
@@ -32,21 +34,14 @@ hosts = {}
 class Store(dict):
     """The cache of search-style sources, one entry per source key. Each source saves its own entry when it finishes,
     so a restart mid-scan keeps the back-off times and details already fetched."""
-    def __init__(self, path=None):
-        self.path, self.lock, self.saved = path, Lock(), {}
-        try:
-            self.update(json.loads(path.read_text()) if path else {})
-            self.saved = {key: json.dumps(entry, ensure_ascii=False) for key, entry in self.items()}
-        except (OSError, ValueError, TypeError):
-            self.clear()
+    def __init__(self, kept=False):
+        super().__init__(db.keyed('posting_details') if kept else {})
+        self.kept = kept
 
     def save(self, key):
-        if self.path:
-            with self.lock:
-                self.saved[key] = json.dumps(self[key], ensure_ascii=False)
-                tmp = self.path.with_suffix('.tmp')
-                tmp.write_text('{%s}' % ','.join(f'{json.dumps(name)}:{entry}' for name, entry in self.saved.items()))
-                tmp.replace(self.path)
+        if self.kept:
+            with db.transaction():
+                db.put('posting_details', self[key], _id=key)
 
 
 class Blocked(OSError):

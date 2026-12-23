@@ -21,7 +21,7 @@ stores = {}
 # what stays a file: secrets, the user's own copies of the shipped lists, documents, downloads and the app's folders
 staying = {'llm-settings.json', 'jobbasaur.db', 'resumes', 'uploads', 'models', 'backups', 'research', 'skill-logos',
            *(path.name for path in paths.defaults.iterdir())}
-unexpected = AttributeError, KeyError, TypeError, ValueError, sqlite3.IntegrityError
+unexpected = AttributeError, KeyError, TypeError, ValueError, RecursionError, sqlite3.IntegrityError
 
 
 class Refused(ValueError):
@@ -101,20 +101,24 @@ def leads():
     pipeline.save(found)
 
 
-@moves('openings', 'openings.json', tables=('openings', 'openings_excluded', 'openings_sources'))
+@moves('openings', 'openings.json', tables=('openings', 'openings_excluded', 'openings_sources'), ported=True)
 def openings():
+    import discover
     feed = read('openings.json', {})
-    for table, field in (('openings', 'jobs'), ('openings_excluded', 'excluded'), ('openings_sources', 'sources')):
-        db.fill(table, listed(f'openings.json {field}', feed.pop(field, [])))
-    db.put_document('feed', feed)
+    discover.save(feed | {field: listed(f'openings.json {field}', feed.get(field, [])) for field in discover.tables})
 
 
-@moves('details', 'details.json', tables=('posting_details',))
+@moves('details', 'details.json', tables=('posting_details',), ported=True)
 def details():
-    keep('posting_details', read('details.json', {}))
+    """A cache of fetched postings: what cannot be read is fetched again."""
+    try:
+        found = read('details.json', {})
+    except Refused:
+        found = {}
+    keep('posting_details', {key: row for key, row in found.items() if isinstance(row, dict)} if isinstance(found, dict) else {})
 
 
-@moves('decisions', 'opportunity-decisions.json', tables=('decisions',))
+@moves('decisions', 'opportunity-decisions.json', tables=('decisions',), ported=True)
 def decisions():
     keep('decisions', read('opportunity-decisions.json', {}))
 
@@ -166,7 +170,7 @@ def captures():
         db.fill('captures', listed(file, read(file, [])), _box=box)
 
 
-@moves('answers', 'answers.json', tables=('answer_drafts', 'answer_edits'))
+@moves('answers', 'answers.json', tables=('answer_drafts', 'answer_edits'), ported=True)
 def answers():
     found = read('answers.json', {})
     keep('answer_drafts', found.get('drafts', {}))
@@ -231,24 +235,25 @@ def studio():
 
 
 def merge(table, file, rows, *key):
-    """Updates the rows already stored under the same key and adds the others; a row the file dropped stays. Rows sharing a
-    key are told apart by their content, then by their order."""
+    """Updates the rows already stored under the same key and adds the others; a row the file dropped stays, but `listing` no
+    longer returns it. Rows sharing a key are told apart by their content, then by their order."""
     seen, stored = datetime.now(timezone.utc).isoformat(), {}
+    named = lambda row: json.dumps([row.get(name) for name in key])
     for row in db.connect().execute(f'SELECT * FROM {table} WHERE _file = ? ORDER BY _row', (file,)).fetchall():
         found = db.unpacked(row) | (dict(_id=row['_id']) if '_id' in key else {})
-        stored.setdefault(tuple(map(found.get, key)), []).append((row['_row'], found))
+        stored.setdefault(named(found), []).append((row['_row'], found))
     left = []
     for order, row in enumerate(rows):
-        same = stored.get(tuple(map(row.get, key)), [])
+        same = stored.get(named(row), [])
         match = next((old for old in same if old[1] == row), None)
         if match:
             same.remove(match)
         left.append((order, row, match and match[0]))
     for order, row, number in left:
-        if number is None and (same := stored.get(tuple(map(row.get, key)))):
+        if number is None and (same := stored.get(named(row))):
             number = same.pop(0)[0]
-        own = {name: value for name, value in row.items() if name == '_id'}
-        db.put(table, {name: value for name, value in row.items() if name != '_id'}, **own, _row=number, _file=file, _order=order, _seen=seen)
+        own = dict(_id=row['_id']) if '_id' in key else {}
+        db.put(table, {name: value for name, value in row.items() if name not in own}, **own, _row=number, _file=file, _order=order, _seen=seen)
 
 
 research = {
@@ -258,29 +263,50 @@ research = {
     'updates.json': ((None, 'research_updates', ('date', 'summary')),),
     'feedback.json': ((None, 'feedback', ('id',)),),
     'opportunity-evidence.json': ((None, 'opportunity_evidence', ('_id',)),)}
+checked = {}
 
 
 def refresh():
-    """Imports each research file that changed since it was last read. One that cannot be read is skipped and tried again."""
+    """Imports each research file that changed since it was last read. One that cannot be read keeps the rows last read from it
+    until it changes again, and so does a list in it that is no list; one that is gone lists nothing."""
     for file, parts in research.items():
-        path = Path(file)
-        if not path.exists():
-            continue
-        content = sha256(path.read_bytes()).hexdigest()
-        row = db.connect().execute('SELECT file FROM imports WHERE store = ?', (file,)).fetchone()
-        if row and row['file'] == content:
-            continue
-        try:
-            with db.transaction():
-                found, counts = read(file), {}
-                for field, table, key in parts:
-                    rows = found.get(field, []) if field else [dict(row, _id=name) for name, row in found.items()] if '_id' in key else found
-                    merge(table, file, listed(file, rows), *key)
-                    counts[table] = len(rows)
-                record(file, counts, content)
-        except (Refused, *unexpected) as error:
-            print('[import] skipped', file, type(error).__name__, error)
+        path = Path(file).absolute()
+        if checked.get(path) != (stamp := store.stamp(path)):
+            with store.lock:
+                reread(file, parts)
+                checked[path] = stamp
 
+
+def reread(file, parts):
+    row = db.connect().execute('SELECT file, counts FROM imports WHERE store = ?', (file,)).fetchone()
+    try:
+        content = Path(file).read_bytes() if Path(file).exists() else None
+        digest = content if content is None else sha256(content).hexdigest()
+        if digest == (row and row['file']):
+            return
+        with db.transaction():
+            if content is None:
+                return record(file, {})
+            # a lone surrogate, which JSON can spell and the database cannot hold, is dropped
+            found = json.loads(json.dumps(json.loads(content), ensure_ascii=False).encode(errors='ignore'))
+            counts = json.loads(row['counts']) if row else {}
+            for field, table, key in parts:
+                rows = found.get(field, []) if field else [dict(row, _id=name) for name, row in found.items()] if '_id' in key else found
+                if not isinstance(rows, list):
+                    print('[import] skipped', file, field or '', 'not a list')
+                    continue
+                merge(table, file, [row if isinstance(row, dict) else {} for row in rows], *key)
+                counts[table] = len(rows)
+            record(file, counts, digest)
+    except (OSError, *unexpected) as error:
+        print('[import] skipped', file, type(error).__name__, error)
+
+
+def listing(file, table):
+    """What the file held when it was last read, in its order: the rows that import saw."""
+    with db.reading() as connection:
+        row = connection.execute('SELECT counts FROM imports WHERE store = ?', (file,)).fetchone()
+        return db.rows(table, 'WHERE _file = ? ORDER BY _seen DESC, _order LIMIT ?', file, json.loads(row['counts']).get(table, 0) if row else 0)
 
 
 def record(name, counts, content=None):

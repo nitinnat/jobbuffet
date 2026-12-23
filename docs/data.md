@@ -19,14 +19,15 @@ Everything you create is in one folder, `DATA_DIR`. The app is moving it from JS
 | Store | Tables |
 | --- | --- |
 | Leads (in the database) | `leads`, `lead_events`, `lead_interviews`, `lead_resumes` |
-| Openings | `openings`, `openings_excluded`, `openings_sources`, `posting_details`, `decisions`, document `feed` |
+| Openings (in the database) | `openings`, `openings_excluded`, `openings_sources`, `posting_details`, `decisions`, document `feed` |
 | AI | `judgments`, `screens`, `cascade_reads`, `usage` |
 | People and companies | `connections`, `conversations`, `team_reads`, `companies`, `contacts`, `captures`, document `network` |
-| Preparation | `answer_drafts`, `answer_edits`, `prep_stories`, `prep_companies`, `prep_practice`, `prep_questions` |
+| Form answers (in the database) | `answer_drafts`, `answer_edits` |
+| Preparation | `prep_stories`, `prep_companies`, `prep_practice`, `prep_questions` |
 | Company reports (in the database) | `reports` |
 | Résumé (in the database) | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
 | Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings |
-| Research the app does not show yet | `research_jobs`, `research_sources`, `community_notes`, `research_updates`, `feedback`, `opportunity_evidence` |
+| Research (imported from its files) | `research_jobs`, `community_notes`; not shown yet: `research_sources`, `research_updates`, `feedback`, `opportunity_evidence` |
 
 ## Résumé PDFs
 
@@ -41,7 +42,7 @@ Versions of a target's or a role's own edits are rows of `resume_layers`; their 
 
 A store marked `ported` in `backend/importer.py` is imported when the database is first opened, in one transaction, and never again. If its file cannot be read nothing is imported, and every request that needs the database reports the file until it is fixed. Until a store is ported its JSON is what the app reads and writes.
 
-The research files are read again within an hour of changing. Rows are updated or added, and a row that disappears from its file is kept. A note is recognised by its link and title and an update by its date and text, so rewording one adds a row.
+The research files are input: another program writes them, and the app shows what is in the database. A file is imported again on the first page load after it changes (`importer.refresh`), and all of them are checked hourly. Rows are updated or added. A row that disappears from its file is kept but no longer shown (`importer.listing` returns the rows its latest import saw), unless the job was saved or applied to. A file that is broken or half-written changes nothing until it is whole. A note is recognised by its link and title and an update by its date and text, so rewording one adds a row.
 
 To see the counts for a folder without importing anything, or which files would be left out:
 

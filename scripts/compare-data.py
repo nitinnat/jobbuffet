@@ -9,6 +9,7 @@ import base64
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -39,10 +40,15 @@ def copied(data, folder):
     shutil.copytree(data, folder, ignore=shutil.ignore_patterns(*left_out))
     # on without a provider: stored AI reads count toward the scores and no call is made
     (folder / 'llm-settings.json').write_text(json.dumps(dict(enabled=True, order=[], allowed={}, keys={})))
-    feed = folder / 'openings.json'
+    # a scan is due an hour after the last one; with no network it would mark every source failed
+    feed, database, now = folder / 'openings.json', folder / 'jobbasaur.db', datetime.now(timezone.utc).isoformat()
     if feed.exists():
-        # a scan is due an hour after the last one; with no network it would mark every source failed
-        feed.write_text(json.dumps(json.loads(feed.read_text()) | dict(checked=datetime.now(timezone.utc).isoformat()), ensure_ascii=False))
+        feed.write_text(json.dumps(json.loads(feed.read_text()) | dict(checked=now), ensure_ascii=False))
+    if database.exists():
+        connection = sqlite3.connect(database)
+        with connection:
+            connection.execute("UPDATE documents SET value = json_set(value, '$.checked', ?) WHERE name = 'feed'", (now,))
+        connection.close()
     for path in (folder, *folder.rglob('*')):
         path.chmod(0o777 if path.is_dir() else 0o666)
 

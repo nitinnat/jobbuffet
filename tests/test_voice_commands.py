@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import discover
 import fixtures
 import llm
 import pipeline
@@ -65,7 +66,7 @@ class Store(test_prep.Server):
     def setUp(self):
         super().setUp()
         self.enterContext(fixtures.profile())
-        Path('openings.json').write_text(json.dumps(dict(jobs=JOBS)))
+        discover.save(dict(jobs=JOBS))
         pipeline.save(LEADS)
         Path('sponsors.json').write_text('[]')
 

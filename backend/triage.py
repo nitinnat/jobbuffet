@@ -1,7 +1,5 @@
-import json
 import re
 from datetime import datetime, timezone
-from pathlib import Path
 from uuid import uuid4
 
 import eligibility
@@ -395,10 +393,6 @@ def amounts(pay):
     if hourly.search(pay):
         return [int(rate) * config['hours'] for rate in re.findall(r"\d{2,3}", pay)[:2]]
     return [int(whole) * 1000 + int(rest or 0) + round(float(part or 0) * 1000) for whole, rest, part in score.salary.findall(pay)][:2]
-
-
-def read(name, default):
-    return json.loads(Path(name).read_text()) if Path(name).exists() else default
 
 
 def owner():

@@ -34,6 +34,8 @@ def opened(path):
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA journal_mode = DELETE')
     db.execute('PRAGMA foreign_keys = ON')
+    # a write stays in memory until its commit; written out early, a scan's would lock readers out for half a second
+    db.execute('PRAGMA cache_spill = OFF')
     return db
 
 

@@ -5,7 +5,9 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import db
 import eligibility
+import importer
 import links
 import pipeline
 import score
@@ -26,18 +28,12 @@ unsettled = re.compile(r"\bunconfirmed\b|\bunknown\b|\bunclear\b|\bconfirm\b|\ba
                        r"|(?:\bnot|n['’]t)\b (?:\w+ )?(?:say|said|state|mention|specif|address|confirm|clear)", re.I)
 unreadable = 'Unreadable entry: it needs a company, a title and an http or https link'
 formats = (('day', ('%Y-%m-%d', '%b %d, %Y', '%B %d, %Y')), ('month', ('%Y-%m', '%b %Y', '%B %Y')), ('year', ('%Y',)))
-last_read = {}
 
 
-def read(path):
-    """The file's content. One caught half-written, or broken, keeps what was last read from it."""
-    try:
-        last_read[path.absolute()] = json.loads(path.read_text())
-    except FileNotFoundError:
-        return None
-    except (ValueError, RecursionError) as error:
-        print('[research] could not read', path, type(error).__name__)
-    return last_read.get(path.absolute())
+def stamp():
+    """The content of each job file as last imported; empty without any."""
+    return tuple(tuple(row) for row in db.connect().execute(
+        'SELECT store, file FROM imports WHERE file IS NOT NULL AND store IN (?, ?, ?) ORDER BY store', [path.name for path in job_files]))
 
 
 def text(entry, name):
@@ -96,9 +92,7 @@ def left_out(row, visa, reasons):
 
 
 def jobs():
-    files = [read(path) for path in job_files]
-    listed = [found.get('jobs') for found in files if isinstance(found, dict)]
-    return [job(entry) for rows in listed if isinstance(rows, list) for entry in rows]
+    return [job(entry) for path in job_files for entry in importer.listing(path.name, 'research_jobs')]
 
 
 def role(row):
@@ -189,9 +183,9 @@ def age(day, unit, today):
 
 def notes(now=None):
     today, found = pipeline.local(now or datetime.now(timezone.utc)), []
-    rows = read(notes_file)
-    for entry in rows if isinstance(rows, list) else []:
-        if not isinstance(entry, dict) or not (text(entry, 'title') and text(entry, 'insight')):
+    importer.refresh()
+    for entry in importer.listing(notes_file.name, 'community_notes'):
+        if not (text(entry, 'title') and text(entry, 'insight')):
             continue
         written = text(entry, 'date')
         day, unit = dated(written)

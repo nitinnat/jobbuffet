@@ -6,15 +6,14 @@ from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from threading import Thread
 from time import sleep
-from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 import careers
+import db
 import eligibility
 import immigration
 import paths
 import sponsors
-import store
 import user
 
 boards = json.loads(paths.config('sources.json').read_text())
@@ -44,17 +43,39 @@ def lines(raw):
 cap = 12000
 
 interval = timedelta(hours=1)
-openings = Path('openings.json')
+tables = dict(jobs='openings', excluded='openings_excluded', sources='openings_sources')
+
+
+def load():
+    """The feed the last scan left, from one moment."""
+    with db.reading():
+        return dict(dict(checked=None), **db.document('feed', {}), **{field: db.rows(table, 'ORDER BY _order') for field, table in tables.items()})
+
+
+def save(feed):
+    """Replaces the feed in one transaction, writing only the rows that changed. Of two postings with one id the first stays."""
+    with db.transaction() as connection:
+        before = load()
+        for field, table in tables.items():
+            key, rows = 'id' if field == 'jobs' else '_order', {}
+            stored = {row.get(key, order): (order, row) for order, row in enumerate(before[field])}
+            for order, row in enumerate(feed.get(field, [])):
+                rows.setdefault(row.get(key, order), (order, row))
+            for name, (order, row) in rows.items():
+                if stored.pop(name, None) != (order, row):
+                    db.put(table, row, _order=order)
+            connection.executemany(f'DELETE FROM {table} WHERE {key} = ?', [(name,) for name in stored])
+        db.put_document('feed', {field: value for field, value in feed.items() if field not in tables})
 
 
 def start_scheduler(callback):
     def schedule():
-        modified = None
+        checked = None
         due = datetime.now(timezone.utc)
         while True:
-            if openings.exists() and modified != openings.stat().st_mtime_ns:
-                modified = openings.stat().st_mtime_ns
-                checked = json.loads(openings.read_text())['checked']
+            latest = db.document('feed', {}).get('checked')
+            if latest != checked:
+                checked = latest
                 due = datetime.fromisoformat(checked) + interval
                 print('[schedule] next check', due.isoformat())
             remaining = (due - datetime.now(timezone.utc)).total_seconds()
@@ -266,11 +287,11 @@ def refresh():
     from community_boards import sources
 
     print('[refresh] checking boards', len(boards))
-    previous = json.loads(openings.read_text()) if openings.exists() else {'jobs':[]}
+    previous = load()
     seen = {item['id']:row.get('firstSeen', previous['checked']) for row in previous['jobs']
             for item in [row, *row.get('alternates', [])]}
     report = {'sources':[], 'jobs':[]}
-    details = careers.Store(openings.with_name('details.json'))
+    details = careers.Store(kept=True)
     with ThreadPoolExecutor(10) as pool:
         community = pool.submit(sources)
         results = list(pool.map(lambda source: scan(source, details, seen), boards)) + community.result()
@@ -304,10 +325,7 @@ def refresh():
     checked = datetime.now(timezone.utc)
     report['checked'] = checked.isoformat()
     report['nextScan'] = (checked+interval).isoformat()
-    with store.lock:
-        tmp = openings.with_suffix('.tmp')
-        tmp.write_text(json.dumps(report, ensure_ascii=False))
-        tmp.replace(openings)
+    save(report)
     print('[refresh] complete', len(report['jobs']), 'jobs', len(eligible)-len(report['jobs']), 'duplicates merged',
           len(report['excluded']), 'excluded', sum(s['ok'] for s in report['sources']), 'reachable sources',
           sum(not s['ok'] for s in report['sources']), 'failed boards')

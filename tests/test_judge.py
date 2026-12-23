@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import db
+import discover
 import eligibility
 import fixtures
 import judge
@@ -441,8 +442,7 @@ class Pool(Stored):
         rows = [posting('strong', None, fresh), posting('x', STRONG, fresh), posting('y', SOME, fresh), posting('w', STRONG, old),
                 posting('z', SOME, old)]
         self.store((rows[0], dict(fit='strong', score=80)), (rows[3], dict(fit='good', score=70)))
-        Path('openings.json').write_text(json.dumps(dict(jobs=rows, excluded=[], checked=NOW.isoformat())))
-        Path('opportunity-decisions.json').write_text('{}')
+        discover.save(dict(jobs=rows, excluded=[], checked=NOW.isoformat()))
         with mock.patch.object(server.sponsors, 'attach', side_effect=lambda jobs: jobs), \
                 mock.patch.dict(score.config['today'], size=1):
             for size, expected in [(2, ['x', 'strong']), (3, ['x', 'y', 'strong']), (4, ['x', 'y', 'strong', 'w'])]:
@@ -454,8 +454,7 @@ class Pool(Stored):
         rows = [job('Senior Software Engineer, Agents', company='Initech', posted=fresh, description=TEXT),
                 job('Senior Software Engineer, Agents (Runtime)', company='Initech', posted=fresh, description=TEXT, pay=''),
                 job('Senior Software Engineer, Agents', id='globex-1', company='Globex', posted=fresh, description=TEXT, pay='')]
-        Path('openings.json').write_text(json.dumps(dict(jobs=rows, excluded=[], checked=NOW.isoformat())))
-        Path('opportunity-decisions.json').write_text('{}')
+        discover.save(dict(jobs=rows, excluded=[], checked=NOW.isoformat()))
         with mock.patch.object(server.sponsors, 'attach', side_effect=lambda jobs: jobs):
             pool = server.judge_pool()
             self.assertEqual([(item['company'], item['similar']) for item in pool], [('Initech', 1), ('Globex', 0)])

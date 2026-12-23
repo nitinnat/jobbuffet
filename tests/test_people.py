@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import companies
 import db
+import discover
 import fixtures
 import judge
 import people
@@ -108,7 +109,7 @@ class Routes(test_prep.Server):
     def setUp(self):
         super().setUp()
         people.drafts.work.clear()
-        Path('openings.json').write_text(json.dumps(dict(jobs=[JOB])))
+        discover.save(dict(jobs=[JOB]))
 
     def send(self, path, body, **headers):
         Thread(target=self.httpd.handle_request, daemon=True).start()
@@ -350,7 +351,7 @@ class Import(test_prep.Server):
         self.assertFalse(Path('network.json').exists())
 
     def test_imported_connections_at_the_company_are_offered_and_marked(self):
-        Path('openings.json').write_text(json.dumps(dict(jobs=[JOB])))
+        discover.save(dict(jobs=[JOB]))
         self.upload('Connections.csv', self.connections())
         page = self.request('/people/role/i1')[1]
         self.assertEqual([row['name'] for row in page['nearby']], ['Theo Marsh'])
@@ -361,7 +362,7 @@ class Import(test_prep.Server):
 
 class FakeTeamRead(test_drafts.FakeProvider):
     def test_the_team_read_survives_a_restart(self):
-        Path('openings.json').write_text(json.dumps(dict(jobs=[JOB])))
+        discover.save(dict(jobs=[JOB]))
         self.request('/people/read/i1', {})
         self.assertEqual(self.wait('/people/read/i1')['state'], 'done')
         db.here.path = None
@@ -369,7 +370,7 @@ class FakeTeamRead(test_drafts.FakeProvider):
         self.assertEqual(self.request('/people/role/i1')[1]['read']['source'], 'ai')
 
     def test_team_read_through_the_fake_provider_is_cached_per_posting(self):
-        Path('openings.json').write_text(json.dumps(dict(jobs=[JOB])))
+        discover.save(dict(jobs=[JOB]))
         self.assertEqual(self.request('/people/read/i1', {})[0], 202)
         found = self.wait('/people/read/i1')
         self.assertEqual(found['state'], 'done', found)
@@ -377,7 +378,7 @@ class FakeTeamRead(test_drafts.FakeProvider):
         self.assertEqual((read['source'], read['team'], read['model']), ('ai', 'Agent Platform', 'claude-haiku-5-5'))
         self.assertEqual(len(self.fake.seen), 1)
         self.assertEqual(os.stat('jobbasaur.db').st_mode & 0o777, 0o600)
-        Path('openings.json').write_text(json.dumps(dict(jobs=[dict(JOB, description=POSTING + 'More.')])))
+        discover.save(dict(jobs=[dict(JOB, description=POSTING + 'More.')]))
         self.assertEqual(self.request('/people/role/i1')[1]['read']['source'], 'keywords')
 
 
@@ -397,7 +398,7 @@ class Connections(test_prep.Server):
 
     def setUp(self):
         super().setUp()
-        Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=test_prep.JOBS)))
+        discover.save(dict(checked=None, sources=[], jobs=test_prep.JOBS))
         fixtures.imported('network', self.NETWORK)
 
     def test_profiles_match_the_employer_through_its_name_variants_and_parent(self):

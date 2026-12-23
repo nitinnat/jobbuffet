@@ -2,10 +2,10 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
 from threading import Thread
 from unittest import mock
 
+import discover
 import judge
 import llm
 import score
@@ -202,8 +202,7 @@ class Screen(Jev):
         self.assertEqual((self.jev.seen, judge.screens_path.exists()), ([], False))
 
     def store_feed(self, rows):
-        Path('openings.json').write_text(json.dumps(dict(jobs=rows, excluded=[], checked=NOW.isoformat())))
-        Path('opportunity-decisions.json').write_text('{}')
+        discover.save(dict(jobs=rows, excluded=[], checked=NOW.isoformat()))
         patcher = mock.patch.object(server.sponsors, 'attach', side_effect=lambda jobs: jobs)
         patcher.start()
         self.addCleanup(patcher.stop)

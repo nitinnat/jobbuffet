@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 import companies
+import db
+import discover
 import score
 import scored
 import sponsors
@@ -32,8 +34,7 @@ class Cache(test_integrity.Http):
         super().setUp()
         for name in ('sponsors.json', 'careers.json', 'sources.json'):
             shutil.copy(ROOT / 'defaults' / name, '.')
-        self.write('openings.json', dict(checked=None, sources=[], jobs=JOBS))
-        self.write('opportunity-decisions.json', {})
+        discover.save(dict(checked=None, sources=[], jobs=JOBS))
         self.rate = self.enterContext(mock.patch.object(score, 'rate', wraps=score.rate))
         self.queue = self.enterContext(mock.patch.object(score, 'unclaimed', wraps=score.unclaimed))
 
@@ -62,9 +63,10 @@ class Cache(test_integrity.Http):
         self.assertEqual([role['id'] for role in prep['roles'] if role['stage'] == 'Today'], self.today())
 
     def test_answers_match_scoring_from_scratch(self):
-        self.write('opportunity-decisions.json', {score.key(JOBS[2]): {}})
+        with db.transaction():
+            db.put('decisions', {}, _id=score.key(JOBS[2]))
         jobs, leads = sponsors.attach(json.loads(json.dumps(JOBS))), json.loads(Path('leads.json').read_text())
-        decisions = json.loads(Path('opportunity-decisions.json').read_text())
+        decisions = db.keyed('decisions')
         expected = companies.attach(score.today(jobs, decisions, leads)['jobs'], named=False)
         live = [job for job in jobs if not job.get('stale')]
         rows = list(score.rows(score.feed(live, decisions, leads), decisions, leads))
@@ -89,7 +91,7 @@ class Cache(test_integrity.Http):
 
     def test_new_postings_sponsor_records_and_the_day_rescore(self):
         self.assertNotIn('gh-7', self.today())
-        self.write('openings.json', dict(checked=None, sources=[], jobs=JOBS + [posting(7, 'Meta', 'Senior AI Engineer, Agents')]))
+        discover.save(dict(checked=None, sources=[], jobs=JOBS + [posting(7, 'Meta', 'Senior AI Engineer, Agents')]))
         self.assertIn('gh-7', self.today())
         rows = json.loads(Path('sponsors.json').read_text())
         next(row for row in rows if row['name'] == 'Meta')['tier'] = 'none'
@@ -109,15 +111,14 @@ class Cache(test_integrity.Http):
         self.assertEqual((self.rate.call_count, self.queue.call_count), (1, 4))
 
     def test_openings_are_parsed_once_per_write(self):
-        reads = self.enterContext(mock.patch.object(scored, 'read', wraps=scored.read))
-        opened = lambda: sum(call.args[0] == Path('openings.json') for call in reads.call_args_list)
+        loads = self.enterContext(mock.patch.object(discover, 'load', wraps=discover.load))
         self.get('/leads'), self.get('/health'), self.today()
         self.assertEqual(self.call('POST', '/leads', dict(id='gh-3', stage='Saved'))[0], 204)
         self.assertEqual(self.get('/leads')[0]['company'], 'Meta')
-        self.assertEqual(opened(), 1)
-        self.write('openings.json', dict(checked='2026-01-02T00:00:00+00:00', sources=[], jobs=JOBS))
+        self.assertEqual(loads.call_count, 1)
+        discover.save(dict(checked='2026-01-02T00:00:00+00:00', sources=[], jobs=JOBS))
         self.assertEqual(self.get('/health')['checked'], '2026-01-02T00:00:00+00:00')
-        self.assertEqual(opened(), 2)
+        self.assertEqual(loads.call_count, 3)  # save compares with what is stored
 
     def test_json_is_gzipped_and_revalidated(self):
         plain = self.call('GET', '/feed')[1]

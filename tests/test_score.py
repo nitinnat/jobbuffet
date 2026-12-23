@@ -11,6 +11,8 @@ from urllib.error import HTTPError
 from unittest import mock
 from urllib.request import Request, urlopen
 
+import db
+import discover
 import fixtures
 import immigration
 import pipeline
@@ -578,16 +580,16 @@ class Leads(unittest.TestCase):
     def test_pass_stores_the_alternate_keys_and_restoring_a_copy_clears_the_pass(self):
         role = job('AI Engineer', url='https://example.com/jobs/20001',
                    alternates=[dict(id='b', url='https://example.com/jobs/20002?utm_source=x', location='NYC')])
-        Path('openings.json').write_text(json.dumps(dict(jobs=[role])))
-        Path('opportunity-decisions.json').write_text('{}')
+        discover.save(dict(jobs=[role]))
+        db.fill('decisions', [])
         self.assertEqual(self.post('/decision', dict(key='example.com:20001', action='pass')), 200)
         self.assertEqual(self.post('/decision', dict(key='elsewhere', action='pass')), 200)
-        decisions = json.loads(Path('opportunity-decisions.json').read_text())
+        decisions = db.keyed('decisions')
         self.assertEqual((decisions['example.com:20001']['keys'], decisions['elsewhere']['keys']), (['example.com:20002'], []))
         survivor = dict(role, id='b', url='https://example.com/jobs/20002', alternates=[])
         self.assertEqual(score.today([survivor], decisions, [], NOW)['jobs'], [])
         self.assertEqual(self.post('/decision', dict(key='example.com:20002', action='restore')), 200)
-        self.assertEqual(list(json.loads(Path('opportunity-decisions.json').read_text())), ['elsewhere'])
+        self.assertEqual(list(db.keyed('decisions')), ['elsewhere'])
 
     def test_deleted_removes_only_the_matching_version(self):
         for name in ('keep', 'gone'):

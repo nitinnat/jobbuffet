@@ -48,6 +48,7 @@ import setup
 import demo
 import voice
 import backup
+import db
 import importer
 import voice_commands
 
@@ -77,9 +78,8 @@ def watch_code(httpd):
 def init():
     """Startup work kept out of imports, so a clean clone with none of the private files starts with an empty state."""
     resume.bootstrap()
-    for name, empty in (('opportunity-decisions.json', {}), ('preferences.json', {})):
-        if not Path(name).exists():
-            resume.save_file(Path(name), json.dumps(empty).encode())
+    if not Path('preferences.json').exists():
+        resume.save_file(Path('preferences.json'), b'{}')
     pipeline.migrate()
     immigration.migrate()
     migrate_preferences()
@@ -245,16 +245,14 @@ def stored(posting_id):
 
 @store.locked
 def decide(key, action, reason):
-    path = Path('opportunity-decisions.json')
-    decisions = json.loads(path.read_text())
     copies = next((sorted(score.copies(job)) for job in scored.openings()['jobs'] if score.key(job) == key), [])
-    if action == 'pass':
-        decisions[key] = dict(reason=reason, date=datetime.now(timezone.utc).isoformat(), keys=copies)
-    else:
-        decisions = {name: decision for name, decision in decisions.items()
-                     if not {key, *copies} & {name, *(decision.get('keys') or [])}}
-    resume.save_file(path, json.dumps(decisions, ensure_ascii=False, indent=2).encode())
-    return decisions
+    with db.transaction() as connection:
+        if action == 'pass':
+            db.put('decisions', dict(reason=reason, date=datetime.now(timezone.utc).isoformat(), keys=copies), _id=key)
+        else:
+            connection.executemany('DELETE FROM decisions WHERE _id = ?', [(name,) for name, decision in db.keyed('decisions').items()
+                                                                           if {key, *copies} & {name, *(decision.get('keys') or [])}])
+        return db.keyed('decisions')
 
 
 @store.locked

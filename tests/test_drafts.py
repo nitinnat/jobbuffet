@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 from pathlib import Path
@@ -10,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / 'fakes'))
 
 import anthropic_api
 import db
+import discover
 import drafts
 import judge
 import llm
@@ -107,9 +107,9 @@ class Drafts(Polling):
         self.request('/prep/likely/i1', {})
         self.wait('/prep/likely/i1')
         self.assertEqual(len(self.calls), 1)
-        jobs = json.loads(Path('openings.json').read_text())
+        jobs = discover.load()
         jobs['jobs'][0]['description'] += '- Experience with evals\n'
-        Path('openings.json').write_text(json.dumps(jobs))
+        discover.save(jobs)
         self.assertIsNone(self.request('/prep/roles/i1')[1]['likely'])
         self.request('/prep/likely/i1', {})
         self.wait('/prep/likely/i1')

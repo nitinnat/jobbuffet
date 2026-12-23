@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import discover
 import kit
 import layers
 import resume
@@ -84,8 +85,8 @@ class Copies(Editing):
         super().setUp()
         fixture_summary(self)
         Path('leads.json').write_text('[]')
-        Path('openings.json').write_text(json.dumps(dict(jobs=[
-            dict(id='gh-acme-1', company='Acme', title='Billing Engineer', url='https://example.com/1', description=posting)])))
+        discover.save(dict(jobs=[
+            dict(id='gh-acme-1', company='Acme', title='Billing Engineer', url='https://example.com/1', description=posting)]))
 
     def get(self, query):
         status, found = self.request(f'/document/copy?{query}', None)
@@ -161,7 +162,7 @@ class Copies(Editing):
         status, panel = self.request('/kit', dict(id='gh-acme-1'))
         self.assertEqual((status, panel['target'], panel['targetReason'], panel['summary'], panel['edits']),
                          (200, 'platform', 'Your edited copy', doc['summary'], dict(number=1, conflicts=0)))
-        lead = json.loads(Path('openings.json').read_text())['jobs'][0]
+        lead = discover.load()['jobs'][0]
         self.assertEqual(kit.tailor(dict(lead, target='platform', length='long'), 1)[1]['summary'], doc['summary'])
         self.assertNotEqual(kit.tailor(dict(lead, target='genai'))[1]['summary'], doc['summary'])
         self.assertNotEqual(kit.tailor(dict(title='x', target='platform'))[1]['summary'], doc['summary'])

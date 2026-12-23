@@ -11,10 +11,12 @@ from unittest import mock
 
 import backup
 import db
+import discover
 import fixtures
 import importer
 import pipeline
 import resume
+import server
 
 LEAD = dict(id='gh-1', company='Initech', title='Engineer', stage='Applied', version=3, descriptionCut=False, tags=['ai'], custom=7,
             events=[dict(at='2026-11-02', type='applied', note='', request='r1')], interviews=[],
@@ -227,6 +229,59 @@ class Import(Folder):
         self.assertEqual(importer.unknown(), ['Jordan-Sample-Resume.pdf', 'notes-of-mine.json'])
 
 
+class Feed(Folder):
+    def restart(self):
+        db.here.path = None
+        db.ready.clear()
+
+    def feed(self, scan, *ids, **fields):
+        return dict(checked=scan, nextScan=scan, excluded=[dict(id='x', reasons=[scan])], sources=[dict(name='Board', checked=scan, ok=True, ids=list(ids))],
+                    jobs=[dict(dict(id=name, title=name, firstSeen='2026-12-01', sponsor=None, alternates=[], notes=scan), **fields) for name in ids])
+
+    def test_the_files_come_back_equal_and_an_update_survives_a_restart(self):
+        old, new = self.feed('one', 'a', 'b', stale=True, archiveReason='No longer listed'), self.feed('two', 'b', 'c')
+        passes = {'example.com:1': dict(reason='Pay', date='2026-12-01', keys=['example.com:2']), 'example.com:3': {}}
+        self.write('openings.json', old)
+        self.write('opportunity-decisions.json', passes)
+        self.write('answers.json', dict(drafts=dict(a=dict(key='k', at='x', model='m', provider='p', drafts=dict(project='D'))), edits=dict(a=dict(project='E'), b={})))
+        self.assertEqual((discover.load(), db.keyed('decisions')), (old, passes))
+        self.assertEqual(db.keyed('answer_drafts'), dict(a=dict(key='k', at='x', model='m', provider='p', drafts=dict(project='D'))))
+        self.assertEqual(db.rows('answer_edits'), [dict(kind='project', text='E')])
+        discover.save(new)
+        server.decide('example.com:4', 'pass', 'Level')
+        server.decide('example.com:2', 'restore', '')
+        self.restart()
+        self.assertEqual((discover.load(), list(db.keyed('decisions'))), (new, ['example.com:3', 'example.com:4']))
+        self.assertEqual(json.loads(Path('openings.json').read_text()), old)
+
+    def test_a_scan_writes_only_the_rows_that_changed(self):
+        feed = self.feed('one', *map(str, range(50)))
+        discover.save(feed)
+        before = dict(importer.stamp('openings'))
+        discover.save(feed)
+        self.assertEqual(dict(importer.stamp('openings')), before)
+        feed['jobs'][7]['stale'] = True
+        feed['jobs'].append(dict(feed['jobs'][0], id='new'))
+        discover.save(feed)
+        self.assertEqual(dict(importer.stamp('openings')), before | dict(openings=before['openings'] + 2))
+        self.assertEqual(discover.load(), feed)
+
+    def test_the_first_of_two_postings_with_one_id_stays(self):
+        self.write('openings.json', dict(jobs=[dict(id='a', title='live'), dict(id='a', title='closed'), dict(id='b')]))
+        self.assertEqual(discover.load()['jobs'], [dict(id='a', title='live'), dict(id='b')])
+
+    def test_a_reader_never_sees_two_scans_mixed(self):
+        feeds = [self.feed(scan, *ids) for scan, ids in (('one', 'abcdef'), ('two', 'defghijk'))]
+        discover.save(feeds[0])
+        writer = Thread(target=lambda: [discover.save(feeds[n % 2]) for n in range(1, 40)])
+        writer.start()
+        seen = []
+        while writer.is_alive() or not seen:
+            seen.append(discover.load())
+        writer.join()
+        self.assertTrue(all(feed in feeds for feed in seen))
+
+
 class Research(Folder):
     def test_a_rewritten_file_updates_and_adds_rows_and_drops_none(self):
         source = dict(name='Board', url='https://example.com', result='one')
@@ -243,6 +298,10 @@ class Research(Folder):
         self.assertEqual({row['id']: row['title'] for row in db.rows('research_jobs')}, dict(a='A', b='B2', c='C'))
         self.assertEqual(sorted(row['result'] for row in db.rows('research_sources')), ['three', 'two'])
         self.assertEqual([row['summary'] for row in db.rows('research_updates', 'ORDER BY _row')], ['first', 'second', 'third'])
+        self.assertEqual([row['id'] for row in importer.listing('boardsearch.json', 'research_jobs')], ['c', 'b'])
+        self.write('boardsearch.json', dict(jobs=[], sources=[]))
+        importer.refresh()
+        self.assertEqual((importer.listing('boardsearch.json', 'research_jobs'), self.count('research_jobs')), ([], 3))
 
     def test_a_half_written_file_is_skipped_until_it_is_whole(self):
         self.write('community.json', [dict(url='https://example.com', title='A')])

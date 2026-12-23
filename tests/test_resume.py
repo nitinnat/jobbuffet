@@ -526,6 +526,8 @@ class Coverage(Empty):
 
 class Stall(unittest.TestCase):
     def test_an_idle_connection_does_not_block_the_next_request(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
         self.assertEqual(server.Dashboard.timeout, 5)
         self.enterContext(mock.patch.object(server.Dashboard, 'timeout', 0.3))
         httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)

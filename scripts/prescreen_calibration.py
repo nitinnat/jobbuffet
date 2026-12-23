@@ -9,12 +9,13 @@ from pathlib import Path
 from statistics import median
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
+import discover
 import judge
 import llm
 
 
 def screen():
-    jobs = {job['id']: job for job in json.loads(Path('openings.json').read_text())['jobs']}
+    jobs = {job['id']: job for job in discover.load()['jobs']}
     reads = {key: read for key, read in judge.load().items() if not read.get('failed') and key in jobs}
     person = judge.candidate_state()
 

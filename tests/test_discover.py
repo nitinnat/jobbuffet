@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import tempfile
@@ -248,13 +249,13 @@ class Refresh(unittest.TestCase):
         with mock.patch.object(discover, 'boards', [self.board]), mock.patch('community_boards.sources', return_value=[]), \
                 mock.patch.object(discover, 'urlopen', side_effect=response):
             discover.refresh()
-        return json.loads(discover.openings.read_text())['jobs']
+        return discover.load()['jobs']
 
     def test_renamed_board_keeps_rows_when_first_scan_fails(self):
         old = [dict(job(f'gh-acme-{n}', company='acme', title=f'Senior AI Engineer {n}', source='Greenhouse · acme',
                          firstSeen='2026-12-01T10:34:00+00:00'), postingId=str(n)) for n in (1, 2)]
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(discover, 'openings', discover.Path(folder, 'openings.json')):
-            discover.openings.write_text(json.dumps(dict(checked='2026-12-01T10:34:00+00:00', jobs=old)))
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            discover.save(dict(checked='2026-12-01T10:34:00+00:00', jobs=old))
             failed = self.refresh(OSError('timed out'))
             self.assertEqual([(r['id'], r['company'], r['source'], r['stale'], r['archiveReason'], r['firstSeen']) for r in failed],
                              [(f'gh-acme-{n}', 'Acme', 'Greenhouse · Acme', True, 'Source unavailable', '2026-12-01T10:34:00+00:00')

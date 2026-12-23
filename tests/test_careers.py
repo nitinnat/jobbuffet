@@ -1,14 +1,17 @@
+import contextlib
 import io
 import json
 import tempfile
 import unittest
 from datetime import date, timedelta
 from email.message import Message
+from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 import careers
+import db
 import discover
 import fixtures
 import score
@@ -314,10 +317,10 @@ class Refresh(Adapter):
         with mock.patch.object(discover, 'boards', [dict(acme, limits=dict(queries=['AI agent']))]), mock.patch('community_boards.sources', return_value=[]), \
                 self.patched(site):
             discover.refresh()
-        return {row['id']: row for row in json.loads(discover.openings.read_text())['jobs']}
+        return {row['id']: row for row in discover.load()['jobs']}
 
     def test_refusal_keeps_rows_until_the_next_good_scan(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(discover, 'openings', discover.Path(folder, 'openings.json')):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
             first = self.refresh(self.workday(self.rows))
             self.assertEqual(sorted(first), ['wd-acme-R100', 'wd-acme-R300-1'])
             self.assertEqual(first['wd-acme-R100']['sponsor'], None)
@@ -338,28 +341,24 @@ class Refresh(Adapter):
 class Cache(Adapter):
     rows = Workday.rows
 
-    def stored(self, folder):
-        return json.loads(discover.Path(folder, 'details.json').read_text())
-
     def test_source_is_saved_when_it_finishes(self):
-        with tempfile.TemporaryDirectory() as folder:
-            self.cache = careers.Store(discover.Path(folder, 'details.json'))
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            self.cache = careers.Store(kept=True)
             self.scan(self.workday(self.rows))
-            self.assertEqual(sorted(self.stored(folder)['wd-acme-']['postings']), ['R100', 'R300-1'])
-            self.assertEqual([path.name for path in discover.Path(folder).iterdir()], ['details.json'])
-            self.cache = careers.Store(discover.Path(folder, 'details.json'))
+            self.assertEqual(sorted(db.keyed('posting_details')['wd-acme-']['postings']), ['R100', 'R300-1'])
+            self.cache = careers.Store(kept=True)
             site = self.workday(self.rows)
             self.scan(site)
             self.assertEqual(site.paths('/wday/cxs/acme/Careers/job/'), [])
 
     def test_refusal_is_on_disk_before_the_scan_ends(self):
         refused = self.workday(self.rows, **{'/wday/cxs/acme/Careers'+self.rows[2]['externalPath']: failure(429)})
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(discover, 'openings', discover.Path(folder, 'openings.json')), \
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
                 mock.patch.object(discover, 'boards', [acme]), mock.patch('community_boards.sources', side_effect=RuntimeError('down')), \
                 self.patched(refused):
             with self.assertRaises(RuntimeError):
                 discover.refresh()
-            entry = self.stored(folder)['wd-acme-']
+            entry = db.keyed('posting_details')['wd-acme-']
             self.assertGreater(entry['retry'], careers.time.time() + careers.backoff - 60)
             self.assertEqual(list(entry['postings']), ['R100'])
             made = len(refused.calls)
@@ -369,13 +368,13 @@ class Cache(Adapter):
 
     def test_malformed_file_is_ignored_and_replaced(self):
         for text in ['{"wd-acme-": {"postings": {"R1', '[1, 2]', '']:
-            with tempfile.TemporaryDirectory() as folder:
-                discover.Path(folder, 'details.json').write_text(text)
-                self.cache = careers.Store(discover.Path(folder, 'details.json'))
+            with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+                Path('details.json').write_text(text)
+                self.cache = careers.Store(kept=True)
                 self.assertEqual(self.cache, {})
                 status, _ = self.scan(self.workday(self.rows))
                 self.assertTrue(status['ok'])
-                self.assertEqual(sorted(self.stored(folder)['wd-acme-']['postings']), ['R100', 'R300-1'])
+                self.assertEqual(sorted(db.keyed('posting_details')['wd-acme-']['postings']), ['R100', 'R300-1'])
 
 
 class Archive(Adapter):
@@ -384,12 +383,12 @@ class Archive(Adapter):
         with mock.patch.object(discover, 'boards', [dict(shop, limits=dict(queries=['AI agent'], pages=1))]), \
                 mock.patch('community_boards.sources', return_value=[]), self.patched(site):
             discover.refresh()
-        return {row['id']: row for row in json.loads(discover.openings.read_text())['jobs']}
+        return {row['id']: row for row in discover.load()['jobs']}
 
     def test_rows_past_the_page_cap_stay_and_old_or_delisted_rows_are_archived(self):
         rows = [Amazon.row(1, 'Senior Applied AI Engineer'), Amazon.row(2, 'Senior LLM Engineer', age=30),
                 Amazon.row(3, 'Senior AI Platform Engineer', age=80)]
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(discover, 'openings', discover.Path(folder, 'openings.json')):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
             self.assertEqual(sorted(self.refresh(rows, 3)), ['amzn-1', 'amzn-2', 'amzn-3'])
             capped = self.refresh(rows[:1], 5000)
             self.assertEqual([('stale' in row) for row in capped.values()], [False]*3)

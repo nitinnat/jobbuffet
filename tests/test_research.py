@@ -4,7 +4,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+import db
 import discover
+import importer
 import research
 import scored
 import server
@@ -50,7 +52,7 @@ class Research(test_server_cache.Cache):
         self.assertEqual((role['researchNotes'], role['researchVisa'], role['visaText']), ('Research note 2', 'Whether they take an H-1B transfer is unclear.', ''))
 
     def test_a_job_both_found_is_the_scans_record_with_the_research(self):
-        self.write('openings.json', dict(checked=None, sources=[], jobs=[*JOBS, posting(8, 'Initech', 'Senior AI Engineer, Agents')]))
+        discover.save(dict(checked=None, sources=[], jobs=[*JOBS, posting(8, 'Initech', 'Senior AI Engineer, Agents')]))
         plain = self.feed()
         self.research(found(1, 'Google', url=JOBS[0]['url'] + '?utm_source=x'), found(2), found(3, location='Berlin'))
         rows = self.feed()
@@ -70,7 +72,7 @@ class Research(test_server_cache.Cache):
         self.assertEqual(self.call('POST', '/decision', dict(key=self.feed()['research-1']['key'], action='pass', reason='Pay'))[0], 200)
         self.assertEqual(self.call('POST', '/leads', dict(id='research-2', stage='Saved'))[0], 204)
         self.assertEqual((self.status('research-1'), self.status('research-2')), ('Passed', 'Saved'))
-        self.write('openings.json', dict(checked=None, sources=[], jobs=[*JOBS, posting(8, 'Initech', 'Senior AI Engineer, Agents'), posting(9, 'Initech', 'Staff AI Engineer')]))
+        discover.save(dict(checked=None, sources=[], jobs=[*JOBS, posting(8, 'Initech', 'Senior AI Engineer, Agents'), posting(9, 'Initech', 'Staff AI Engineer')]))
         rows = self.feed()
         self.assertEqual((rows['gh-8']['status'], rows['gh-8']['reason'], rows['gh-9']['status']), ('Passed', 'Pay', 'Saved'))
         self.assertEqual(self.call('POST', '/decision', dict(key=rows['gh-8']['key'], action='restore'))[0], 200)
@@ -98,16 +100,17 @@ class Research(test_server_cache.Cache):
         self.assertEqual((rows['research-1']['status'], rows['research-1']['research']), ('Saved', True))
         self.assertNotIn('research-2', rows)
         self.assertEqual(self.get('/role/research-1')['researchNotes'], 'Research note 1')
+        self.assertEqual({row['id'] for row in db.rows('research_jobs')}, {'research-1', 'research-2'})
 
     def test_a_posting_the_scan_closed_stays_with_a_warning(self):
-        self.write('openings.json', dict(checked=None, sources=[], jobs=[posting(8, 'Initech', stale=True, archiveReason='No longer listed')]))
+        discover.save(dict(checked=None, sources=[], jobs=[posting(8, 'Initech', stale=True, archiveReason='No longer listed')]))
         self.research(found(1, url='https://example.com/jobs/10008'))
         self.assertEqual(self.get('/role/research-1')['researchClosed'], 'No longer listed')
 
     def test_a_rule_leaves_a_job_out_with_its_reason(self):
         self.write('preferences.json', dict(immigration=dict(status='h1b_transfer')))
         ruled = dict(id='gh-9', company='Initech', title='Senior AI Engineer', url='https://careers.example.org/3', reasons=['Security clearance required'])
-        self.write('openings.json', dict(checked=None, sources=[], jobs=JOBS, excluded=[ruled]))
+        discover.save(dict(checked=None, sources=[], jobs=JOBS, excluded=[ruled]))
         self.research(found(1, title='Engineering Manager, AI'), found(2, visa='Employer states no visa sponsorship. The rest is unknown.'), found(3),
                       found(4, title='AI Engineer', visa='The posting does not mention sponsorship.'),
                       found(5, title='Senior ML Engineer', visa='The form asks whether you can work without sponsorship.'))
@@ -121,12 +124,13 @@ class Research(test_server_cache.Cache):
         bad = [None, 5, 'text', [], {}, found(1, url='javascript:alert(1)'), found(2, url='http://[bad'), found(3, url='https:///x'), found(4, url='https://a@b.example/x'),
                found(5, company=None), found(6, title=['x']), found(7, url=dict(a=1)), found(8, url='https://e.example/' + 'x' * 3000)]
         odd = [found(20, title='Staff AI Engineer', description='<script>alert(1)</script> \ud800\u202e' + 'x' * 50000, tags=[{}, 'a'], posted='soon', visa=7, notes='n' * 9000),
-               found(21, title='AI Engineer', id='gh-1'), found(22, title='Senior ML Engineer', id='../<b>')]
+               found(21, title='AI Engineer', id='gh-1'), found(22, title='Senior ML Engineer', id='../<b>'),
+               found(23, title='Staff ML Platform Engineer', id=['x'], _id='x', _file='x', _row='x', _extra=dict(url='x'))]
         self.research(*bad, *odd)
         self.write('marketsearch.json', [1, 2])
         self.write('startupsearch.json', dict(jobs='x'))
         rows = [row for row in self.feed().values() if row.get('research')]
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 4)
         self.assertEqual(self.feed()['gh-1']['company'], 'Google')
         role = self.get('/role/research-20')
         self.assertTrue(role['description'].startswith('<script>alert(1)</script> xxx'))
@@ -145,8 +149,10 @@ class Research(test_server_cache.Cache):
         self.assertEqual(self.rate.call_count, calls)
         self.research(found(1), found(2, title='Staff AI Engineer'))
         self.assertIn('research-2', self.today())
-        Path('boardsearch.json').write_text('{"jobs": [')
-        self.assertLessEqual({'research-1', 'research-2'}, set(self.feed()))
+        for broken in ('{"jobs": [', '[' * 100000, '{"jobs": "x"}', '7'):
+            Path('boardsearch.json').write_text(broken)
+            importer.checked.clear()
+            self.assertLessEqual({'research-1', 'research-2'}, set(self.feed()), broken[:20])
         os.remove('boardsearch.json')
         self.assertNotIn('research-1', self.feed())
 

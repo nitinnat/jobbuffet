@@ -11,6 +11,7 @@ from time import sleep
 import fixtures
 import kit
 import paths
+import research
 import resume
 
 # fictional companies and roles for the demo feed; the persona in backend/fixtures/persona is the person searching
@@ -44,6 +45,32 @@ roles = (
     ('Staff Software Engineer, AI Agents', 'Remote - US', ['Remote'], '$220,000 - $270,000',
      'Lead the agent runtime: tools, memory and evaluation.\nRequirements\n- LLM agents in production\n- Python or Go\n- Distributed systems'),
 )
+researched = dict(
+    boardsearch=[dict(id='research-northwind-1', company='Northwind Traders', title='Senior Machine Learning Engineer, Search', location='Remote (United States)',
+                      pay='$185,000 - $225,000', visa='Posting says nothing about sponsorship.', source='Job board search → employer site',
+                      notes='Small search team. The posting names its evaluation sets and an on-call rota of one week in six.',
+                      next='Ask who reviews ranking changes.', url='https://careers.example.com/northwind/ml-search',
+                      description='Own ranking and retrieval for a wholesale catalogue. Requires 5+ years with search or ranking systems, Python and SQL.'),
+                 dict(id='research-tailspin-101', company='Tailspin Toys', title='Senior Software Engineer, Search', location='New York, NY', pay='', visa='Unknown',
+                      source='Job board search → employer board', notes='Also on the employer board the scan reads. The team lead spoke about this rebuild at a meetup.',
+                      next='Mention the search rebuild.', url='https://boards.example.com/tailspin/jobs/101?utm_source=board', description='')],
+    marketsearch=[dict(id='research-adatum-1', company='Adatum', title='Staff AI Engineer, Agents', location='New York, NY', pay='$210,000 - $250,000',
+                       visa='Employer offers visa sponsorship.', source='Investor job board → employer site', notes='Series B company. Agents run in production for claims handling.',
+                       next='Confirm the office days.', url='https://careers.example.com/adatum/staff-ai',
+                       description='Build tool-using agents and the evaluation that gates each release. Requires production LLM experience and Python.'),
+                  dict(id='research-adatum-2', company='Adatum', title='Engineering Manager, AI Platform', location='New York, NY', pay='', visa='Unknown',
+                       source='Investor job board → employer site', notes='Manages eight engineers.', next='', url='https://careers.example.com/adatum/em-platform',
+                       description='Lead the platform team.')],
+    startupsearch=[dict(id='research-vanarsdel-1', company='Van Arsdel', title='Founding Engineer, AI', location='San Francisco, CA', pay='$160,000 - $200,000 plus equity',
+                        visa='The listing offers visa sponsorship.', source='Startup directory', notes='Two founders, first hire. The process includes a paid trial day.',
+                        next='Ask about runway.', url='https://careers.example.com/vanarsdel/founding', tags=['Startup leadership'],
+                        description='Ship an AI product for interior designers end to end. Python and TypeScript.')])
+community = (
+    (2, 'Example Forum', 'Interviewers ask how you measured it', 'Several candidates were asked to defend one metric in depth instead of listing projects.',
+     'Pick one evaluation you ran and prepare its baseline, result and limits.'),
+    (24, 'Example Engineering Blog', 'Short take-homes are back', 'A hiring manager describes replacing a long take-home with a one-hour review of existing code.',
+     'Practise explaining code you did not write.'),
+    (200, 'Example Forum', 'Referrals sent before applying', 'Commenters report faster replies when the referral came first.', 'Ask a contact before you submit the form.'))
 pipeline = (('Interview', 'Final round on Friday', 4), ('Offer', 'Answer by next Wednesday', 6), ('Closed', '', 12))
 # DEMO=1 runs the demo for good; DEMO=try is a demo started from the app, which can go back to the user's data
 mode = os.environ.get('DEMO', '')
@@ -84,6 +111,10 @@ def build(now):
                             url=f'https://boards.example.com/{slug}/jobs', checked=now.isoformat(), result='1 potential match'))
     feed.update(checked=now.isoformat(), nextScan=(now + timedelta(hours=6)).isoformat(), jobs=feed['jobs'] + jobs, sources=feed['sources'] + sources)
     Path('openings.json').write_text(json.dumps(feed, indent=2))
+    for path in research.job_files:
+        path.write_text(json.dumps(dict(sources=[], jobs=[dict(job, stage='Saved', posted=day(3)[:10]) for job in researched[path.stem]]), indent=2))
+    research.notes_file.write_text(json.dumps([dict(source=source, date=day(back)[:10], title=title, insight=insight, action=action, url='https://forum.example.com/notes')
+                                               for back, source, title, insight, action in community], indent=2))
     leads = fixtures.load('leads.json')
     for job, (stage, step, back) in zip(jobs[-len(pipeline):], pipeline):
         leads.append(dict(id=job['id'], company=job['company'], title=job['title'], location=job['location'], pay=job['pay'], visa='Unknown',

@@ -14,6 +14,7 @@ import pipeline
 import quality
 import resume
 import score
+import scored
 import sponsors
 import store
 import user
@@ -187,7 +188,7 @@ def clean(candidate):
 
 def known_names():
     names = {row['name'] for row in sponsors.index().values()}
-    names |= {row.get('company') for row in read('openings.json', dict(jobs=[]))['jobs'] + pipeline.load()}
+    names |= {row.get('company') for row in scored.openings()['jobs'] + pipeline.load()}
     return {sponsors.normalize(company): company for company in names if company}
 
 
@@ -419,7 +420,7 @@ def join(company, title):
     if not target:
         return dict(sponsor=None, roles=[], leads=[], match=None)
     same = [lead for lead in pipeline.load() if key(lead.get('company')) == target]
-    jobs = [job for job in read('openings.json', dict(jobs=[]))['jobs'] if key(job.get('company')) == target and not job.get('stale')]
+    jobs = [dict(job) for job in scored.openings()['jobs'] if key(job.get('company')) == target and not job.get('stale')]
     wanted = set(score.family(title))
     ranked = sorted(score.attach(sponsors.attach(jobs)), reverse=True,
                     key=lambda job: (job['title'].lower() == title.lower(), len(wanted & set(score.family(job['title']))), job['score']))

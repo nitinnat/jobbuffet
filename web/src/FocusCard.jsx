@@ -4,7 +4,7 @@ import Connections from './Connections'
 import { ReferralChip, warm } from './Referrals'
 import { Breakdown, explained } from './Score'
 import Sponsor, { tierOf } from './Sponsor'
-import { Failure } from './ui'
+import { Failure, Researched } from './ui'
 
 function age(job) {
   if (!job.posted) return {}
@@ -153,6 +153,7 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
         )}
         {warm(job.referral) && <ReferralChip referral={job.referral} dark />}
         <Connections job={job} dark />
+        {job.researchId && <Researched dark />}
         {posted.text && (
           <span className={frost} title={posted.date}>
             {posted.text}

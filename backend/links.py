@@ -1,11 +1,10 @@
-import json
 import re
 from datetime import datetime, timezone
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import pipeline
 import score
+import scored as feeds
 import sponsors
 import store
 import user
@@ -161,8 +160,7 @@ def post(url, item, now=None):
         lead['unlinked'] = [*lead.get('unlinked', []), gone['id']]
         lead['version'] = lead.get('version', 0) + 1
     else:
-        jobs = json.loads(Path('openings.json').read_text())['jobs'] if Path('openings.json').exists() else []
-        job, why = match(lead, jobs)
+        job, why = match(lead, feeds.openings()['jobs'])
         if job and job['id'] in taken(leads):
             job, why = None, f'posting {job["id"]} is already saved'
         if not job:

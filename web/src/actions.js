@@ -4,7 +4,7 @@ import { post } from './api'
 export const undoWindow = 5000
 const reinstate = (job) => post('/decision', { key: job.key, action: 'restore' })
 const remove = (job, version) => post('/leads', { id: job.id, version, deleted: true })
-const fields = ({ score, factors, sponsor, reasons, caveat, key, version, lead, judge, ruleScore, rank, status, ...job }) => job
+const fields = ({ score, factors, sponsor, reasons, caveat, key, version, lead, judge, ruleScore, rank, status, research, ...job }) => job
 const save = (job) => post('/leads', { ...fields(job), stage: 'Saved' }).then(() => 1)
 const address = (job, route) => `/leads/${encodeURIComponent(job.id)}/${route}`
 // one request creates the lead if needed and records the application; resending the same requestId after a lost

@@ -465,7 +465,8 @@ def rows(jobs, decisions, leads):
                                                    gaps=job['judge']['gaps'][:2]),
                    screen=job.get('screen') and {name: job['screen'][name] for name in ('fit', 'confidence', 'family', 'seniority', 'skip', 'stale')},
                    status=next((stages[name] for name in known if name in stages), decided and 'Passed'),
-                   reason=decided and passed[decided])
+                   reason=decided and passed[decided],
+                   **(dict(research=True) if job.get('researchId') else {}))
 
 
 def today(jobs, decisions, leads, now=None):

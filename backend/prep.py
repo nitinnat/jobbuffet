@@ -99,7 +99,7 @@ def prompts(rows, practice):
 
 
 def jobs():
-    return read('openings.json')['jobs'] if Path('openings.json').exists() else []
+    return scored.openings()['jobs']
 
 
 def master():

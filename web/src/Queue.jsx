@@ -2,7 +2,7 @@ import Connections from './Connections'
 import { ReferralChip, warm } from './Referrals'
 import Score from './Score'
 import { counted, terms } from './terms'
-import { Failure } from './ui'
+import { Failure, Researched } from './ui'
 import { Label, Tile } from './ui/bento'
 
 const link = 'font-medium text-ink underline decoration-pill underline-offset-2 hover:decoration-ink'
@@ -56,6 +56,7 @@ export default function Queue({ today, done, current, onSelect, onTailor, classN
                 <span className="flex items-center gap-2">
                   <b className={`min-w-0 truncate font-bold ${status ? 'text-muted' : ''}`}>{job.company}</b>
                   {warm(job.referral) && <ReferralChip referral={job.referral} />}
+                  {job.researchId && <Researched />}
                 </span>
                 <span className="block truncate text-meta text-muted">
                   {status === 'Applied' || status === 'Saved' ? (

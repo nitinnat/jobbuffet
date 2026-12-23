@@ -224,6 +224,8 @@ class Demo(Folder):
         self.assertEqual(resume.versions(), [1])
         kit.reload()
         self.assertTrue(score.pick(scored.current()['queue'], feed['jobs'], now)['jobs'])
+        self.assertEqual([len(self.request('/community')['notes']), len(self.request('/feed')['leftOut'])], [3, 1])
+        self.assertEqual(sum('researchId' in job for job in scored.openings()['jobs']), 4)
 
     def test_the_demo_is_read_only_but_tailors(self):
         demo.build(datetime.now(timezone.utc))

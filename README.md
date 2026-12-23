@@ -173,6 +173,8 @@ Voice runs on a local speech model inside the container, so audio never leaves y
 
 Everything you create is in `DATA_DIR`: the résumé master and its versions, leads, preferences, your profile, settings and API keys, the LinkedIn import and cached reads. The app saves a copy once a day under `DATA_DIR/backups/daily/` and keeps the last 14. [docs/data.md](docs/data.md) describes the folder and how to restore a backup.
 
+A research agent of your own can add to the app by writing JSON files there. Jobs in `boardsearch.json`, `marketsearch.json` or `startupsearch.json` (`{"sources": [], "jobs": [{"id", "company", "title", "location", "pay", "visa", "url", "notes", "source", "next", "posted", "description"}]}`) join Find and Today, labelled "Found by research"; tips in `community.json` (`[{"source", "date", "title", "insight", "action", "url"}]`) show in Market. Changes appear on the next page load.
+
 To back it all up, copy that folder. `scripts/init-data.sh` turns it into its own private git repository (no remote, secrets and backups ignored) so you can commit snapshots:
 
 ```sh

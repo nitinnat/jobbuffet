@@ -11,7 +11,7 @@ import { short, today } from './stages'
 import Tailor from './Tailor'
 import { number, plural } from './terms'
 import Toasts from './Toast'
-import { Arrow, Failure } from './ui'
+import { Arrow, Failure, Researched } from './ui'
 import { BigNumber, Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import useWide from './useWide'
 import { trust, vetOf } from './vet/match'
@@ -28,6 +28,33 @@ const sectionOf = () => {
 const link = 'tap font-semibold underline decoration-current/30 underline-offset-2 hover:decoration-current'
 const loading = <Tile aria-busy="true" aria-label="Loading" className="skeleton h-48" />
 
+function Research({ job }) {
+  const facts = [
+    ['Visa wording', job.researchVisa || 'Nothing recorded'],
+    ['Suggested next step', job.researchNext],
+    ['Found through', job.researchSource],
+  ].filter(([, value]) => value)
+  return (
+    <Tile className="lg:col-span-2">
+      <Label as="h2">Found by research</Label>
+      {job.researchClosed && (
+        <p className="mt-3 rounded-[10px] bg-amber-50 px-3 py-2 text-meta text-amber-900 ring-1 ring-amber-200">
+          The board scan dropped this posting ({job.researchClosed}). Check that it is still open.
+        </p>
+      )}
+      {job.researchNotes && <p className="mt-3 max-w-[72ch] leading-[1.6] break-words">{job.researchNotes}</p>}
+      <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-meta text-muted">{label}</dt>
+            <dd className="mt-0.5 break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Tile>
+  )
+}
+
 function Overview({ job }) {
   const sponsored = useSponsored()
   return (
@@ -37,6 +64,7 @@ function Overview({ job }) {
           This posting has left the feed, so there is no match score. Its record in Applications is below.
         </p>
       )}
+      {job.researchId && <Research job={job} />}
       <Tile>
         <Label as="h2">Why this one</Label>
         <ul className="mt-3 space-y-1.5">
@@ -311,6 +339,11 @@ export default function Role({ id, onClose }) {
                 {job.pay && ` · ${job.pay}`}
                 {job.posted && ` · posted ${short(job.posted)}`}
               </p>
+              {job.researchId && (
+                <p className="mt-2 flex">
+                  <Researched dark />
+                </p>
+              )}
             </div>
             {stage && (
               <Chip tone="progress" className="mt-0.5 uppercase">

@@ -12,6 +12,7 @@ import llm
 import pipeline
 import quality
 import resume
+import scored
 import store
 
 VERSION = 'answers-v2'
@@ -106,9 +107,7 @@ def gate(kind, text, job, doc):
 
 
 def posting(job_id):
-    leads = pipeline.load()
-    feed = json.loads(Path('openings.json').read_text())['jobs'] if Path('openings.json').exists() else []
-    rows = [row for row in feed + leads if row['id'] == job_id]
+    rows = [row for row in scored.openings()['jobs'] + pipeline.load() if row['id'] == job_id]
     if not rows:
         raise KeyError(job_id)
     return {key: value for row in rows for key, value in row.items()}

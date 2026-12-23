@@ -9,7 +9,7 @@ import { short } from './stages'
 import Tailor from './Tailor'
 import { counted, number, plural, terms } from './terms'
 import Toasts from './Toast'
-import { Arrow, Failure, Initial, JevPill } from './ui'
+import { Arrow, Failure, Initial, JevPill, Researched } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
@@ -55,7 +55,7 @@ const fold = (jobs) => {
   const leaders = new Set(jobs.filter((job) => !job.similarTo).map((job) => job.id))
   return jobs.filter((job) => !leaders.has(job.similarTo))
 }
-const keys = ['q', 'market', 'family', 'tier', 'fit', 'sort', 'view']
+const keys = ['q', 'market', 'family', 'tier', 'fit', 'sort', 'view', 'research']
 const asked = () => new URLSearchParams(location.hash.startsWith('#find?') ? location.hash.slice(6) : '')
 const columns = (sponsored) =>
   sponsored ? 'md:grid-cols-[28px_minmax(0,1fr)_140px_48px_44px_212px] xl:grid-cols-[28px_minmax(0,1fr)_196px_48px_44px_212px]' : 'md:grid-cols-[28px_minmax(0,1fr)_48px_44px_212px]'
@@ -120,6 +120,7 @@ const Row = memo(function Row({ job, status, reason, member, expanded, on }) {
           )}
           {job.judge && <Read read={job.judge} />}
           {!job.judge && job.screen && <JevPill screen={job.screen} />}
+          {job.research && <Researched className="hidden md:inline" />}
           <Connections job={job} />
           {job.similar > 0 && (
             <button onClick={() => on.current.expand(job)} aria-expanded={expanded} className="tap flex-none text-[12px] font-medium whitespace-nowrap text-ink/70 underline decoration-pill underline-offset-2 hover:decoration-ink">
@@ -140,6 +141,7 @@ const Row = memo(function Row({ job, status, reason, member, expanded, on }) {
           <span className="flex flex-none items-center gap-1.5 md:hidden">
             {sponsored && <>· {sponsorOf(job, true)}</>} · {age(posted)}
           </span>
+          {job.research && <Researched className="md:hidden" />}
         </p>
       </div>
       {sponsored && <span className="relative hidden text-[12px] text-muted md:block">{sponsorOf(job, 'hidden xl:inline')}</span>}
@@ -189,6 +191,31 @@ function Group({ label, divided, children }) {
   )
 }
 
+function LeftOut({ rows }) {
+  return (
+    <details open className="mb-3 rounded-tile bg-neutral px-4 py-3 ring-1 ring-tile-line ring-inset sm:px-5">
+      <summary className="cursor-pointer font-semibold">{plural(rows.length, 'researched role')} left out by your rules</summary>
+      <ul className="mt-2">
+        {rows.map((row) => (
+          <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line py-2.5">
+            <span className="min-w-0 flex-1 basis-64 break-words">
+              <b className="font-semibold">{row.company || 'No company given'}</b> · {row.title || 'No title given'}
+              {row.location && <span className="block text-[12px] text-muted">{row.location}</span>}
+              {row.visa && <span className="block text-[12px] text-muted">Visa wording: {row.visa}</span>}
+            </span>
+            <span className="text-[12px] font-medium text-[#b45309]">{row.reasons.join(' · ')}</span>
+            {row.url && (
+              <a href={row.url} target="_blank" rel="noopener noreferrer" aria-label={`Open the ${row.company} posting`} className="tap text-[12px] font-semibold underline underline-offset-2">
+                Posting
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 function Skeleton() {
   return (
     <div aria-busy="true" aria-label="Loading roles">
@@ -218,20 +245,21 @@ export default function Roles() {
   const [fit, setFit] = useState(initial.get('fit'))
   const [sort, setSort] = useState(initial.get('sort') in sorts ? initial.get('sort') : 'score')
   const [view, setView] = useState(initial.get('view') in views ? initial.get('view') : 'open')
+  const [research, setResearch] = useState(initial.has('research'))
   const [filters, setFilters] = useState(false)
   const [notes, setNotes] = useState({})
   const [open, setOpen] = useState({})
   const [limit, setLimit] = useState(page)
   const [panel, setPanel] = useState(null)
   const { done, toasts, act, undo, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
-  useEffect(() => setLimit(page), [query, market, family, tier, fit, sort, view])
+  useEffect(() => setLimit(page), [query, market, family, tier, fit, sort, view, research])
   // the filters live in the address, so a reload or a shared link keeps them
   useEffect(() => {
     if (!location.hash.startsWith('#find')) return
-    const state = { q: query.trim(), market, family, tier, fit, sort: sort === 'score' ? null : sort, view: view === 'open' ? null : view }
+    const state = { q: query.trim(), market, family, tier, fit, sort: sort === 'score' ? null : sort, view: view === 'open' ? null : view, research: research ? 1 : null }
     const search = new URLSearchParams(keys.filter((key) => state[key]).map((key) => [key, state[key]])).toString()
     history.replaceState(history.state, '', '#find' + (search ? '?' + search : ''))
-  }, [query, market, family, tier, fit, sort, view])
+  }, [query, market, family, tier, fit, sort, view, research])
   useEffect(() => feed.data && localStorage.setItem('visit', feed.data.checked), [feed.data])
   const on = useRef()
   on.current = {
@@ -249,12 +277,13 @@ export default function Roles() {
     act('pass', job)
   }
 
-  function filter({ query = null, city = null, remote = false, family = null }) {
+  function filter({ query = null, city = null, remote = false, family = null, research = false }) {
     setQuery(query ?? '')
     setMarket(city ?? (remote && markets.includes('Remote') ? 'Remote' : null))
     setFamily(family)
     setTier(null)
     setFit(null)
+    setResearch(research)
     setView('open')
   }
 
@@ -262,7 +291,7 @@ export default function Roles() {
   useEffect(() => {
     const sync = () => {
       const params = new URLSearchParams(location.hash.split('?')[1] ?? '')
-      if (params.size) filter({ query: params.get('q'), city: params.get('market'), family: params.get('family') })
+      if (params.size) filter({ query: params.get('q'), city: params.get('market'), family: params.get('family'), research: params.has('research') })
     }
     sync()
     addEventListener('hashchange', sync)
@@ -320,9 +349,9 @@ export default function Roles() {
     () =>
       jobs.filter((job) => {
         const text = plain(`${job.company} ${job.title} ${job.location}`)
-        return words.every((word) => text.includes(word)) && (!market || marketsOf(job, markets).includes(market)) && (!family || job.families?.includes(family))
+        return words.every((word) => text.includes(word)) && (!market || marketsOf(job, markets).includes(market)) && (!family || job.families?.includes(family)) && (!research || job.research)
       }),
-    [jobs, query, market, family, markets],
+    [jobs, query, market, family, markets, research],
   )
   const viewed = useMemo(() => matched.filter((job) => views[view][2](job, statusOf(job))), [matched, view, done])
   const byFit = useMemo(() => viewed.filter((job) => !fit || fitOf(job) === fit), [viewed, fit])
@@ -336,8 +365,10 @@ export default function Roles() {
   }, [filtered, folded, open])
   const hidden = filtered.length - folded.length
   const read = jobs.some((job) => job.judge)
-  const narrowed = Boolean(words.length || market || family || tier || fit)
-  const picked = [market, tier, fit].filter(Boolean).length
+  const researched = jobs.some((job) => job.research) || Boolean(feed.data?.leftOut)
+  const leftOut = research ? (feed.data?.leftOut ?? []).filter((row) => words.every((word) => plain(`${row.company} ${row.title} ${row.location}`).includes(word))) : []
+  const narrowed = Boolean(words.length || market || family || tier || fit || research)
+  const picked = [market, tier, fit, research].filter(Boolean).length
   const [nothing, hint] = (!narrowed && empty[view]) || ['No roles match', 'Loosen the filters or check the spelling.']
 
   return (
@@ -438,6 +469,16 @@ export default function Roles() {
               ))}
             </Group>
           )}
+          {researched && (
+            <Group label="Source" divided>
+              <button aria-pressed={!research} onClick={() => setResearch(false)} className={choice(!research)}>
+                Any
+              </button>
+              <button aria-pressed={research} onClick={() => setResearch(!research)} className={choice(research)}>
+                Found by research
+              </button>
+            </Group>
+          )}
         </div>
       </Tile>
 
@@ -458,6 +499,7 @@ export default function Roles() {
               setFamily(null)
               setTier(null)
               setFit(null)
+              setResearch(false)
             }}
             className="flex-none font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink"
           >
@@ -466,6 +508,7 @@ export default function Roles() {
         )}
       </p>
 
+      {leftOut.length > 0 && <LeftOut rows={leftOut} />}
       <Tile className="py-2 sm:py-2">
         {rows.length > 0 && (
           <div aria-hidden="true" className={`hidden gap-x-3 border-b border-line pt-1 pb-2 text-[11px] font-medium tracking-[0.06em] text-muted uppercase md:grid ${columns(sponsored)}`}>

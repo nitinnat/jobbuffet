@@ -33,6 +33,17 @@ export function JevPill({ screen }) {
   )
 }
 
+export function Researched({ dark, className = '' }) {
+  return (
+    <span
+      title="The daily web research found this role"
+      className={`flex-none rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide whitespace-nowrap uppercase ${dark ? 'bg-white/15 text-white' : 'bg-ink/[0.07] text-ink/80'} ${className}`}
+    >
+      Found by research
+    </span>
+  )
+}
+
 export function NoAi() {
   return (
     <p className="mt-2 text-[12px] text-muted">

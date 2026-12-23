@@ -12,6 +12,7 @@ import judge
 import llm
 import people
 import pipeline
+import research
 import score
 import sponsors
 import store
@@ -19,16 +20,17 @@ import store
 feed_path = Path('openings.json')
 
 
-# rule scores read the postings, the sponsor records, the profile, the immigration status and the day. Only a scan, a rebuild
-# or a profile save writes the files, so their stamps are enough; the small files below change within milliseconds of each
-# other and are compared by content
+# rule scores read the postings, the research files, the sponsor records, the profile, the immigration status and the day.
+# Only a scan, the daily research, a rebuild or a profile save writes the files, so their stamps are enough; the small files
+# below change within milliseconds of each other and are compared by content
 def rules():
-    return store.stamp(feed_path, sponsors.output(), dol.output()), importer.stamp('profile')
+    return store.stamp(feed_path, sponsors.output(), dol.output(), *research.job_files), importer.stamp('profile')
 
 
 building = Lock()
 cache = {}
 parsed = {}
+merged = {}
 
 
 def claims():
@@ -44,14 +46,20 @@ def read(path, default):
 
 
 def openings():
-    """openings.json, parsed once per write: it is megabytes, and saving a lead or opening Pipeline only looks rows up.
-    Callers must not change what it returns."""
+    """openings.json, parsed once per write, with the research jobs merged in: it is megabytes, and saving a lead or opening
+    Pipeline only looks rows up. Callers must not change what it returns."""
     stamp = store.stamp(feed_path)
     if parsed.get('stamp') != stamp:
         found = read(feed_path, dict(checked=None, jobs=[], sources=[]))
-        found.pop('excluded', None)
-        parsed.update(stamp=stamp, feed=found)
-    return parsed['feed']
+        parsed.update(stamp=stamp, excluded=found.pop('excluded', []), feed=found)
+    researched = store.stamp(*research.job_files)
+    if not any(researched):
+        return parsed['feed']
+    status = immigration.current()
+    key = stamp, researched, importer.stamp('profile'), status
+    if merged.get('key') != key:
+        merged.update(key=key, feed=research.merge(parsed['feed'], parsed['excluded'], status))
+    return merged['feed']
 
 
 def current(now=None):
@@ -62,7 +70,7 @@ def current(now=None):
     with building:
         reason = None
         if cache.get('rules') != (day, first):
-            reason = 'start' if not cache else 'new day' if cache['rules'][1] == first else 'openings, sponsors or immigration status changed'
+            reason = 'start' if not cache else 'new day' if cache['rules'][1] == first else 'openings, research, sponsors or immigration status changed'
             started = monotonic()
             found = openings()
             feed = dict(found, jobs=[dict(job) for job in found['jobs']])
@@ -74,7 +82,9 @@ def current(now=None):
             reason = reason or ', '.join(name for name in second if second[name] != cache['claims'][name])
             started = monotonic()
             decisions, leads = read(Path('opportunity-decisions.json'), {}), pipeline.load()
-            live = score.boost(judge.apply([dict(job) for job in cache['rated']]), people.colleagues(people.network()))
+            kept = research.kept(leads, cache['rated'])
+            rated = cache['rated'] + (score.rate(sponsors.attach(kept), day) if kept else [])
+            live = score.boost(judge.apply([dict(job) for job in rated]), people.colleagues(people.network()))
             queue = score.ranked([dict(job) for job in score.unclaimed(live, decisions, leads, now)])
             print(f'[cache] queue of {len(queue)} in {monotonic() - started:.2f} s ({reason})')
             cache.update(claims=second, snapshot=dict(feed=cache['feed'], live=live, queue=queue, decisions=decisions, leads=leads))

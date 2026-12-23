@@ -2,6 +2,7 @@ import { useResource, useSponsored } from '../api'
 import { counted, terms } from '../terms'
 import { Arrow, Failure } from '../ui'
 import Calculators from './Calculators'
+import Community from './Community'
 import Locations from './Locations'
 import Pay from './Pay'
 import Skills from './Skills'
@@ -111,6 +112,7 @@ function Skeleton() {
 
 export default function Insights() {
   const insights = useResource('/insights')
+  const notes = useResource('/community').data?.notes ?? []
   const sponsored = useSponsored()
   const filings = sponsored ? ', H-1B filings' : ''
   const data = insights.data
@@ -135,7 +137,7 @@ export default function Insights() {
       </div>
       <nav aria-label="Market sections" className="sticky top-0 z-10 -mx-4 bg-page px-4 py-2 sm:-mx-10 sm:px-10">
         <div className="flex w-full gap-1 overflow-x-auto rounded-[12px] bg-neutral p-1 ring-1 ring-tile-line ring-inset sm:w-max">
-          {sections.map(([id, name]) => (
+          {[...sections, ...(notes.length ? [['community', 'Community']] : [])].map(([id, name]) => (
             <button
               key={id}
               type="button"
@@ -170,6 +172,12 @@ export default function Insights() {
           <Calculators data={data} />
           <Heading id="skills" title="Skills market" />
           <Skills skills={data.skills} />
+          {notes.length > 0 && (
+            <>
+              <Heading id="community" title="Community notes" note="Tips the daily web research picked up from forums and blogs, newest first. They are one person’s view: check the source before you act on one." />
+              <Community notes={notes} />
+            </>
+          )}
           <Heading id="sources" title="Sources" />
           <Sources reference={data.reference} />
         </div>

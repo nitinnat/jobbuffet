@@ -24,6 +24,7 @@ import pipeline
 import companies
 import metrics
 import referrals
+import research
 import visa
 import immigration
 import prep
@@ -248,11 +249,12 @@ def stored(posting_id):
 def decide(key, action, reason):
     path = Path('opportunity-decisions.json')
     decisions = json.loads(path.read_text())
+    copies = next((sorted(score.copies(job)) for job in scored.openings()['jobs'] if score.key(job) == key), [])
     if action == 'pass':
-        copies = next((sorted(score.copies(job)) for job in scored.openings()['jobs'] if score.key(job) == key), [])
         decisions[key] = dict(reason=reason, date=datetime.now(timezone.utc).isoformat(), keys=copies)
     else:
-        decisions = {name: decision for name, decision in decisions.items() if key not in (name, *(decision.get('keys') or []))}
+        decisions = {name: decision for name, decision in decisions.items()
+                     if not {key, *copies} & {name, *(decision.get('keys') or [])}}
     resume.save_file(path, json.dumps(decisions, ensure_ascii=False, indent=2).encode())
     return decisions
 
@@ -349,7 +351,7 @@ class Dashboard(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path) or immigration.get(self.path)
-                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path)):
+                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path)):
             return self.send_json(*found)
         if self.allowed() and self.path.startswith('/resume-target/'):
             url=urlsplit(self.path)
@@ -409,9 +411,11 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.allowed() and self.path == '/feed':
             found = scored.current()
             feed, decisions, leads = found['feed'], found['decisions'], found['leads']
+            shown = {job['id'] for job in found['live']}
+            left_out = [row for row in feed.get('leftOut', []) if row['id'] not in shown]
             return self.send_json(dict(checked=feed['checked'], nextScan=feed.get('nextScan'), running=scan_lock.locked(),
                                        sources=[{key: value for key, value in source.items() if key != 'ids'} for source in feed['sources']],
-                                       jobs=list(score.rows(score.ordered(found['queue'], found['live']), decisions, leads))))
+                                       jobs=list(score.rows(score.ordered(found['queue'], found['live']), decisions, leads)), **(dict(leftOut=left_out) if left_out else {})))
         if self.allowed() and self.path == '/today':
             found = scored.current()
             today = score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc))
@@ -420,7 +424,7 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.allowed() and self.path.startswith('/role/'):
             found = scored.current()
             wanted = unquote(self.path.removeprefix('/role/'))
-            job = next((job for job in found['live'] if job['id'] == wanted), None)
+            job = next((job for name in ('id', 'researchId') for job in found['live'] if job.get(name) == wanted), None)
             if not job:
                 return self.send_json(dict(error='not_found'), 404)
             row = next(score.rows([job], found['decisions'], found['leads']))

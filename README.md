@@ -163,14 +163,9 @@ To run the demo on its own: `DEMO=1 docker compose up -d`.
 
 ## AI providers
 
-You don't need AI. Without it the app works by fixed rules:
+**Without AI**, fixed rules do the work: they read over 200 job boards, score every role and show why, and tailor your résumé by reordering lines you wrote.
 
-- It reads over 200 public job boards and leaves out roles whose wording rules you out, such as "no sponsorship" or "clearance required".
-- It ranks every role with points for the kind of work, level, place, age, pay and people you know there, and shows where the points came from.
-- It tailors your résumé by choosing and reordering lines you already wrote. It never writes new ones.
-- It checks companies and recruiters against public records and known scam signs.
-
-With AI on, a model also reads your top matches against your résumé and says why each fits, drafts form answers and résumé edits, and, if you turn it on, searches the web once a day for jobs the boards don't have. Turn it on in Settings, under AI.
+**With AI**, a model also reads your top matches against your résumé, drafts answers and edits, and can search the web for more jobs. Turn it on in Settings, under AI.
 
 | Provider | How to connect | What it enables |
 |---|---|---|

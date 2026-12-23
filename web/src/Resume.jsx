@@ -24,7 +24,7 @@ const images = (item, length) =>
 const pages = (count) => `${count} ${count === 1 ? 'page' : 'pages'}`
 const issues = (gate) => `${gate.violations.length} gate ${gate.violations.length === 1 ? 'issue' : 'issues'}`
 // the targets' tiles take the bento colours in turn, as on the phone mockup
-const tones = ['progress', 'neutral', 'people', 'urgent']
+const tones = ['progress', 'neutral', 'people', 'interview']
 const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 function usePages(item, length) {

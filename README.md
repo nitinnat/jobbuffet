@@ -1,9 +1,11 @@
-<h1 align="center">Jobbasaur</h1>
+<p align="center"><img src="web/src/brand/icon.svg" width="112" alt=""></p>
+
+<h1 align="center">Jobbuffet</h1>
 
 <p align="center"><strong>A self-hosted job search that ranks the roles worth your time, tailors your résumé for each one and tracks every application, all on your own machine.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/nitinnat/jobbasaur/actions/workflows/ci.yml"><img src="https://github.com/nitinnat/jobbasaur/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/nitinnat/jobbuffet/actions/workflows/ci.yml"><img src="https://github.com/nitinnat/jobbuffet/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
@@ -14,7 +16,7 @@
 <!-- Launch video: replace this comment with the https://github.com/user-attachments/assets/... link on its own line once it is uploaded. -->
 
 <p align="center">
-  <img src="docs/screenshots/hero.gif" width="720" alt="Jobbasaur demo: Today's queue, a role's match reasons, finding roles, and the applications board">
+  <img src="docs/screenshots/hero.gif" width="720" alt="Jobbuffet demo: Today's queue, a role's match reasons, finding roles, and the applications board">
 </p>
 
 <p align="center">
@@ -29,7 +31,7 @@ The images on this page show the built-in demo: a fictional person searching at 
 
 ## What it is
 
-Jobbasaur is a job-search portal you run with Docker on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts and tailors, and you decide and send: it never applies to a job or messages anyone for you.
+Jobbuffet is a job-search portal you run with Docker on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts and tailors, and you decide and send: it never applies to a job or messages anyone for you.
 
 ## Features
 
@@ -96,8 +98,8 @@ A setup wizard builds your profile and imports your résumé (PDF, .docx, paste 
 ## Quick start
 
 ```sh
-git clone https://github.com/nitinnat/jobbasaur.git
-cd jobbasaur
+git clone https://github.com/nitinnat/jobbuffet.git
+cd jobbuffet
 cp .env.example .env
 docker compose up -d
 ```
@@ -121,7 +123,7 @@ Open http://localhost:8741 and follow the wizard, or start the read-only demo wi
 
 ## What it never does
 
-Jobbasaur **never applies, submits a form, sends an email or messages anyone** on your behalf. It drafts text that you copy, and every outbound action is yours. It does not scrape LinkedIn or drive a logged-in session anywhere.
+Jobbuffet **never applies, submits a form, sends an email or messages anyone** on your behalf. It drafts text that you copy, and every outbound action is yours. It does not scrape LinkedIn or drive a logged-in session anywhere.
 
 ## Privacy model
 
@@ -135,8 +137,8 @@ Jobbasaur **never applies, submits a form, sends an email or messages anyone** o
 You need Docker (Docker Desktop on macOS or Windows, Docker Engine with the compose plugin on Linux). On Windows, clone inside the WSL filesystem.
 
 ```sh
-git clone https://github.com/nitinnat/jobbasaur.git
-cd jobbasaur
+git clone https://github.com/nitinnat/jobbuffet.git
+cd jobbuffet
 cp .env.example .env
 docker compose up -d
 ```

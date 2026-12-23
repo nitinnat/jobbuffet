@@ -87,7 +87,7 @@ function CodexSignIn({ provider, signIn, desktop, save }) {
   if (provider.status === 'missing')
     return (
       <p className="mt-3 text-[12px] text-muted">
-        {desktop ? 'Codex isn’t installed on this computer. Install the Codex CLI, then reopen Jobbasaur.' : 'This app was built without the Codex CLI, so Codex can’t be used here.'}
+        {desktop ? 'Codex isn’t installed on this computer. Install the Codex CLI, then reopen Jobbuffet.' : 'This app was built without the Codex CLI, so Codex can’t be used here.'}
       </p>
     )
   const waiting = login.state === 'starting' || login.state === 'waiting'

@@ -7,7 +7,7 @@ import { ago, daysSince, short, today } from './stages'
 export const statuses = {
   to_ask: ['To ask', 'bg-page text-ink'],
   asked: ['Asked', 'bg-amber-50 text-amber-900 ring-1 ring-amber-200 ring-inset'],
-  agreed: ['Agreed to refer', 'bg-lime/25 text-[#365314] ring-1 ring-lime/70 ring-inset'],
+  agreed: ['Agreed to refer', 'bg-lime/25 text-[#1f4a63] ring-1 ring-lime/70 ring-inset'],
   referred: ['Referred', 'bg-ink text-white'],
   no_reply: ['No reply', 'bg-page text-muted'],
   declined: ['Declined', 'bg-page text-muted line-through decoration-muted/50'],
@@ -44,7 +44,7 @@ export function ReferralChip({ referral, dark }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset ${
-        dark ? 'bg-lime/15 text-lime ring-lime/40' : 'bg-lime/25 text-[#365314] ring-lime/70'
+        dark ? 'bg-lime/15 text-lime ring-lime/40' : 'bg-lime/25 text-[#1f4a63] ring-lime/70'
       }`}
     >
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

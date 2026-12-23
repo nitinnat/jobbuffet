@@ -13,7 +13,7 @@ const windows = process.platform === 'win32'
 const mac = process.platform === 'darwin'
 const folder = mac ? path.resolve(executable, '../../..') : path.dirname(executable)
 const profile = windows ? process.env.LOCALAPPDATA : path.join(os.homedir(), mac ? 'Library/Application Support' : '.config')
-const database = path.join(profile, 'Jobbasaur', 'data', 'jobbasaur.db')
+const database = path.join(profile, 'Jobbuffet', 'data', 'jobbasaur.db')
 const shots = path.join(__dirname, 'dist', 'smoke')
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const report = (...line) => console.log('[smoke]', ...line)
@@ -50,7 +50,7 @@ async function launch() {
   const page = await until('a page', () => browser.contexts()[0].pages()[0])
   report('window shown after', Date.now() - began, 'ms')
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:/, { timeout: 120_000 })
-  await page.getByRole('link', { name: 'Jobbasaur' }).waitFor()
+  await page.getByRole('link', { name: 'Jobbuffet' }).waitFor()
   report('page ready after', Date.now() - began, 'ms')
   const pid = mac ? Number.parseInt(processes().find((line) => line.includes(`${executable} --`))) : app.pid
   return { pid, page, origin: new URL(page.url()).origin }
@@ -95,7 +95,7 @@ async function main() {
   const switched = Date.now()
   await until('the demo', async () => (await get('/setup')).demo.on)
   const today = await get('/today')
-  await page.getByText('Jobbasaur demo').waitFor()
+  await page.getByText('Jobbuffet demo').waitFor()
   await page.getByText(today.jobs[0].company).first().waitFor()
   report('demo on after', Date.now() - switched, 'ms with', today.jobs.length, 'roles today')
   await page.screenshot({ path: path.join(shots, 'demo.png') })

@@ -2,7 +2,7 @@
 
 ## Threat model
 
-Jobbasaur is a single-user app that runs on your own computer. It holds sensitive data (your résumé, contacts from your LinkedIn export, immigration details, API keys), so the design keeps it reachable only from that computer.
+Jobbuffet is a single-user app that runs on your own computer. It holds sensitive data (your résumé, contacts from your LinkedIn export, immigration details, API keys), so the design keeps it reachable only from that computer.
 
 **No authentication, by design.** The port is published on `127.0.0.1` only, so other machines can't connect. In exchange, the server defends against the ways a web page in your own browser could reach it:
 
@@ -16,4 +16,4 @@ Jobbasaur is a single-user app that runs on your own computer. It holds sensitiv
 
 ## Reporting a vulnerability
 
-Report privately through GitHub's private vulnerability reporting: https://github.com/nitinnat/jobbasaur/security/advisories/new. Please don't open a public issue. Include the version or commit, what an attacker can do, and steps to reproduce, with personal data removed. You'll get a reply within a week.
+Report privately through GitHub's private vulnerability reporting: https://github.com/nitinnat/jobbuffet/security/advisories/new. Please don't open a public issue. Include the version or commit, what an attacker can do, and steps to reproduce, with personal data removed. You'll get a reply within a week.

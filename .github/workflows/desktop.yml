@@ -26,7 +26,7 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # the installers fetch this run's own build from the runner itself
-      JOBBASAUR_URL: http://127.0.0.1:8099
+      JOBBUFFET_URL: http://127.0.0.1:8099
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Web app
@@ -73,9 +73,9 @@ jobs:
         working-directory: desktop
         run: |
           case "$RUNNER_OS" in
-            macOS) app="$HOME/Applications/Jobbasaur.app/Contents/MacOS/Jobbasaur" ;;
-            Windows) app="$LOCALAPPDATA/Programs/jobbasaur/Jobbasaur.exe" ;;
-            Linux) app="$HOME/.local/opt/jobbasaur/jobbasaur" ;;
+            macOS) app="$HOME/Applications/Jobbuffet.app/Contents/MacOS/Jobbuffet" ;;
+            Windows) app="$LOCALAPPDATA/Programs/jobbuffet/Jobbuffet.exe" ;;
+            Linux) app="$HOME/.local/opt/jobbuffet/jobbuffet" ;;
           esac
           $XVFB node smoke.js "$app" --voice speech.wav
       - name: Uninstall
@@ -89,13 +89,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -qy ./desktop/dist/app/*.deb >/dev/null
-          cd desktop && $XVFB node smoke.js /opt/Jobbasaur/jobbasaur
+          cd desktop && $XVFB node smoke.js /opt/Jobbuffet/jobbuffet
       - name: Other distributions
         if: matrix.name == 'linux-x64'
         run: desktop/check-distros.sh
       - name: Server log
         if: failure()
-        run: cat "$HOME/Library/Logs/Jobbasaur/server.log" "$HOME/.config/Jobbasaur/logs/server.log" "$LOCALAPPDATA/Jobbasaur/logs/server.log" 2>/dev/null | grep -v 'HTTP/1' | tail -60 || true
+        run: cat "$HOME/Library/Logs/Jobbuffet/server.log" "$HOME/.config/Jobbuffet/logs/server.log" "$LOCALAPPDATA/Jobbuffet/logs/server.log" 2>/dev/null | grep -v 'HTTP/1' | tail -60 || true
       # the tests are written for Linux; this shows what differs, and a failure doesn't fail the build
       - name: Unit tests on Windows
         if: always() && runner.os == 'Windows'
@@ -113,7 +113,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: jobbasaur-${{ matrix.name }}
+          name: jobbuffet-${{ matrix.name }}
           path: |
             desktop/dist/app/*.dmg
             desktop/dist/app/*.exe

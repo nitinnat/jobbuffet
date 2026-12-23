@@ -19,7 +19,7 @@ export function Badge({ read, dark }) {
       title={`Read by ${read.model}${read.stale ? '. An older read: the posting or your résumé facts changed since, and it is queued to be read again.' : ''}`}
       className={`flex items-center gap-2 text-[11.5px] ${dark ? 'text-deck-muted' : 'text-muted'}`}
     >
-      <b className="warm-gradient rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide text-[#1a0f0a] uppercase">AI fit</b>
+      <b className="warm-gradient rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide text-[#2b1d05] uppercase">AI fit</b>
       {read.score} · {read.fit}
       {read.stale && ' · older read'}
     </span>

@@ -70,7 +70,7 @@ function Target({ company, onToggle, labelled }) {
         labelled ? 'bg-page px-3 py-1.5 text-[12px] font-semibold hover:bg-pill' : 'size-8 hover:bg-page'
       } ${company.target ? 'text-ink' : 'text-muted hover:text-ink'}`}
     >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill={company.target ? '#fb923c' : 'none'} stroke={company.target ? '#fb923c' : 'currentColor'} strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill={company.target ? '#f0b03f' : 'none'} stroke={company.target ? '#f0b03f' : 'currentColor'} strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
         <path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z" />
       </svg>
       {labelled && (company.target ? 'Starred' : 'Star')}
@@ -481,7 +481,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
   }, [])
-  useEffect(() => void (document.title = `${company.name} · Companies · Jobbasaur`), [company.name])
+  useEffect(() => void (document.title = `${company.name} · Companies · Jobbuffet`), [company.name])
   const pick = (name) => {
     history.replaceState(history.state, '', `#companies/${encodeURIComponent(company.key)}${name === 'overview' ? '' : '?tab=' + name}`)
     setTab(name)

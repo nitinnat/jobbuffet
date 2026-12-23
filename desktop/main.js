@@ -8,10 +8,10 @@ const mac = process.platform === 'darwin'
 const windows = process.platform === 'win32'
 // the exit codes in backend/desktop.py: start again in the demo, or on the user's own data
 const restarts = { 85: 'try', 86: '' }
-const loading = `data:text/html;charset=utf-8,${encodeURIComponent('<title>Jobbasaur</title><body style="display:grid;place-items:center;height:90vh;font:15px system-ui;color:#666;background:#f1f1ee">Starting Jobbasaur…')}`
+const loading = `data:text/html;charset=utf-8,${encodeURIComponent('<title>Jobbuffet</title><body style="display:grid;place-items:center;height:90vh;font:15px system-ui;color:#666;background:#f1f1ee">Starting Jobbuffet…')}`
 
 // Local, not Roaming: the data can include a 670 MB speech model
-if (windows) app.setPath('userData', path.join(process.env.LOCALAPPDATA, 'Jobbasaur'))
+if (windows) app.setPath('userData', path.join(process.env.LOCALAPPDATA, 'Jobbuffet'))
 const home = app.getPath('userData')
 const data = path.join(home, 'data')
 const portFile = path.join(home, 'port')
@@ -88,7 +88,7 @@ async function start(demo) {
 }
 
 function fail() {
-  dialog.showErrorBox('Jobbasaur could not start', `Its log may say why:\n${logFile}`)
+  dialog.showErrorBox('Jobbuffet could not start', `Its log may say why:\n${logFile}`)
   app.quit()
 }
 

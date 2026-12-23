@@ -1,29 +1,29 @@
 #!/bin/sh
-# Installs or updates Jobbasaur on a Mac or Linux, for this user only:   curl -fsSL <address of this file> | sh
+# Installs or updates Jobbuffet on a Mac or Linux, for this user only:   curl -fsSL <address of this file> | sh
 # Removes it and keeps your data:                                        curl -fsSL <address of this file> | sh -s -- --uninstall
-# Add --delete-data to remove your data too. JOBBASAUR_URL names another place holding SHA256SUMS and the app; the desktop
+# Add --delete-data to remove your data too. JOBBUFFET_URL names another place holding SHA256SUMS and the app; the desktop
 # workflow writes the default, its own repository's releases, into the copy it uploads.
 set -eu
 
-url=${JOBBASAUR_URL:-@RELEASES@}
+url=${JOBBUFFET_URL:-@RELEASES@}
 case "$(uname -s)" in
   Darwin)
     system=mac
-    app="$HOME/Applications/Jobbasaur.app"
-    program="$app/Contents/MacOS/Jobbasaur"
-    data="$HOME/Library/Application Support/Jobbasaur"
+    app="$HOME/Applications/Jobbuffet.app"
+    program="$app/Contents/MacOS/Jobbuffet"
+    data="$HOME/Library/Application Support/Jobbuffet"
     ;;
   *)
     system=linux
-    app="$HOME/.local/opt/jobbasaur"
-    program="$app/jobbasaur"
-    data="${XDG_CONFIG_HOME:-$HOME/.config}/Jobbasaur"
-    entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/jobbasaur.desktop"
+    app="$HOME/.local/opt/jobbuffet"
+    program="$app/jobbuffet"
+    data="${XDG_CONFIG_HOME:-$HOME/.config}/Jobbuffet"
+    entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/jobbuffet.desktop"
     ;;
 esac
 
 fail() {
-  echo "Jobbasaur: $1" >&2
+  echo "Jobbuffet: $1" >&2
   exit 1
 }
 
@@ -42,10 +42,10 @@ uninstall() {
   rm -rf "$app"
   [ $system = mac ] || rm -f "$entry"
   if [ "${1:-}" = --delete-data ]; then
-    rm -rf "$data" "$HOME/Library/Logs/Jobbasaur"
-    echo 'Jobbasaur and its data are removed.'
+    rm -rf "$data" "$HOME/Library/Logs/Jobbuffet"
+    echo 'Jobbuffet and its data are removed.'
   else
-    echo "Jobbasaur is removed. Your data is still in $data"
+    echo "Jobbuffet is removed. Your data is still in $data"
   fi
 }
 
@@ -64,7 +64,7 @@ wanted() {
 
 unpack_mac() {
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$temp/disk" "$temp/$file"
-  ditto "$temp/disk/Jobbasaur.app" "$app.new"
+  ditto "$temp/disk/Jobbuffet.app" "$app.new"
   hdiutil detach -quiet "$temp/disk"
 }
 
@@ -80,12 +80,12 @@ menu_entry() {
   cat > "$entry" <<END
 [Desktop Entry]
 Type=Application
-Name=Jobbasaur
+Name=Jobbuffet
 Comment=A self-hosted job search
 Exec="$app/AppRun"
 Icon=$app/.DirIcon
 Categories=Office;
-StartupWMClass=jobbasaur
+StartupWMClass=jobbuffet
 END
 }
 
@@ -93,10 +93,10 @@ install() {
   name=$(wanted)
   mkdir -p "$(dirname "$app")"
   # beside the app: /tmp may not allow programs to run
-  temp=$(mktemp -d "$(dirname "$app")/.jobbasaur.XXXXXX")
+  temp=$(mktemp -d "$(dirname "$app")/.jobbuffet.XXXXXX")
   trap 'rm -rf "$temp" "$app.new"' EXIT
   curl -fsSL "$url/SHA256SUMS" -o "$temp/SHA256SUMS" || fail "no release found at $url"
-  sum=$(grep -E "^[0-9a-f]{64}  Jobbasaur-[0-9A-Za-z.-]+-$name\$" "$temp/SHA256SUMS" | head -n 1)
+  sum=$(grep -E "^[0-9a-f]{64}  Jobbuffet-[0-9A-Za-z.-]+-$name\$" "$temp/SHA256SUMS" | head -n 1)
   file=${sum#*  }
   [ -n "$file" ] || fail 'that release has no app for this computer.'
   echo "Downloading $file"
@@ -114,7 +114,7 @@ install() {
     menu_entry
     [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || nohup "$app/AppRun" >/dev/null 2>&1 &
   fi
-  echo "Jobbasaur is in $(dirname "$app") and is opening. Run this again to update it."
+  echo "Jobbuffet is in $(dirname "$app") and is opening. Run this again to update it."
 }
 
 main() {

@@ -2,8 +2,8 @@
 param([string] $Step)
 $ErrorActionPreference = 'Stop'
 if ($env:CI -ne 'true') { throw 'this installs, updates and deletes the app: CI only' }
-$app = "$env:LOCALAPPDATA\Programs\jobbasaur"
-$data = "$env:LOCALAPPDATA\Jobbasaur"
+$app = "$env:LOCALAPPDATA\Programs\jobbuffet"
+$data = "$env:LOCALAPPDATA\Jobbuffet"
 $builds = "$PSScriptRoot\dist\app"
 $script = "$builds\install.ps1"
 function Say($text) { Write-Host "[install] $text" }
@@ -16,16 +16,16 @@ $running = { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$app\
 
 $web = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', $builds -PassThru -WindowStyle Hidden
 try {
-  Wait-For 'the files' { (Invoke-WebRequest "$env:JOBBASAUR_URL/SHA256SUMS" -UseBasicParsing).StatusCode -eq 200 }
+  Wait-For 'the files' { (Invoke-WebRequest "$env:JOBBUFFET_URL/SHA256SUMS" -UseBasicParsing).StatusCode -eq 200 }
 
   if ($Step -eq 'uninstall') {
     & $script -Uninstall
-    if ((Test-Path "$app\Jobbasaur.exe") -or -not (Test-Path "$data\data\marker")) { throw 'the uninstall left the app or took the data' }
+    if ((Test-Path "$app\Jobbuffet.exe") -or -not (Test-Path "$data\data\marker")) { throw 'the uninstall left the app or took the data' }
     Say 'uninstalled, data kept'
     & $script
     Wait-For 'the app' $served
     & $script -Uninstall -DeleteData
-    if ((Test-Path "$app\Jobbasaur.exe") -or (Test-Path $data)) { throw 'the uninstall left the app or the data' }
+    if ((Test-Path "$app\Jobbuffet.exe") -or (Test-Path $data)) { throw 'the uninstall left the app or the data' }
     Say 'uninstalled with its data'
     return
   }
@@ -45,15 +45,15 @@ try {
   Wait-For 'the app' $served
   if (-not (Test-Path "$data\data\marker")) { throw 'the update took the data' }
   Say 'updated while open, data kept'
-  Say "Start menu: $((Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter Jobbasaur*.lnk).Name)"
+  Say "Start menu: $((Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter Jobbuffet*.lnk).Name)"
 
   $marked = { param($files) @($files | Where-Object { Get-Item $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }).Count }
   $setup = (Get-ChildItem $builds -Filter *.exe)[0].Name
-  Invoke-WebRequest "$env:JOBBASAUR_URL/$setup" -OutFile "$env:RUNNER_TEMP\$setup" -UseBasicParsing
+  Invoke-WebRequest "$env:JOBBUFFET_URL/$setup" -OutFile "$env:RUNNER_TEMP\$setup" -UseBasicParsing
   $count = (& $marked (Get-Item "$env:RUNNER_TEMP\$setup")) + (& $marked (Get-ChildItem $app -Recurse -File))
   if ($count) { throw "$count files carry Zone.Identifier" }
   Say 'no Zone.Identifier on the downloaded installer or any installed file'
-  Say "signature: $((Get-AuthenticodeSignature "$app\Jobbasaur.exe").Status)"
+  Say "signature: $((Get-AuthenticodeSignature "$app\Jobbuffet.exe").Status)"
   Say "SmartScreen setting: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -ErrorAction SilentlyContinue).SmartScreenEnabled)"
 
   & $running | Where-Object MainWindowHandle | ForEach-Object { [void] $_.CloseMainWindow() }

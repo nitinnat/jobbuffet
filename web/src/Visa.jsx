@@ -90,7 +90,7 @@ function StatusTile({ className, visa, status }) {
     <Tile
       resource={visa}
       what="immigration status"
-      tone="bg-[#ecfccb]"
+      tone="bg-[#dcebf3]"
       className={className}
       title={<span className="font-medium text-muted">Work authorization</span>}
       note={
@@ -100,14 +100,14 @@ function StatusTile({ className, visa, status }) {
       }
     >
       <b className="mt-2 block text-[22px] leading-[1.25] font-bold tracking-[-0.02em]">{status.label}</b>
-      <p className="mt-2 text-[12px] text-[#3f4a2c]">What an employer must do: {status.employer}</p>
-      {status.optEndDate && <p className="mt-1.5 text-[12px] text-[#3f4a2c]">OPT ends {shortDate(status.optEndDate, true)}</p>}
+      <p className="mt-2 text-[12px] text-[#2f4c5c]">What an employer must do: {status.employer}</p>
+      {status.optEndDate && <p className="mt-1.5 text-[12px] text-[#2f4c5c]">OPT ends {shortDate(status.optEndDate, true)}</p>}
       {status.bound && (
         <button onClick={() => setEditing(true)} className="mt-2.5 self-start rounded-md text-[12px] font-medium text-muted transition-colors hover:text-ink">
           {lastDayEmployed ? 'Edit last day employed' : 'Set last day employed'}
         </button>
       )}
-      {grace && <p className="mt-2.5 border-t border-black/10 pt-2.5 text-[12px] text-[#3f4a2c]">{graceLine(grace, lastDayEmployed)}</p>}
+      {grace && <p className="mt-2.5 border-t border-black/10 pt-2.5 text-[12px] text-[#2f4c5c]">{graceLine(grace, lastDayEmployed)}</p>}
       {editing && <Settings visa={visa} i140={false} onClose={() => setEditing(false)} />}
     </Tile>
   )
@@ -115,10 +115,10 @@ function StatusTile({ className, visa, status }) {
 
 export function AskTile({ className, onDone }) {
   return (
-    <Card tone="bg-[#ecfccb]" className={`flex flex-col ${className}`}>
+    <Card tone="bg-[#dcebf3]" className={`flex flex-col ${className}`}>
       <h2 className="text-[14px] font-medium text-muted">Work authorization</h2>
       <b className="mt-2 block text-[22px] leading-[1.25] font-bold tracking-[-0.02em]">Not set</b>
-      <p className="mt-2 text-[12px] text-[#3f4a2c]">
+      <p className="mt-2 text-[12px] text-[#2f4c5c]">
         Roles rank as if you need no sponsorship: nothing is filtered or marked down for it. If you need sponsorship, choose your status in Settings.
       </p>
       <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-muted">
@@ -149,7 +149,7 @@ function I140Tile({ className, visa, status }) {
     <Tile
       resource={visa}
       what="visa dates"
-      tone="bg-[#ecfccb]"
+      tone="bg-[#dcebf3]"
       className={className}
       title={<span className="font-medium text-muted">I-140 protection</span>}
       note={
@@ -182,7 +182,7 @@ function I140Tile({ className, visa, status }) {
           >
             <i className="block h-1.5 min-w-1.5 rounded-full bg-[#4d7c0f]" style={{ width: `${Math.min(100, (100 * protection.day) / protection.of)}%` }} />
           </div>
-          <p className="mt-2.5 text-[12px] text-[#3f4a2c]">
+          <p className="mt-2.5 text-[12px] text-[#2f4c5c]">
             {protection.protected
               ? `Since ${date}. An employer withdrawal no longer revokes it for H-1B extensions.`
               : `From ${date}, an employer withdrawal no longer revokes it for H-1B extensions.`}
@@ -190,7 +190,7 @@ function I140Tile({ className, visa, status }) {
         </>
       ) : (
         <div className="flex flex-1 flex-col items-start justify-center pt-2">
-          <p className="text-[12px] text-[#3f4a2c]">Add your approval date to count the days to day 180.</p>
+          <p className="text-[12px] text-[#2f4c5c]">Add your approval date to count the days to day 180.</p>
           <button
             onClick={() => setEditing(true)}
             className="mt-2.5 rounded-full bg-ink px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-ink/85"
@@ -199,8 +199,8 @@ function I140Tile({ className, visa, status }) {
           </button>
         </div>
       )}
-      {status?.priorityDate && <p className="mt-1.5 text-[12px] text-[#3f4a2c]">Priority date {shortDate(status.priorityDate, true)}</p>}
-      {grace && <p className="mt-2.5 border-t border-black/10 pt-2.5 text-[12px] text-[#3f4a2c]">{graceLine(grace, lastDayEmployed)}</p>}
+      {status?.priorityDate && <p className="mt-1.5 text-[12px] text-[#2f4c5c]">Priority date {shortDate(status.priorityDate, true)}</p>}
+      {grace && <p className="mt-2.5 border-t border-black/10 pt-2.5 text-[12px] text-[#2f4c5c]">{graceLine(grace, lastDayEmployed)}</p>}
       {editing && <Settings visa={visa} onClose={() => setEditing(false)} />}
     </Tile>
   )

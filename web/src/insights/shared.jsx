@@ -52,7 +52,7 @@ export function Range({ range, scale, line, name }) {
   )
 }
 
-const tones = ['bg-pill', 'bg-[#aeb4bf]', 'bg-[#5b616e]', 'bg-ink']
+const tones = ['bg-pill', 'bg-lime', 'bg-people', 'bg-ink']
 
 // the counts sit under the bar, so they read on touch screens too
 export function Mix({ parts, name }) {

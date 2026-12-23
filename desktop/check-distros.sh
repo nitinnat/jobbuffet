@@ -10,9 +10,9 @@ try() {
     cp /app.AppImage /run/a && cd /run && ./a >/tmp/direct 2>&1; echo "run directly without FUSE: $(head -n 1 /tmp/direct)"
     ./a --appimage-extract >/dev/null
     xvfb-run -a squashfs-root/AppRun >/tmp/log 2>&1 &
-    for _ in $(seq 60); do sleep 1; curl -fs "http://127.0.0.1:$(cat ~/.config/Jobbasaur/port 2>/dev/null)/health" >/dev/null && break; done || true
-    curl -fs "http://127.0.0.1:$(cat ~/.config/Jobbasaur/port)/setup" | grep -q "\"needed\": true" || { tail -20 /tmp/log; exit 1; }
-    pkill -TERM -o -f "^/run/squashfs-root/jobbasaur"
+    for _ in $(seq 60); do sleep 1; curl -fs "http://127.0.0.1:$(cat ~/.config/Jobbuffet/port 2>/dev/null)/health" >/dev/null && break; done || true
+    curl -fs "http://127.0.0.1:$(cat ~/.config/Jobbuffet/port)/setup" | grep -q "\"needed\": true" || { tail -20 /tmp/log; exit 1; }
+    pkill -TERM -o -f "^/run/squashfs-root/jobbuffet"
     for _ in $(seq 20); do pgrep -f "^/run/squashfs-root/" >/dev/null || exit 0; sleep 1; done; exit 2'
   code=$?
   echo "[distros] $1: $([ $code = 0 ] && echo 'started, answered and quit' || echo "failed ($code)")"

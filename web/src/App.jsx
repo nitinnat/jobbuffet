@@ -1,3 +1,4 @@
+import icon from './brand/icon.svg'
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { switchDemo, useProfile, useSetup } from './api'
 import Setup from './Setup'
@@ -69,15 +70,15 @@ function Demo({ leave }) {
         history.replaceState(null, '', '#setup')
         switchDemo(false)
       }}
-      className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1e3a8a] disabled:opacity-50"
+      className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1f4a63] disabled:opacity-50"
     >
       {leaving ? 'Leaving…' : label}
     </button>
   )
   return (
     <>
-      <div role="status" className="-mx-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-[#e7eefc] px-4 py-2 text-center text-[#1e3a8a] sm:-mx-10 print:hidden">
-        <b className="font-semibold">Jobbasaur demo</b>
+      <div role="status" className="-mx-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-[#dcebf3] px-4 py-2 text-center text-[#1f4a63] sm:-mx-10 print:hidden">
+        <b className="font-semibold">Jobbuffet demo</b>
         <span>A fictional person’s search. Read-only: nothing you change is saved.</span>
         {leave && exit('Leave the demo')}
       </div>
@@ -164,7 +165,7 @@ export default function App() {
   useEffect(() => void (window.requestIdleCallback ?? setTimeout)(() => Object.keys(pages).forEach(load)), [])
   useEffect(() => {
     const title = wizard ? 'Set up' : place && place.name !== view && place.views.length > 1 ? `${view} · ${place.name}` : (place?.name ?? view)
-    document.title = `${title} · Jobbasaur`
+    document.title = `${title} · Jobbuffet`
   }, [view, wizard])
   // after a change of page, keyboard and screen reader users start at the new page rather than on the link they left
   useEffect(() => {
@@ -189,8 +190,8 @@ export default function App() {
       {setup?.demo.on && <Demo leave={setup.demo.leave} />}
       <header className="flex items-center gap-3 py-3 sm:py-4 lg:h-[72px] lg:py-0 print:hidden">
         <a href="#today" className="mr-auto flex items-center gap-2 rounded-md text-[20px] font-black tracking-[-0.04em] lg:mr-4">
-          <i className="size-[22px] rounded-[7px] bg-decide shadow-[inset_-6px_-6px_0_var(--color-progress)]" aria-hidden="true" />
-          Jobbasaur
+          <img src={icon} alt="" className="size-8" />
+          Jobbuffet
         </a>
         {!wizard && (
           <nav aria-label="Sections" className="mr-auto hidden gap-1 overflow-x-auto sm:flex">

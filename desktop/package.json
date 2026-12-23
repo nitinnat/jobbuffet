@@ -1,9 +1,9 @@
 {
-  "name": "jobbasaur",
-  "productName": "Jobbasaur",
+  "name": "jobbuffet",
+  "productName": "Jobbuffet",
   "version": "0.1.0",
-  "description": "Jobbasaur as a desktop app",
-  "author": "Jobbasaur contributors",
+  "description": "Jobbuffet as a desktop app",
+  "author": "Jobbuffet contributors",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -15,7 +15,7 @@
     "playwright-core": "1.58.0"
   },
   "build": {
-    "appId": "app.jobbasaur.desktop",
+    "appId": "app.jobbuffet.desktop",
     "directories": {
       "output": "dist/app"
     },
@@ -45,7 +45,7 @@
       "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Jobbasaur turns what you say into text on this computer. The audio never leaves it."
+        "NSMicrophoneUsageDescription": "Jobbuffet turns what you say into text on this computer. The audio never leaves it."
       }
     },
     "win": {
@@ -59,10 +59,10 @@
         "AppImage",
         "deb"
       ],
-      "executableName": "jobbasaur",
+      "executableName": "jobbuffet",
       "category": "Office",
       "synopsis": "A self-hosted job search",
-      "maintainer": "Jobbasaur contributors <noreply@jobbasaur.invalid>"
+      "maintainer": "Jobbuffet contributors <noreply@jobbuffet.invalid>"
     },
     "icon": "icon.png",
     "toolsets": {
@@ -81,5 +81,5 @@
       ]
     }
   },
-  "desktopName": "jobbasaur.desktop"
+  "desktopName": "jobbuffet.desktop"
 }

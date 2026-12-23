@@ -94,7 +94,7 @@ export default function FollowUps({ followups, interviews = [], title = 'Follow 
                     {round.interviewers.length > 0 && ` · ${round.interviewers.join(', ')}`}
                   </span>
                 </span>
-                <Button as="a" variant="urgent" href={`#prep?job=${encodeURIComponent(lead.id)}`} aria-label={`Prep for the ${lead.company} ${rounds[round.kind].toLowerCase()} round`}>
+                <Button as="a" variant="interview" href={`#prep?job=${encodeURIComponent(lead.id)}`} aria-label={`Prep for the ${lead.company} ${rounds[round.kind].toLowerCase()} round`}>
                   Prep
                 </Button>
               </li>

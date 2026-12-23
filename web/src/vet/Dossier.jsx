@@ -318,7 +318,7 @@ function Money({ sec, contact }) {
       </div>
       <p className="mt-0.5 text-[12px] text-muted">Amount sold per filing. A D/A amends an earlier offering, so it can repeat a round.</p>
       {rounds.length ? (
-        <Columns points={rounds} label="Sold" color="#f47230" date={(point) => point.date.slice(0, 7)} />
+        <Columns points={rounds} label="Sold" color="#8c456a" date={(point) => point.date.slice(0, 7)} />
       ) : (
         <p className="mt-2 text-[12px] text-muted">No Form D with a stated amount.</p>
       )}
@@ -375,7 +375,7 @@ function News({ news, gnews }) {
       {news?.volume?.length > 0 && (
         <div className="mt-2">
           <h3 className="text-[12px] font-medium text-muted">Articles a week, last 12 months · GDELT</h3>
-          <Spark values={weekly(news.volume)} label="Weekly article count" end={news.volume.at(-1).date} color="#f2a600" unit="articles" />
+          <Spark values={weekly(news.volume)} label="Weekly article count" end={news.volume.at(-1).date} color="#f0b03f" unit="articles" />
         </div>
       )}
       <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter headlines">

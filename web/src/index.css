@@ -2,34 +2,34 @@
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --color-page: #f1f1ee;
-  --color-ink: #111;
-  --color-muted: #5b616e;
-  --color-line: #eceef1;
-  --color-pill: #e6e8ec;
-  --color-lime: #d7ff3a;
-  --color-decide: #111;
-  --color-progress: #d7ff3a;
-  --color-urgent: #ff6b3d;
-  --color-people: #3a5bff;
+  --color-page: #f1f1ed;
+  --color-ink: #26292b;
+  --color-muted: #586168;
+  --color-line: #e9edef;
+  --color-pill: #e1e8ec;
+  --color-lime: #85b9d7;
+  --color-decide: #323435;
+  --color-progress: #85b9d7;
+  --color-urgent: #e2939f;
+  --color-people: #2c6485;
   --color-neutral: #fff;
-  --color-tile-line: #e5e5df;
+  --color-tile-line: #e2e4df;
   --radius-tile: 16px;
   --radius-chip: 6px;
-  --color-card-from: #5b2fe0;
-  --color-card-to: #24145f;
-  --color-card-glow: #ff7a59;
-  --color-peek: #a98bff;
-  --color-peek-far: #c9b8ff;
-  --color-kit-from: #d6304a;
-  --color-kit-to: #7040e0;
-  --color-panel-line: #efe8fb;
-  --shadow-card-deck: 0 30px 60px -25px #5028a08c;
-  --shadow-panel: 0 8px 30px -18px #3c1e7866;
-  --color-deck-text: #eef1f8;
-  --color-deck-body: #d5dae6;
-  --color-deck-muted: #98a1b6;
-  --color-warm: #fb923c;
+  --color-card-from: #2c6485;
+  --color-card-to: #1b3f55;
+  --color-card-glow: #e2939f;
+  --color-peek: #85b9d7;
+  --color-peek-far: #bcd8e7;
+  --color-kit-from: #6b3350;
+  --color-kit-to: #8c456a;
+  --color-panel-line: #dbe8ef;
+  --shadow-card-deck: 0 30px 60px -25px #1b3f558c;
+  --shadow-panel: 0 8px 30px -18px #1b3f5566;
+  --color-deck-text: #eef4f7;
+  --color-deck-body: #d3dfe6;
+  --color-deck-muted: #9fb1bc;
+  --color-warm: #f0b03f;
   --shadow-card: 0 1px 2px #0000000a, 0 0 0 1px #0000000a;
   --shadow-deck: 0 30px 60px -20px #0a0f1e73, 0 12px 24px -12px #0a0f1e4d;
   --animate-deal: deal 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -67,7 +67,7 @@
   button, a { -webkit-tap-highlight-color: transparent; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
-  .deck :focus-visible { outline-color: #fdba74; }
+  .deck :focus-visible { outline-color: #f6cf85; }
   /* on touch, small controls get a hit area of at least 44px without changing the layout; a control whose own ::after
      already stretches over its card keeps that one */
   @media (pointer: coarse) {
@@ -96,19 +96,19 @@
   }
 }
 @utility warm-gradient {
-  background-image: linear-gradient(135deg, #fb923c, #f472b6);
+  background-image: linear-gradient(135deg, #f0b03f, #f3c56e);
 }
 @utility score-text {
-  background-image: linear-gradient(135deg, #fdba74, #f472b6);
+  background-image: linear-gradient(135deg, #f6cf85, #e2939f);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 @utility deck {
-  background: radial-gradient(120% 70% at 50% -20%, #f9731626, transparent 60%), linear-gradient(180deg, #161d33, #111729);
+  background: radial-gradient(120% 70% at 50% -20%, #85b9d726, transparent 60%), linear-gradient(180deg, #2b3d49, #1f2c35);
   color: var(--color-deck-text);
 }
-/* the decision card on Today: a purple deck with a warm corner glow, and the gradient of its Apply kit button */
+/* the decision card on Today: a deep blue deck with a pink corner glow, and the gradient of its Apply kit button */
 @utility card-gradient {
   background: radial-gradient(60% 55% at 100% 0%, color-mix(in oklab, var(--color-card-glow) 55%, transparent), transparent 70%),
     linear-gradient(150deg, var(--color-card-from), var(--color-card-to));
@@ -117,7 +117,7 @@
   background-image: linear-gradient(135deg, var(--color-kit-from), var(--color-kit-to));
 }
 @utility glow {
-  background: radial-gradient(closest-side, #f9731673, #7c3aed38 60%, transparent);
+  background: radial-gradient(closest-side, #85b9d773, #2c648538 60%, transparent);
   filter: blur(40px);
 }
 @utility skeleton {
@@ -153,7 +153,7 @@
 /* one arrow for every dropdown, clear of the border; the browser's own sits against it */
 select {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%235b616e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 3.75 3 3 3-3'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23586168' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 3.75 3 3 3-3'/%3E%3C/svg%3E");
   background-position: right 0.875rem center;
   background-size: 0.75rem;
   background-repeat: no-repeat;

@@ -2,9 +2,9 @@ import { panel } from './Plan'
 import { rounds } from './stages'
 
 const kinds = {
-  interview: ['bg-[#ffe6dc] text-[#a3300f]', 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3'],
-  reply: ['bg-[#ece4ff] text-card-from', 'M4 5h16v11H8l-4 4V5Z'],
-  nudge: ['bg-[#dff4ff] text-[#0b5a8a]', 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'],
+  interview: ['bg-[#fcf0d6] text-[#7f5200]', 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3'],
+  reply: ['bg-[#dcebf3] text-card-from', 'M4 5h16v11H8l-4 4V5Z'],
+  nudge: ['bg-[#e4e9ec] text-[#3f4d56]', 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'],
 }
 const shown = 5
 const day = (at) => new Date(at).toLocaleDateString('en-US', { weekday: 'short' })

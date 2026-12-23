@@ -386,7 +386,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                 className={`flex-1 whitespace-nowrap disabled:opacity-50 sm:flex-none ${
                   file && !downloaded
                     ? quiet
-                    : 'warm-gradient rounded-full px-5 py-2 font-semibold text-[#1a0f0a] shadow-[0_10px_30px_-12px_#f472b6] transition hover:brightness-110 active:scale-[0.98]'
+                    : 'warm-gradient rounded-full px-5 py-2 font-semibold text-[#2b1d05] shadow-[0_10px_30px_-12px_#f0b03f] transition hover:brightness-110 active:scale-[0.98]'
                 }`}
               >
                 {recording === 'apply' ? 'Recording…' : 'I applied'}

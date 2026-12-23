@@ -14,7 +14,7 @@ const remembered = 'people-role'
 const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 const plural = (count, word) => `${count} ${word === 'person' && count !== 1 ? 'people' : word + (count === 1 ? '' : 's')}`
 const ties = {
-  messaged: ['Messaged before', 'bg-lime/25 text-[#365314] ring-1 ring-lime/70 ring-inset'],
+  messaged: ['Messaged before', 'bg-lime/25 text-[#1f4a63] ring-1 ring-lime/70 ring-inset'],
   connected: ['1st degree', 'bg-ink text-white'],
   colleague: ['Former colleague', 'bg-sky-50 text-sky-900 ring-1 ring-sky-200 ring-inset'],
   alumni: ['Alumni', 'bg-violet-50 text-violet-900 ring-1 ring-violet-200 ring-inset'],
@@ -52,7 +52,7 @@ function send(origin) {
     document.removeEventListener('securitypolicyviolation', blocked)
     const tab = open(origin + '/#people?' + new URLSearchParams({ people: sent.text.slice(0, 6000) }), '_blank')
     if (tab) tab.opener = null
-    else alert('This site blocked sending the list. Copy the names and paste them into Jobbasaur’s People page.')
+    else alert('This site blocked sending the list. Copy the names and paste them into Jobbuffet’s People page.')
   }
   document.addEventListener('securitypolicyviolation', blocked)
   setTimeout(() => document.removeEventListener('securitypolicyviolation', blocked), 5000)
@@ -135,7 +135,7 @@ function TeamRead({ role, reload }) {
         <span className={heading}>The team this role is on</span>
         {read.source === 'ai' ? (
           <span className="flex items-center gap-2 text-[11.5px] text-muted">
-            <b className="warm-gradient rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide text-[#1a0f0a] uppercase">AI read</b>
+            <b className="warm-gradient rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide text-[#2b1d05] uppercase">AI read</b>
             {read.model}
           </span>
         ) : (
@@ -219,7 +219,7 @@ function Person({ role, person, step, open, onToggle, onOutcome }) {
         <span className="relative">
           <Avatar name={person.name} />
           {step && (
-            <b aria-hidden="true" className="warm-gradient absolute -right-1.5 -bottom-1.5 flex size-[18px] items-center justify-center rounded-full text-[10px] text-[#1a0f0a] ring-2 ring-white">
+            <b aria-hidden="true" className="warm-gradient absolute -right-1.5 -bottom-1.5 flex size-[18px] items-center justify-center rounded-full text-[10px] text-[#2b1d05] ring-2 ring-white">
               {step}
             </b>
           )}
@@ -337,7 +337,7 @@ function Plan({ role, onOutcome }) {
           </p>
         </div>
       ) : winner ? (
-        <p className="mt-3 flex items-center gap-2.5 rounded-xl bg-lime/20 px-3.5 py-3 font-medium text-[#365314] ring-1 ring-lime/60 ring-inset">
+        <p className="mt-3 flex items-center gap-2.5 rounded-xl bg-lime/20 px-3.5 py-3 font-medium text-[#1f4a63] ring-1 ring-lime/60 ring-inset">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m5 12.5 4.5 4.5L19 7.5" />
           </svg>
@@ -347,7 +347,7 @@ function Plan({ role, onOutcome }) {
         <ol className="mt-3 grid gap-2 sm:grid-cols-2">
           {steps.map((step, index) => (
             <li key={step.when} className="flex gap-3 rounded-xl bg-page px-3 py-2.5">
-              <b className={`flex size-6 flex-none items-center justify-center rounded-full text-[11.5px] ${index ? 'bg-white text-ink shadow-card' : 'warm-gradient text-[#1a0f0a]'}`}>{index + 1}</b>
+              <b className={`flex size-6 flex-none items-center justify-center rounded-full text-[11.5px] ${index ? 'bg-white text-ink shadow-card' : 'warm-gradient text-[#2b1d05]'}`}>{index + 1}</b>
               <div className="min-w-0">
                 <p className="text-[12px] font-semibold">
                   {step.when}: <span className="font-medium">{step.people.map((id) => byId[id].name.split(' ')[0]).join(' and ')}</span>
@@ -459,7 +459,7 @@ function Capture({ role, onAdd }) {
         className="mt-2.5 inline-flex cursor-grab items-center gap-2 rounded-full bg-white px-3 py-1.5 font-semibold text-ink shadow-card active:cursor-grabbing"
       >
         <i className="size-2 rounded-full bg-ink" />
-        People to Jobbasaur
+        People to Jobbuffet
       </a>
       <form
         className="mt-4 border-t border-line pt-4"
@@ -581,7 +581,7 @@ function Nearby({ role, onAdd }) {
               </span>
             </span>
             {person.added ? (
-              <span className="flex flex-none items-center gap-1 rounded-full bg-lime/25 px-3 py-1.5 text-[12px] font-semibold text-[#365314]">
+              <span className="flex flex-none items-center gap-1 rounded-full bg-lime/25 px-3 py-1.5 text-[12px] font-semibold text-[#1f4a63]">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />
                 </svg>

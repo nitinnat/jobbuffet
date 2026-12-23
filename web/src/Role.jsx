@@ -250,7 +250,7 @@ function Side({ job, people, vetted, onPick }) {
           Why this score
         </button>
       </Tile>
-      <Tile tone="urgent" className="lg:order-last">
+      <Tile className="lg:order-last">
         <Label>Company</Label>
         <p className="mt-2 text-title font-black tracking-[-0.02em]">{vetted ? `Trust: ${trust[vetted.level] ?? 'not enough to check'}` : 'Background not checked'}</p>
         {sponsored && <p className="mt-1">H-1B: {tierChips[tierOf(job.sponsor)]}</p>}
@@ -306,7 +306,7 @@ export default function Role({ id, onClose }) {
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
   }, [])
-  useEffect(() => void (role.data && (document.title = `${role.data.title} · ${role.data.company} · Jobbasaur`)), [role.data])
+  useEffect(() => void (role.data && (document.title = `${role.data.title} · ${role.data.company} · Jobbuffet`)), [role.data])
   const pick = (name) => {
     history.replaceState(history.state, '', `#role/${encodeURIComponent(id)}${name === 'overview' ? '' : '?tab=' + name}`)
     setSection(name)

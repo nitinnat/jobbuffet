@@ -2,6 +2,7 @@ const variants = {
   primary: 'bg-progress text-ink hover:brightness-95',
   decide: 'bg-decide text-page hover:bg-decide/85',
   urgent: 'bg-urgent text-ink hover:brightness-95',
+  interview: 'bg-warm text-ink hover:brightness-95',
   quiet: 'bg-neutral text-ink ring-1 ring-tile-line ring-inset hover:bg-page',
   ghost: 'text-ink hover:bg-ink/[0.06]',
 }

@@ -1,6 +1,6 @@
 # Desktop app
 
-A prototype that runs Jobbasaur on macOS, Windows and Linux without Docker, from the same code as the container. The shape follows [T3 Code](https://github.com/pingdotgg/t3code): one local server, the same web app everywhere, and a thin shell that starts the server and opens a window on it.
+A prototype that runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as the container. The shape follows [T3 Code](https://github.com/pingdotgg/t3code): one local server, the same web app everywhere, and a thin shell that starts the server and opens a window on it.
 
 ## How it fits together
 
@@ -11,7 +11,7 @@ A prototype that runs Jobbasaur on macOS, Windows and Linux without Docker, from
 | | Docker | Desktop |
 |---|---|---|
 | Address | `0.0.0.0:8000` in the container, published on `127.0.0.1:8741` | `127.0.0.1` on a free port; the same one next time when it is still free, because the page's saved settings and the Capture bookmark belong to the address |
-| Data | `DATA_DIR` | `~/Library/Application Support/Jobbasaur/data`, `%LOCALAPPDATA%\Jobbasaur\data`, `~/.config/Jobbasaur/data` |
+| Data | `DATA_DIR` | `~/Library/Application Support/Jobbuffet/data`, `%LOCALAPPDATA%\Jobbuffet\data`, `~/.config/Jobbuffet/data` |
 | Stopping | the container's signal | the shell closes the server's stdin, which also happens if the shell crashes, so no server is left behind |
 | Entering and leaving the demo | the process replaces itself | the server exits with a code that asks the shell to start it again (Windows has no exec) |
 | Restart when the code changes | yes | no |
@@ -60,7 +60,7 @@ irm <releases>/install.ps1 | iex                                           # Win
 
 **If you downloaded the file in a browser instead:**
 
-- **macOS:** open the .dmg, drag Jobbasaur to Applications and open it. macOS says it could not verify the app: choose Done. Then System Settings → Privacy & Security → Open Anyway, and confirm.
+- **macOS:** open the .dmg, drag Jobbuffet to Applications and open it. macOS says it could not verify the app: choose Done. Then System Settings → Privacy & Security → Open Anyway, and confirm.
 - **Windows:** if the browser holds the file back, choose Keep. At "Windows protected your PC", choose More info → Run anyway. Windows 11 with Smart App Control on blocks unsigned apps with no way past it, however they were installed.
 - **Linux:** `sudo apt install ./<file>.deb`, or `chmod +x` the AppImage and run it. An AppImage needs FUSE (`fusermount` and `/dev/fuse`); without it, it prints an error and stops, and `./<file>.AppImage --appimage-extract-and-run` starts it. `install.sh` unpacks the AppImage, so what it installs never needs FUSE.
 
@@ -74,7 +74,7 @@ irm <releases>/install.ps1 | iex                                           # Win
 | Linux x64 | 178 MB AppImage, 149 MB .deb | 2 to 3 s |
 | Linux arm64 | 177 MB AppImage, 141 MB .deb | 1 to 3 s |
 
-The window itself shows in under 2 s, with "Starting Jobbasaur…" in it.
+The window itself shows in under 2 s, with "Starting Jobbuffet…" in it.
 
 - **Gatekeeper is on there.** The app that `install.sh` installs has no quarantine mark and opens with no question, though `spctl` rejects it, as it does any app that isn't notarized. A copy given the mark a browser leaves was held back with the "Not Opened" dialog.
 - **Windows:** the downloaded installer and the installed files have no `Zone.Identifier` stream.
@@ -95,6 +95,6 @@ It can't show:
 - **Moving from Docker:** quit both, then copy the contents of `DATA_DIR` into the data folder above.
 - **The unit tests on Windows** mostly fail, because they delete folders and databases that are still open, expect Unix file permissions or run a fake Codex script. The workflow lists them without failing. The daily backup and Codex have not been checked in the running app there.
 - **Leaving the demo on Windows** can leave its folder of fictional data in the temporary folder, since its database is still open.
-- **The app id** (`app.jobbasaur.desktop`) ties the system's permissions to the app, so settle it before the first release.
+- **The app id** (`app.jobbuffet.desktop`) ties the system's permissions to the app, so settle it before the first release.
 
 A phone client comes later.

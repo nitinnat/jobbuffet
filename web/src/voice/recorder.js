@@ -3,8 +3,8 @@ import { useVoice } from '../api'
 
 const encoded = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm']
 const reasons = {
-  NotAllowedError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, or for Jobbasaur in your computer’s privacy settings, then try again.',
-  SecurityError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, or for Jobbasaur in your computer’s privacy settings, then try again.',
+  NotAllowedError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, or for Jobbuffet in your computer’s privacy settings, then try again.',
+  SecurityError: 'Microphone access is blocked. Allow it for this site from the icon beside the address bar, or for Jobbuffet in your computer’s privacy settings, then try again.',
   NotFoundError: 'No microphone found. Connect one and try again.',
   NotReadableError: 'Another app is using the microphone.',
 }

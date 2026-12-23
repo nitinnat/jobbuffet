@@ -4,7 +4,7 @@ export const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppe
 export const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 export const pill = 'inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap'
 export const gradient =
-  'warm-gradient rounded-[14px] px-5 py-3 text-[14px] font-semibold text-[#1a0f0a] shadow-[0_10px_30px_-12px_#f472b6] transition hover:brightness-110 active:scale-[0.98]'
+  'warm-gradient rounded-[14px] px-5 py-3 text-[14px] font-semibold text-[#2b1d05] shadow-[0_10px_30px_-12px_#f0b03f] transition hover:brightness-110 active:scale-[0.98]'
 export const kinds = { guide: 'Guides', behavioural: 'Behavioural', design: 'System design', fundamentals: 'Fundamentals', coding: 'Coding', ask: 'Ask them' }
 export const statuses = {
   ready: ['Story ready', 'bg-lime'],

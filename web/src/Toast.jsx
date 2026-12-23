@@ -5,7 +5,7 @@ const verbs = { pass: 'Passed on', save: 'Saved', apply: 'Applied to' }
 const message = (toast) => toast.error ?? toast.text ?? `${verbs[toast.kind]} ${toast.job.company}`
 const reasons = ['Not a fit', 'Compensation', 'Location', 'Work or industry', 'Seniority', 'Team scope', 'Already reviewed']
 const choice = (on) =>
-  `rounded-full px-2.5 py-1 text-[12px] font-medium whitespace-nowrap transition-colors focus-visible:outline-[#fdba74] ${
+  `rounded-full px-2.5 py-1 text-[12px] font-medium whitespace-nowrap transition-colors focus-visible:outline-[#f6cf85] ${
     on ? 'bg-white text-ink' : 'bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
   }`
 
@@ -60,7 +60,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
           <button
             onClick={() => onUndo(toast)}
             aria-keyshortcuts="U"
-            className="rounded-lg px-2.5 py-1.5 font-semibold text-[#fdba74] transition-colors hover:bg-white/10 focus-visible:outline-[#fdba74]"
+            className="rounded-lg px-2.5 py-1.5 font-semibold text-[#f6cf85] transition-colors hover:bg-white/10 focus-visible:outline-[#f6cf85]"
           >
             Undo
             <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:inline">U</kbd>
@@ -69,7 +69,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
         <button
           onClick={() => onClose(toast.id)}
           aria-label="Dismiss"
-          className="flex size-7 flex-none items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-[#fdba74]"
+          className="flex size-7 flex-none items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-[#f6cf85]"
         >
           <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <path d="m2 2 8 8m0-8-8 8" />
@@ -98,7 +98,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
               maxLength={120}
               placeholder="Other reason, then Enter"
               aria-label="Other reason"
-              className="w-full rounded-full bg-white/10 px-3 py-1 text-[12px] text-white outline-none placeholder:text-white/50 focus-visible:ring-2 focus-visible:ring-[#fdba74]"
+              className="w-full rounded-full bg-white/10 px-3 py-1 text-[12px] text-white outline-none placeholder:text-white/50 focus-visible:ring-2 focus-visible:ring-[#f6cf85]"
             />
           </form>
         </div>

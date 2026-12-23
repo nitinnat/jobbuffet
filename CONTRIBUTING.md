@@ -7,8 +7,8 @@ Thanks for helping. Bug reports, fixes and features are welcome; for anything la
 Everything runs in Docker; nothing needs installing on the host.
 
 ```sh
-git clone https://github.com/nitinnat/jobbasaur.git
-cd jobbasaur
+git clone https://github.com/nitinnat/jobbuffet.git
+cd jobbuffet
 cp .env.example .env
 scripts/init-data.sh          # a data folder outside the checkout, default ../job-hunt-data
 scripts/install-hooks.sh      # pre-commit and pre-push checks, see below

@@ -5,7 +5,7 @@ import { Label, Tile } from '../ui/bento'
 function Floor({ row }) {
   const parts = [
     [row.above, 'bg-ink', 'start at or above'],
-    [row.straddle, 'bg-[#aeb4bf]', 'reach it'],
+    [row.straddle, 'bg-lime', 'reach it'],
     [row.below, 'bg-warm', 'top out below'],
   ]
   return (
@@ -75,7 +75,7 @@ function FloorCard({ pay }) {
           <span className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
             {[
               ['bg-ink', 'Starts at or above'],
-              ['bg-[#aeb4bf]', 'Range reaches it'],
+              ['bg-lime', 'Range reaches it'],
               ['bg-warm', 'Tops out below'],
             ].map(([tone, text]) => (
               <span key={text} className="inline-flex items-center gap-1.5">

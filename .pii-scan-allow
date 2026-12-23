@@ -1,4 +1,11 @@
-# path and sha256 of the stripped line text: the only lines that may name the owner (NOTICE and the LICENSE appendix)
+# path and sha256 of the stripped line text: the only lines that may name the owner (NOTICE, the LICENSE appendix and this
+# repo's own address)
 NOTICE 8ee393b28f116c510e7067839b08cc88f5010dd20b191789429ff65b3eacd66f
 NOTICE 545b9ca81c43a82b3b588b008fbd6712f0d57ec9eb46db690a7ea2e1d7a82988
 LICENSE 8ee393b28f116c510e7067839b08cc88f5010dd20b191789429ff65b3eacd66f
+.github/ISSUE_TEMPLATE/config.yml 7e7728c69b1634239f02f85c0b96a57315b8f6a998cbea9716660f1a8cc9b77f
+CODE_OF_CONDUCT.md 952e490790bde8c1c20212ee675551e7396f7261300601de11bcee5710a50714
+CONTRIBUTING.md d5884da1ae6d6de2c366f2be2eb36b69d30c0639a1ffc6c74c3ff1d517e9e88d
+README.md 78ff84f4a35d8f148f58b5851d028e451bf2e3e1a645c26af36dbc6f05dfc74a
+README.md d5884da1ae6d6de2c366f2be2eb36b69d30c0639a1ffc6c74c3ff1d517e9e88d
+SECURITY.md c1a222ff4a6fce82cacd9bd17a50249b04485e5071bfb46407075da2b9340fe3

@@ -40,7 +40,7 @@ const failures = {
 const wide = 'm-0 h-dvh max-h-none w-full max-w-none overflow-visible sm:m-auto sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[1180px]'
 function Mark() {
   return (
-    <span aria-hidden="true" className="warm-gradient flex size-10 flex-none items-center justify-center rounded-xl text-[#1a0f0a]">
+    <span aria-hidden="true" className="warm-gradient flex size-10 flex-none items-center justify-center rounded-xl text-[#2b1d05]">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 5h16v11H9l-5 4z" />
         <path d="M8 9.5h8M8 12.5h5" />
@@ -357,7 +357,7 @@ export default function Triage({ seed, onClose, onSaved }) {
     ([name]) => (name !== 'agency' || values.recruiterType === 'Agency' || values.agency) && (sponsored || name !== 'sponsorship'),
   )
   const action = 'flex-1 whitespace-nowrap disabled:cursor-default disabled:opacity-50 sm:flex-none'
-  const warm = 'warm-gradient rounded-full px-5 py-2 font-semibold text-[#1a0f0a] shadow-[0_10px_30px_-12px_#f472b6] transition hover:brightness-110 active:scale-[0.98]'
+  const warm = 'warm-gradient rounded-full px-5 py-2 font-semibold text-[#2b1d05] shadow-[0_10px_30px_-12px_#f0b03f] transition hover:brightness-110 active:scale-[0.98]'
 
   return (
     <Modal label="Add from recruiter message" onClose={onClose} size={wide}>

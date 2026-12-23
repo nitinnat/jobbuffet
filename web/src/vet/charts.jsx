@@ -2,11 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 export const kinds = {
   founded: ['Founded', '#008a17'],
-  funding: ['Funding', '#f47230'],
-  filing: ['Filings', '#257de0'],
-  press: ['Press spikes', '#f2a600'],
+  funding: ['Funding', '#8c456a'],
+  filing: ['Filings', '#3f87b0'],
+  press: ['Press spikes', '#f0b03f'],
   launch: ['Launches', '#00b894'],
-  layoffs: ['Layoffs', '#ee7fac'],
+  layoffs: ['Layoffs', '#e2939f'],
 }
 export const status = {
   good: ['#0aac23', 'Pass'],
@@ -144,7 +144,7 @@ export function Timeline({ events, from, to }) {
   )
 }
 
-export function Columns({ points, label, color = '#257de0', format = compact, date = (point) => point.end.slice(0, 4) }) {
+export function Columns({ points, label, color = '#3f87b0', format = compact, date = (point) => point.end.slice(0, 4) }) {
   const [ref, width] = useWidth()
   const [tip, setTip] = useState(null)
   const height = 150
@@ -195,7 +195,7 @@ export function Columns({ points, label, color = '#257de0', format = compact, da
   )
 }
 
-export function Spark({ values, label, end, color = '#257de0', unit = 'commits' }) {
+export function Spark({ values, label, end, color = '#3f87b0', unit = 'commits' }) {
   const [ref, width] = useWidth()
   const [tip, setTip] = useState(null)
   const height = 64
@@ -231,7 +231,7 @@ export function Bars({ rows, label }) {
       {rows.map((row) => (
         <li key={row.label} className="grid grid-cols-[minmax(0,8rem)_1fr_3.5rem] items-center gap-3 text-[12.5px]" title={row.title}>
           <span className="truncate">{row.label}</span>
-          <span className="h-2.5 rounded-r-[4px] bg-[#257de0]" style={{ width: `${Math.max(2, (100 * row.value) / top)}%` }} />
+          <span className="h-2.5 rounded-r-[4px] bg-[#3f87b0]" style={{ width: `${Math.max(2, (100 * row.value) / top)}%` }} />
           <span className="text-right tabular-nums text-muted">{row.shown ?? row.value.toLocaleString('en-US')}</span>
         </li>
       ))}

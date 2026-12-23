@@ -62,7 +62,7 @@ with sync_playwright() as playwright:
                 # the role workspace is a page from 640px and a sheet on a phone
                 got['role'] = page.locator('dialog[open] [aria-label=Sections]' if width < 640 else 'main [aria-label=Sections]').count()
             ok = (got['hash'] == landed and got['current'] == expected and got['view'] == view and not got['error']
-                  and got['title'].endswith('· Jobbasaur') and got.get('role', 1))
+                  and got['title'].endswith('· Jobbuffet') and got.get('role', 1))
             print(f"[routes] {width} {how} {old} -> {got['hash']} {got['current']}/{got['view']} {'ok' if ok else 'FAIL ' + json.dumps(got)}")
             if not ok:
                 failures.append((width, how, old))

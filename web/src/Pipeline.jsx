@@ -39,7 +39,7 @@ const columns = {
   Saved: 'bg-pill text-ink',
   Applied: 'bg-progress text-ink',
   Recruiter: 'bg-people text-white',
-  Interview: 'bg-urgent text-ink',
+  Interview: 'bg-warm text-ink',
   Offer: 'bg-decide text-page',
   Closed: 'bg-pill text-ink',
 }

@@ -98,7 +98,7 @@ function Anywhere() {
           className="mt-2.5 inline-flex cursor-grab items-center gap-2 rounded-full bg-white px-3 py-1.5 font-semibold text-ink shadow-card active:cursor-grabbing"
         >
           <i className="size-2 rounded-sm bg-ink" />
-          Save to Jobbasaur
+          Save to Jobbuffet
         </a>
       </section>
       <section>

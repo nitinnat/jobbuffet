@@ -1,6 +1,6 @@
 # Third-party notices
 
-Jobbasaur is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). The container image and the web app it serves include the third-party software and data below. The license texts that don't travel with a package are in `licenses/`; the image carries them, with this file, in `/usr/share/licenses/job-hunt/`.
+Jobbuffet is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). The container image and the web app it serves include the third-party software and data below. The license texts that don't travel with a package are in `licenses/`; the image carries them, with this file, in `/usr/share/licenses/job-hunt/`.
 
 ## In the container image
 
@@ -49,4 +49,4 @@ Sponsor data shows past filings, not a promise to sponsor. Immigration and tax f
 
 ## Services
 
-The app can call third-party services you choose to use: public job boards and their posting APIs, SEC EDGAR, Wikidata, GDELT, Hacker News (Algolia), Jobicy, and the AI providers (OpenAI through the Codex CLI, Anthropic, TypeSafe). Their terms apply to your use of them. Jobbasaur is not affiliated with or endorsed by any of them.
+The app can call third-party services you choose to use: public job boards and their posting APIs, SEC EDGAR, Wikidata, GDELT, Hacker News (Algolia), Jobicy, and the AI providers (OpenAI through the Codex CLI, Anthropic, TypeSafe). Their terms apply to your use of them. Jobbuffet is not affiliated with or endorsed by any of them.

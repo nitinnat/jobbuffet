@@ -3,6 +3,7 @@ const tones = {
   decide: 'bg-decide text-page [--label:#c8c8c2]',
   progress: 'bg-progress text-ink [--label:var(--color-ink)]',
   urgent: 'bg-urgent text-ink [--label:var(--color-ink)]',
+  interview: 'bg-warm text-ink [--label:var(--color-ink)]',
   people: 'bg-people text-white [--label:#fff]',
 }
 const chips = {

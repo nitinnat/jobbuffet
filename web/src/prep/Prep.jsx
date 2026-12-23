@@ -40,7 +40,7 @@ function Next({ lead, round }) {
   return (
     <a
       href={`#role/${encodeURIComponent(lead.id)}?tab=prep`}
-      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-tile bg-urgent px-5 py-3.5 text-ink transition hover:brightness-95 print:hidden"
+      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-tile bg-warm px-5 py-3.5 text-ink transition hover:brightness-95 print:hidden"
     >
       <Label as="span">Next interview</Label>
       <b className="font-semibold">

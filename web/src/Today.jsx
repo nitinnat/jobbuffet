@@ -255,7 +255,7 @@ export default function Today() {
             of {counted(today.data?.scanned, 'feed')}
           </span>
         </Tile>
-        <Tile tone={next ? 'urgent' : 'neutral'} className="flex flex-col">
+        <Tile tone={next ? 'interview' : 'neutral'} className="flex flex-col">
           <Label as="h2">Next interview</Label>
           {next ? (
             <>

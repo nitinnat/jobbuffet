@@ -45,7 +45,7 @@ function Welcome({ setup, next, close }) {
   const [opening, setOpening] = useState(false)
   return (
     <>
-      <h1 className={heading}>{setup.profile.saved ? 'Run setup again' : 'Set up Jobbasaur'}</h1>
+      <h1 className={heading}>{setup.profile.saved ? 'Run setup again' : 'Set up Jobbuffet'}</h1>
       <p className="mt-2 max-w-[58ch] text-muted">
         A few questions decide which roles reach your queue and how your résumé is tailored: the roles and places you want, your pay
         target, your work authorization and your résumé. Everything stays on this computer, and you can change any of it later in Settings.
@@ -86,7 +86,7 @@ function You({ values, set, back, next }) {
   return (
     <form onSubmit={(event) => event.preventDefault()}>
       <h1 className={heading}>About you</h1>
-      <p className="mt-2 text-muted">Your name goes on the résumé files Jobbasaur makes. Your GitHub user name links your projects.</p>
+      <p className="mt-2 text-muted">Your name goes on the résumé files Jobbuffet makes. Your GitHub user name links your projects.</p>
       <Field label="Full name">
         <input value={values.name} onChange={(event) => set({ name: event.target.value })} autoComplete="name" className={input} />
       </Field>
@@ -334,7 +334,7 @@ function Ai({ back, next }) {
           ) : codex?.status === 'missing' ? (
             <p className="text-muted">
               {settings.data.desktop
-                ? 'Codex isn’t installed on this computer. Install the Codex CLI, then reopen Jobbasaur, or continue without it.'
+                ? 'Codex isn’t installed on this computer. Install the Codex CLI, then reopen Jobbuffet, or continue without it.'
                 : 'This container was built without the Codex CLI. Rebuild without --build-arg CODEX=0 to use it.'}
             </p>
           ) : (

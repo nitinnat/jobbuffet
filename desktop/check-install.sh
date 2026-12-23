@@ -4,9 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ "${CI:-}" = true ] || { echo 'this installs, updates and deletes the app: CI only' >&2; exit 1; }
 if [ "$(uname -s)" = Darwin ]; then
-  app="$HOME/Applications/Jobbasaur.app" program="$HOME/Applications/Jobbasaur.app/Contents/MacOS/Jobbasaur" data="$HOME/Library/Application Support/Jobbasaur"
+  app="$HOME/Applications/Jobbuffet.app" program="$HOME/Applications/Jobbuffet.app/Contents/MacOS/Jobbuffet" data="$HOME/Library/Application Support/Jobbuffet"
 else
-  app="$HOME/.local/opt/jobbasaur" program="$HOME/.local/opt/jobbasaur/jobbasaur" data="$HOME/.config/Jobbasaur"
+  app="$HOME/.local/opt/jobbuffet" program="$HOME/.local/opt/jobbuffet/jobbuffet" data="$HOME/.config/Jobbuffet"
 fi
 say() { echo "[install] $*"; }
 wait_for() { for _ in $(seq 60); do eval "$1" && return; sleep 1; done; say "gave up waiting: $1"; exit 1; }
@@ -15,7 +15,7 @@ quit() { pkill -TERM -o -f "^$program"; wait_for "! pgrep -f '^$app/' >/dev/null
 
 python3 -m http.server 8099 --bind 127.0.0.1 --directory dist/app >/dev/null 2>&1 &
 trap 'kill $(jobs -p)' EXIT
-wait_for "curl -fs '$JOBBASAUR_URL/SHA256SUMS' >/dev/null"
+wait_for "curl -fs '$JOBBUFFET_URL/SHA256SUMS' >/dev/null"
 
 if [ "${1:-}" = uninstall ]; then
   sh dist/app/install.sh --uninstall
@@ -43,7 +43,7 @@ wait_for served
 quit
 say 'quit, no process left'
 if [ "$(uname -s)" != Darwin ]; then
-  desktop-file-validate "$HOME/.local/share/applications/jobbasaur.desktop"
+  desktop-file-validate "$HOME/.local/share/applications/jobbuffet.desktop"
   [ -s "$app/.DirIcon" ] && say 'menu entry and icon in place'
   exit
 fi
@@ -56,10 +56,10 @@ say "spctl on the installed app: $(spctl -a -vv "$app" 2>&1 | tr '\n' ' ')"
 
 # the same app as a browser would leave it, to see whether this Mac blocks it
 mkdir -p "$RUNNER_TEMP/browser"
-ditto "$app" "$RUNNER_TEMP/browser/Jobbasaur.app"
-xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$RUNNER_TEMP/browser/Jobbasaur.app"
-open "$RUNNER_TEMP/browser/Jobbasaur.app" & # waits for the answer to Gatekeeper's question
+ditto "$app" "$RUNNER_TEMP/browser/Jobbuffet.app"
+xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$RUNNER_TEMP/browser/Jobbuffet.app"
+open "$RUNNER_TEMP/browser/Jobbuffet.app" & # waits for the answer to Gatekeeper's question
 sleep 15
-if pgrep -f 'Jobbasaur.app/Contents/Resources/server/' >/dev/null; then say 'a quarantined copy opened too: Gatekeeper does not act on this runner'; else say 'a quarantined copy was held back'; fi
+if pgrep -f 'Jobbuffet.app/Contents/Resources/server/' >/dev/null; then say 'a quarantined copy opened too: Gatekeeper does not act on this runner'; else say 'a quarantined copy was held back'; fi
 screencapture -x dist/quarantined.png || true
-pkill -KILL -f 'browser/Jobbasaur.app' || true
+pkill -KILL -f 'browser/Jobbuffet.app' || true

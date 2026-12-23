@@ -1,3 +1,4 @@
+import mascot from './brand/mascot.svg'
 import Connections from './Connections'
 import { ReferralChip, warm } from './Referrals'
 import Score from './Score'
@@ -45,7 +46,10 @@ export default function Queue({ today, done, current, onSelect, onTailor, classN
       ) : today.error ? (
         <Failure what="the queue" retry={today.retry} />
       ) : jobs.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center py-8 text-center text-muted">No roles in today’s queue.</p>
+        <p className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center text-muted">
+          <img src={mascot} alt="" className="w-32" />
+          No roles in today’s queue.
+        </p>
       ) : (
         <ol className="-mx-2 flex-1 lg:max-h-[440px] lg:overflow-y-auto">
           {jobs.map((job, index) => {

@@ -58,7 +58,7 @@ export default function Connections({ job, dark, place = 'left-0' }) {
         aria-controls={id}
         onClick={show}
         className={`tap inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset ${
-          dark ? 'bg-white/10 text-deck-text ring-white/20' : 'bg-[#eef4ff] text-[#1d4ed8] ring-[#bfd3fe]'
+          dark ? 'bg-white/10 text-deck-text ring-white/20' : 'bg-[#eaf3f8] text-[#2c6485] ring-[#b5d3e3]'
         }`}
       >
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

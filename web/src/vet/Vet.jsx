@@ -1,3 +1,4 @@
+import mascot from '../brand/mascot.svg'
 import { useEffect, useState } from 'react'
 import { get, post, useResource, useSponsored } from '../api'
 import { Notice, quiet } from '../Modal'
@@ -185,6 +186,7 @@ export default function Vet() {
         <Dossier key={key} id={key} onChange={list.reload} />
       ) : (
         <Card className="flex min-h-64 flex-col justify-center text-center">
+          <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
           <p className="text-[15px] font-semibold">A visual dossier in about half a minute</p>
           <p className="mx-auto mt-1 max-w-[56ch] text-muted">
             Trust checks on the sender and the domain, SEC filings and funding, press and Hacker News, GitHub activity, and what this app already knows:{' '}

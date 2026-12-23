@@ -1,3 +1,4 @@
+import mascot from './brand/mascot.svg'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { undoWindow, useVerdicts } from './actions'
 import { useMarkets, useResource, useSponsored } from './api'
@@ -73,7 +74,7 @@ function Read({ read }) {
         onBlur={() => setShown(false)}
         onClick={() => setShown(true)}
         onKeyDown={(event) => event.key === 'Escape' && setShown(false)}
-        className={`warm-gradient rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide whitespace-nowrap text-[#1a0f0a] uppercase ${
+        className={`warm-gradient rounded-full px-1.5 py-px text-[10px] font-bold tracking-wide whitespace-nowrap text-[#2b1d05] uppercase ${
           read.stale ? 'opacity-60' : ''
         }`}
       >
@@ -81,7 +82,7 @@ function Read({ read }) {
         {read.stale && <span className="sr-only"> (older read)</span>}
       </button>
       {read.disagrees && (
-        <span className="ml-1 rounded-full bg-[#fff1e6] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#b54708] uppercase">Check</span>
+        <span className="ml-1 rounded-full bg-[#fcf0d6] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#7f5200] uppercase">Check</span>
       )}
       <span
         id={id}
@@ -114,7 +115,7 @@ const Row = memo(function Row({ job, status, reason, member, expanded, on }) {
         <p className="relative flex min-w-0 items-baseline gap-2">
           <b className={`truncate font-semibold ${status ? 'text-muted' : ''}`}>{job.company}</b>
           {fresh(job) && (
-            <span title={`First seen ${short(job.firstSeen)}`} className="flex-none rounded-full bg-[#fff1e6] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#b54708] uppercase">
+            <span title={`First seen ${short(job.firstSeen)}`} className="flex-none rounded-full bg-[#fcf0d6] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#7f5200] uppercase">
               New
             </span>
           )}
@@ -539,6 +540,7 @@ export default function Roles() {
           </ol>
         ) : (
           <div className="py-12 text-center">
+            <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
             <p className="font-semibold">{nothing}</p>
             <p className="mt-1 text-muted">{hint}</p>
           </div>

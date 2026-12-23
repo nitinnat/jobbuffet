@@ -24,7 +24,7 @@ export function JevPill({ screen }) {
       title={`Jev pre-screen, not a full read: ${screen.fit} fit, ${sure}% sure.${screen.skip ? ' The AI read skips it.' : ''}${
         screen.stale ? ' Your résumé facts changed since, so it is screened again on the next run.' : ''
       }`}
-      className={`flex-none rounded-full bg-[#e7eefc] px-1.5 py-px text-[10px] font-bold tracking-wide whitespace-nowrap text-[#1e3a8a] uppercase ${
+      className={`flex-none rounded-full bg-[#dcebf3] px-1.5 py-px text-[10px] font-bold tracking-wide whitespace-nowrap text-[#1f4a63] uppercase ${
         screen.stale ? 'opacity-60' : ''
       }`}
     >

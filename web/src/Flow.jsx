@@ -13,7 +13,7 @@ export default function Flow({ metrics, className = '' }) {
   const recent = metrics.data?.recent
   const outcomes = recent
     ? [
-        ['Interview', recent.interview, 'fill-urgent', 'bg-urgent'],
+        ['Interview', recent.interview, 'fill-warm', 'bg-warm'],
         ['Replied', recent.replied, 'fill-people', 'bg-people'],
         ['No reply yet', recent.silent, 'fill-[#d6d6cf]', 'bg-[#d6d6cf]'],
       ].filter(([, count]) => count)

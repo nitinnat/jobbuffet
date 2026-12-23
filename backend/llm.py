@@ -19,7 +19,7 @@ import paths
 import pipeline
 import store
 
-config = dict(timeout=60, search_timeout=240, retries=2, searches=5, max_tokens=(4000, 12000), codex_timeout=180, status_timeout=10, status_seconds=15,
+config = dict(timeout=60, search_timeout=240, retries=2, searches=5, resumes=3, max_tokens=(4000, 12000), codex_timeout=180, status_timeout=10, status_seconds=15,
               usage_days=30, jev_timeout=20)
 prices = json.loads(paths.config('llm-prices.json').read_text())
 settings_path = Path('llm-settings.json')
@@ -226,28 +226,34 @@ def anthropic_reason(error):
 def call_anthropic(current, system, user, schema, model, search=False):
     client = anthropic.Anthropic(api_key=key(current, 'anthropic')[0], timeout=config['search_timeout' if search else 'timeout'],
                                  max_retries=config['retries'])
-    usage = dict(input=0, cacheWrite=0, cacheRead=0, output=0)
+    usage, searches = dict(input=0, cacheWrite=0, cacheRead=0, output=0), 0
     # thinking counts toward max_tokens, so a cut-off reply gets one more try with a higher limit
     for limit in config['max_tokens']:
-        try:
-            response = client.messages.create(
-                model=model, max_tokens=limit,
-                system=[dict(type='text', text=system, cache_control=dict(type='ephemeral'))],
-                messages=[dict(role='user', content=user)],
-                output_config=dict(format=dict(type='json_schema', schema=schema)),
-                **(dict(tools=[dict(type='web_search_20250305', name='web_search', max_uses=config['searches'])]) if search else {}))
-        except (anthropic.APIConnectionError, anthropic.APIStatusError) as error:
-            raise Unavailable(anthropic_reason(error)) from None
-        used = response.usage
-        for part, count in dict(input=used.input_tokens, cacheWrite=used.cache_creation_input_tokens,
-                                cacheRead=used.cache_read_input_tokens, output=used.output_tokens).items():
-            usage[part] += count or 0
+        turn = [dict(role='user', content=user)]
+        for _ in range(config['resumes'] + 1):
+            try:
+                response = client.messages.create(
+                    model=model, max_tokens=limit,
+                    system=[dict(type='text', text=system, cache_control=dict(type='ephemeral'))],
+                    messages=turn,
+                    output_config=dict(format=dict(type='json_schema', schema=schema)),
+                    **(dict(tools=[dict(type='web_search_20250305', name='web_search', max_uses=config['searches'])]) if search else {}))
+            except (anthropic.APIConnectionError, anthropic.APIStatusError) as error:
+                raise Unavailable(anthropic_reason(error)) from None
+            used = response.usage
+            for part, count in dict(input=used.input_tokens, cacheWrite=used.cache_creation_input_tokens,
+                                    cacheRead=used.cache_read_input_tokens, output=used.output_tokens).items():
+                usage[part] += count or 0
+            searches += (used.server_tool_use.web_search_requests or 0) if search and used.server_tool_use else 0
+            if response.stop_reason != 'pause_turn':
+                break
+            # a long search pauses; sending the paused reply back unchanged continues it
+            turn = [turn[0], dict(role='assistant', content=response.content)]
         if response.stop_reason != 'max_tokens':
             break
     rate = prices['models'].get(model, prices['unlisted'])
-    searches = (response.usage.server_tool_use.web_search_requests or 0) if search and response.usage.server_tool_use else 0
     cost = sum(usage[part] * rate[part] for part in usage) / 1e6 + searches * prices['search']
-    if response.stop_reason in ('refusal', 'max_tokens'):
+    if response.stop_reason in ('refusal', 'max_tokens', 'pause_turn'):
         return None, response.stop_reason, usage, cost
     return next((block.text for block in reversed(response.content) if block.type == 'text'), ''), None, usage, cost
 

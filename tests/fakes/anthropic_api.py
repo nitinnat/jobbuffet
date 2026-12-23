@@ -58,12 +58,14 @@ class Handler(BaseHTTPRequestHandler):
         system = json.dumps(body.get('system'))
         cached = system in server.prefixes
         server.prefixes.add(system)
-        prompt = body['messages'][-1]['content']
+        prompt = body['messages'][0]['content']
         if 'cover_note' in json.dumps(body['output_config']):
             prompt = ''.join(block['text'] for block in body.get('system') or []) + '\n\n' + prompt
         schema = body['output_config']['format']['schema']
         if step == 'refusal' or 'FAKE-REFUSE' in prompt:
             return self.reply(200, message(body, None, 'refusal', cached))
+        if step == 'pause':
+            return self.reply(200, message(body, 'Searching further.', 'pause_turn', cached))
         if step == 'cut':
             return self.reply(200, message(body, '{"fit": "str', 'max_tokens', cached))
         if step == 'invalid':

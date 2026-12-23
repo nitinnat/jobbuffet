@@ -20,18 +20,40 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
   <a href="#what-it-is">What it is</a> ·
   <a href="#features">Features</a> ·
   <a href="#built-with">Built with</a> ·
-  <a href="#quick-start">Quick start</a> ·
   <a href="#reference">Reference</a>
 </p>
 
 The images on this page show the built-in demo: a fictional person searching at fictional companies.
 
+## Install
+
+**Mac or Linux:** open Terminal, paste this line and press Enter.
+
+```sh
+curl -fsSL https://github.com/nitinnat/jobbuffet/releases/latest/download/install.sh | sh
+```
+
+**Windows:** open PowerShell from the Start menu, paste this line and press Enter.
+
+```powershell
+irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1 | iex
+```
+
+The app opens when it is done. It starts empty, takes you through a short setup and keeps everything on your computer. You need no account, no AI and no administrator password. Choose **Try with demo data** to look around first.
+
+- **Open it later** from Applications in your home folder on a Mac, or from the Start or applications menu.
+- **Update it** by running the same line again. Your data stays.
+- **Remove it**, or read about the warnings if you download it in a browser instead: [docs/desktop.md](docs/desktop.md#installing-without-paid-signing).
+
+The app isn't signed with a paid Apple or Microsoft certificate. On Windows 11, Smart App Control blocks it if that is on.
+
 ## What it is
 
-Jobbuffet is a job-search portal you run with Docker on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts and tailors, and you decide and send: it never applies to a job or messages anyone for you.
+Jobbuffet is a job-search app you run on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts and tailors, and you decide and send: it never applies to a job or messages anyone for you.
 
 ## Features
 
@@ -92,19 +114,8 @@ A setup wizard builds your profile and imports your résumé (PDF, .docx, paste 
 | Web app | React 19, Tailwind CSS 4, Vite |
 | Speech | sherpa-onnx with NVIDIA Parakeet TDT 0.6B v3 or Whisper base.en, on CPU |
 | AI (optional) | Codex CLI sign-in or Claude API for generative reads; TypeSafe Jev for yes/no decisions |
-| Packaging | Docker Compose, read-only container bound to `127.0.0.1` |
+| Packaging | Desktop app (Electron with its own Python), or Docker Compose with a read-only container bound to `127.0.0.1` |
 | Checks | `unittest` with the network off, TLA+ specs checked with TLC, gitleaks in CI |
-
-## Quick start
-
-```sh
-git clone https://github.com/nitinnat/jobbuffet.git
-cd jobbuffet
-cp .env.example .env
-docker compose up -d
-```
-
-Open http://localhost:8741 and follow the wizard, or start the read-only demo with `DEMO=1 docker compose up -d`. [Install and first run](#install-and-first-run) has the details.
 
 ---
 
@@ -112,7 +123,7 @@ Open http://localhost:8741 and follow the wizard, or start the read-only demo wi
 
 - [What it never does](#what-it-never-does)
 - [Privacy model](#privacy-model)
-- [Install and first run](#install-and-first-run)
+- [Run it with Docker](#run-it-with-docker)
 - [AI providers](#ai-providers)
 - [Voice](#voice)
 - [Data and backups](#data-and-backups)
@@ -128,13 +139,12 @@ Jobbuffet **never applies, submits a form, sends an email or messages anyone** o
 ## Privacy model
 
 - **Local only.** The server binds to `127.0.0.1` and has no login, because nobody else can reach it. Don't expose it to a network (see [SECURITY.md](SECURITY.md)).
-- **Your data lives in `DATA_DIR`**, a folder outside the code checkout (default `../job-hunt-data`). The code is mounted read-only, so nothing you enter can end up in a git commit of this repository.
+- **Your data lives in `DATA_DIR`**, a folder outside the code checkout (default `../job-hunt-data`; the desktop app has [its own](docs/desktop.md#how-it-fits-together)). The code is mounted read-only, so nothing you enter can end up in a git commit of this repository.
 - **What leaves your machine:** read-only requests to public job boards and public data sources (SEC EDGAR, Wikidata, GDELT, Hacker News, DOL), and, only if you turn AI on, the text a feature needs sent to the provider you chose. AI is off by default, and each provider has its own "Send your data" switch.
 
-## Install and first run
+## Run it with Docker
 
-
-You need Docker (Docker Desktop on macOS or Windows, Docker Engine with the compose plugin on Linux). On Windows, clone inside the WSL filesystem.
+The [desktop app](#install) is the easier way. With Docker the app runs in the background and keeps scanning while no window is open. You need Docker Desktop on macOS or Windows, or Docker Engine with the compose plugin on Linux. On Windows, clone inside the WSL filesystem.
 
 ```sh
 git clone https://github.com/nitinnat/jobbuffet.git
@@ -150,8 +160,6 @@ Open http://localhost:8741 (or the `PORT` you set in `.env`). A setup wizard ask
 The first scan of the job boards takes a few minutes. After that the app scans on a schedule.
 
 To run the demo on its own: `DEMO=1 docker compose up -d`.
-
-A desktop app for macOS, Windows and Linux that needs no Docker is built and tested but has no release to download yet; see [docs/desktop.md](docs/desktop.md).
 
 ## AI providers
 
@@ -189,6 +197,8 @@ git -C ../job-hunt-data add -A && git -C ../job-hunt-data commit -m snapshot
 Never push that repository anywhere public: it holds your résumé, your contacts' names and your API keys.
 
 ## Updating
+
+Desktop app: run the [install line](#install) again. With Docker:
 
 ```sh
 git pull

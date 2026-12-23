@@ -47,16 +47,22 @@ On each system the workflow installs the app with the installer below, updates i
 The builds are not signed by an identified developer. The Mac app has the free ad-hoc signature that Apple silicon requires. The one-line installers avoid the warnings, because macOS and Windows warn about files that a browser marked as downloaded, and `curl` and `irm` add no such mark:
 
 ```sh
-curl -fsSL <releases>/install.sh | sh                                      # macOS and Linux
-curl -fsSL <releases>/install.sh | sh -s -- --uninstall                    # keeps the data; --delete-data removes it
+curl -fsSL https://github.com/nitinnat/jobbuffet/releases/latest/download/install.sh | sh                                      # macOS and Linux
+curl -fsSL https://github.com/nitinnat/jobbuffet/releases/latest/download/install.sh | sh -s -- --uninstall                    # keeps the data; --delete-data removes it
 ```
 
 ```powershell
-irm <releases>/install.ps1 | iex                                           # Windows
-& ([scriptblock]::Create((irm <releases>/install.ps1))) -Uninstall         # keeps the data; -DeleteData removes it
+irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1 | iex                                           # Windows
+& ([scriptblock]::Create((irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1))) -Uninstall         # keeps the data; -DeleteData removes it
 ```
 
-`<releases>` is this repository's `releases/latest/download`. A release needs the files from every job, both installers, and the jobs' `SHA256SUMS` joined into one. The installers check the download against that file, which catches a damaged download but not a tampered release, since both come from the same place. They install for the current user, need no administrator, and never touch the data.
+A release needs the files from every job, both installers, and the jobs' `SHA256SUMS` joined into one. The installers check the download against that file, which catches a damaged download but not a tampered release, since both come from the same place. They install for the current user, need no administrator, and never touch the data.
+
+**If you downloaded the file in a browser instead:**
+
+- **macOS:** open the .dmg, drag Jobbuffet to Applications and open it. macOS says it could not verify the app: choose Done. Then System Settings → Privacy & Security → Open Anyway, and confirm.
+- **Windows:** if the browser holds the file back, choose Keep. At "Windows protected your PC", choose More info → Run anyway. Windows 11 with Smart App Control on blocks unsigned apps with no way past it, however they were installed.
+- **Linux:** `sudo apt install ./<file>.deb`, or `chmod +x` the AppImage and run it. An AppImage needs FUSE (`fusermount` and `/dev/fuse`); without it, it prints an error and stops, and `./<file>.AppImage --appimage-extract-and-run` starts it. `install.sh` unpacks the AppImage, so what it installs never needs FUSE.
 
 ## Restoring a backup
 
@@ -66,12 +72,6 @@ The app keeps the last 14 days in `backups/daily/` inside its data folder: `~/Li
 2. In the data folder, make a folder named `replaced` and move `jobbasaur.db` into it, along with `jobbasaur.db-journal` if there is one.
 3. Open `backups/daily/`, pick a date, and copy everything inside it into the data folder, replacing what is there.
 4. Open Jobbuffet.
-
-**If you downloaded the file in a browser instead:**
-
-- **macOS:** open the .dmg, drag Jobbuffet to Applications and open it. macOS says it could not verify the app: choose Done. Then System Settings → Privacy & Security → Open Anyway, and confirm.
-- **Windows:** if the browser holds the file back, choose Keep. At "Windows protected your PC", choose More info → Run anyway. Windows 11 with Smart App Control on blocks unsigned apps with no way past it, however they were installed.
-- **Linux:** `sudo apt install ./<file>.deb`, or `chmod +x` the AppImage and run it. An AppImage needs FUSE (`fusermount` and `/dev/fuse`); without it, it prints an error and stops, and `./<file>.AppImage --appimage-extract-and-run` starts it. `install.sh` unpacks the AppImage, so what it installs never needs FUSE.
 
 ## What the workflow has shown
 
@@ -95,7 +95,7 @@ It can't show:
 - the microphone on a Mac: nobody is there to answer the system's prompt, so the test stops at the prompt. Elsewhere it uses a simulated microphone, and the transcription check sends a recorded file;
 - a real Linux desktop (menus, Wayland, Ubuntu 24.04's sandbox limits): it runs on a virtual display and in containers. Where the system forbids Chromium's sandbox, the launcher starts the app without it.
 
-## Before strangers use it
+## Known limits
 
 - **Updates.** The app doesn't look for them; running the installer again updates it. Electron's own updater needs a paid signature on macOS. A notice in the app when a newer release exists would work without one.
 - **The Mac microphone permission** is likely to be asked for again after each update, because an ad-hoc signature changes with every build.
@@ -104,6 +104,5 @@ It can't show:
 - **Moving from Docker:** quit both, then copy the contents of `DATA_DIR` into the data folder above.
 - **The unit tests on Windows** mostly fail, because they delete folders and databases that are still open, expect Unix file permissions or run a fake Codex script. The workflow lists them without failing. The daily backup and Codex have not been checked in the running app there.
 - **Leaving the demo on Windows** can leave its folder of fictional data in the temporary folder, since its database is still open.
-- **The app id** (`app.jobbuffet.desktop`) ties the system's permissions to the app, so settle it before the first release.
 
 A phone client comes later.

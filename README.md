@@ -163,12 +163,19 @@ To run the demo on its own: `DEMO=1 docker compose up -d`.
 
 ## AI providers
 
-AI is optional. Without it you still get the scan, eligibility screening, rule-based scoring, the queue and its reasons, the pipeline, deterministic résumé tailoring, sponsor data, insights, the LinkedIn import, prep practice and the rule-based Vet checks. Turn providers on in Settings.
+You don't need AI. Without it the app works by fixed rules:
+
+- It reads over 200 public job boards and leaves out roles whose wording rules you out, such as "no sponsorship" or "clearance required".
+- It ranks every role with points for the kind of work, level, place, age, pay and people you know there, and shows where the points came from.
+- It tailors your résumé by choosing and reordering lines you already wrote. It never writes new ones.
+- It checks companies and recruiters against public records and known scam signs.
+
+With AI on, a model also reads your top matches against your résumé and says why each fits, drafts form answers and résumé edits, and, if you turn it on, searches the web once a day for jobs the boards don't have. Turn it on in Settings, under AI.
 
 | Provider | How to connect | What it enables |
 |---|---|---|
 | None | Nothing to do | Everything listed above. Nothing is sent anywhere. |
-| Codex sign-in | `docker compose run --rm dashboard codex login --device-auth`, then follow the device code | Generative features: the AI fit read that re-ranks your top roles, résumé import and AI résumé edits, form-answer drafts, prep outlines and likely questions, the people read, Vet company resolution with web search and summaries. Uses your own OpenAI account and its terms. |
+| Codex sign-in | `docker compose run --rm dashboard codex login --device-auth`, then follow the device code | Generative features: the AI fit read that re-ranks your top roles, résumé import and AI résumé edits, form-answer drafts, prep outlines and likely questions, the people read, Vet company resolution with web search and summaries, and an optional daily web search for jobs. Uses your own OpenAI account and its terms. |
 | Claude API key | `ANTHROPIC_API_KEY` in `.env`, or paste it in Settings | The same generative features. Pay per use, with a daily budget you set. |
 | Jev key (TypeSafe) | `TYPESAFE_API_KEY` in `.env`, or paste it in Settings | Cheap yes/no and score decisions: a fit pre-screen over every live role so the generative read skips sure misses, a typed read of recruiter messages, and a second opinion on scam signals. |
 

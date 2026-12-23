@@ -8,6 +8,7 @@ import { closeSettings } from './routes'
 import { mayLeave } from './Saved'
 import Sources from './Sources'
 import Targets from './Targets'
+import { short } from './stages'
 import { Failure, Segmented } from './ui'
 import VoiceSettings from './voice/VoiceSettings'
 import { Tile, button } from './ui/bento'
@@ -345,6 +346,7 @@ function Limit({ label, used, value, step, limited, onSave }) {
 
 const featureLabels = {
   'judge-new': 'Fit read, new roles',
+  'web-search': 'Web search',
   'judge-refresh': 'Fit read, refreshes',
   prescreen: 'Jev pre-screen',
   'prep-outline': 'Drafts',
@@ -376,7 +378,7 @@ function useAiSettings() {
   const [error, setError] = useState(null)
   const data = settings.data
   const signingIn = data?.providers.some((provider) => ['starting', 'waiting'].includes(provider.login?.state))
-  const busy = data && (data.judge.running || data.judge.pool === null || signingIn || Object.values(data.tests).some((test) => test.running))
+  const busy = data && (data.judge.running || data.judge.pool === null || data.web.running || signingIn || Object.values(data.tests).some((test) => test.running))
   useEffect(() => {
     if (!busy) return
     const timer = setInterval(settings.reload, signingIn ? 3000 : 1500)
@@ -402,6 +404,52 @@ function Loading({ settings, height = 'h-56' }) {
     </Tile>
   ) : (
     <div aria-busy="true" aria-label="Loading AI settings" className={`skeleton ${height} rounded-[20px]`} />
+  )
+}
+
+function WebSearch({ web, save }) {
+  return (
+    <Tile aria-labelledby="web-title">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="web-title" className="text-heading font-black tracking-[-0.03em]">
+            Search the web for jobs
+          </h2>
+          <p className="mt-1 max-w-[62ch] text-muted">
+            Once a day, looks beyond the job boards and checks that each posting is open. Sends the kind of work, level and places you want, not your name or résumé. Up to{' '}
+            {web.searches} searches, about ${(web.searches * 0.01).toFixed(2)} a day on the Claude API plus reading, within your daily cap.
+          </p>
+        </div>
+        <Segmented
+          label="Search the web for jobs"
+          value={web.on}
+          options={[
+            [true, 'On'],
+            [false, 'Off'],
+          ]}
+          onChange={(webSearch) => save({ webSearch })}
+        />
+      </div>
+      {web.on && !web.ready && <p className="mt-4 text-amber-900">Set up and allow Claude or Codex below to start.</p>}
+      {web.on && web.ready && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" disabled={web.running} onClick={() => post('/settings/web-search', {}).then(save.reload, save.failed)} className={`${button('quiet')} disabled:opacity-50`}>
+            {web.running ? 'Searching…' : 'Search now'}
+          </button>
+          <p role="status" className="text-muted">
+            {web.running ? 'This takes a few minutes.' : web.at && `${web.new ?? 0} new, ${web.listed ?? 0} listed · ${short(web.at)}, ${ago(web.at)}`}
+          </p>
+          {web.listed > 0 && !web.running && (
+            <a href="#find?research=1" className="font-semibold underline underline-offset-2">
+              See them
+            </a>
+          )}
+        </div>
+      )}
+      <div className="mt-3 empty:hidden">
+        <Notice>{web.on && !web.running && web.error && `The last search stopped early. ${web.error}`}</Notice>
+      </div>
+    </Tile>
   )
 }
 
@@ -524,6 +572,7 @@ function Ai() {
           </div>
         )}
       </Tile>
+      <WebSearch web={data.web} save={save} />
       <div className="grid gap-4 lg:grid-cols-2">
         {data.providers.map((provider) => (
           <Provider

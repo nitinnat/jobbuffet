@@ -247,7 +247,7 @@ def merge(table, file, rows, *key):
 
 research = {
     **{f'{name}search.json': (('jobs', 'research_jobs', ('id',)), ('sources', 'research_sources', ('name', 'url')))
-       for name in ('board', 'market', 'startup')},
+       for name in ('board', 'market', 'startup', 'web')},
     'community.json': ((None, 'community_notes', ('url', 'title')),),
     'updates.json': ((None, 'research_updates', ('date', 'summary')),),
     'feedback.json': ((None, 'feedback', ('id',)),),

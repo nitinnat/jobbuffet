@@ -459,7 +459,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     const fresh = { number: 0, doc: blank(name) }
     setFailed(false)
     setBase(fresh)
-    setDoc(start === true ? fresh.doc : withIds(start))
+    setDoc(start && start !== true ? withIds(start) : fresh.doc)
   }
 
   const dirty = base && doc && (!same(base.doc, doc) || settled > 0)

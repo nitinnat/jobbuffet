@@ -321,6 +321,21 @@ class Import(test_prep.Server):
         self.assertEqual([(row['company'], row['position']) for row in after[:-1]], [(row['company'], row['position']) for row in before])
         self.assertEqual(after[-1]['company'], '')
 
+    def test_a_numbered_download_imports_and_an_unusable_file_changes_nothing(self):
+        self.assertEqual(self.upload('Connections%20(1).csv', self.connections())[0], 200)
+        before = people.network()['connections']
+        status, found = self.upload('Connections.csv', b'First Name,Last Name,URL,Connected On')
+        self.assertEqual((status, 'no connections' in found['error']), (422, True))
+        locked = io.BytesIO()
+        with zipfile.ZipFile(locked, 'w') as archive:
+            archive.writestr('Connections.csv', self.connections())
+        data = bytearray(locked.getvalue())
+        data[6] |= 1
+        data[data.index(b'PK\x01\x02') + 8] |= 1
+        status, found = self.upload('export.zip', bytes(data), 'application/zip')
+        self.assertEqual((status, 'password' in found['error']), (422, True))
+        self.assertEqual(people.network()['connections'], before)
+
     def test_large_message_files(self):
         data = self.messages(extra=20000)
         self.assertGreater(len(data), 8 << 20)

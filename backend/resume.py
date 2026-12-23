@@ -36,7 +36,7 @@ def master_pdf():
 
 def save_file(path, content):
     tmp = path.with_suffix('.tmp')
-    with tmp.open('wb') as file:
+    with open(tmp, 'wb', opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
         file.write(content)
         file.flush()
         os.fsync(file.fileno())

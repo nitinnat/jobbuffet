@@ -66,7 +66,7 @@ Jobbuffet is a job-search portal you run with Docker on your own computer. It sc
   </tr>
   <tr>
     <td valign="top">
-      <img src="docs/screenshots/vet.png" alt="Vet: a dossier on a company from public sources with trust checks"><br>
+      <img src="docs/screenshots/vet.png" alt="Vet: paste a company or a recruiter's message to check it"><br>
       <b>Company and recruiter checks.</b> A dossier from public sources (SEC EDGAR, Wikidata, news, Hacker News) with scam checks, before you reply to an unfamiliar recruiter.
     </td>
     <td valign="top">
@@ -201,7 +201,7 @@ Your data folder is untouched by updates. Python changes are picked up without a
 
 - **Port 8741 is taken:** set `PORT` in `.env` and open that port. The allowed host names follow it.
 - **"404" or a blank error on every page:** the page was opened under a host name the app doesn't accept (it checks the Host header to block DNS rebinding). Use `localhost:PORT` or `127.0.0.1:PORT`.
-- **Permission denied writing data on Linux:** the app runs as uid 1000. Make `DATA_DIR` writable by it, for example `sudo chown -R 1000:1000 ../job-hunt-data`.
+- **Permission denied writing data on Linux:** the app runs as uid 1000 and takes over a data folder only when Docker creates it. If you made the folder yourself, make `DATA_DIR` writable by it, for example `sudo chown -R 1000:1000 ../job-hunt-data`.
 - **The Codex card says "Not signed in" or "CLI not installed":** run the sign-in command above, or rebuild without `CODEX=0`.
 - **Roles are empty right after setup:** the first scan is still running. Today and Roles show its progress.
 - **Something else:** `docker compose logs --tail 100 dashboard`. Before posting logs in an issue, remove anything personal.

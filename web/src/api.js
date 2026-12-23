@@ -101,7 +101,9 @@ export async function importNetwork(files) {
       method: 'POST',
       headers: { 'Content-Type': file.name.toLowerCase().endsWith('.zip') ? 'application/zip' : 'text/csv' },
       body: file,
-    }).then((response) => (response.ok ? (writes++, response.json()) : response.json().then((body) => Promise.reject(body?.error ?? 'Couldn’t import that file.'))))
+    }).then((response) => (response.ok ? (writes++, response.json()) : response.json().then((body) => Promise.reject(body?.error ?? 'Couldn’t import that file.')))).catch((error) =>
+      Promise.reject(`${file.name}: ${typeof error === 'string' ? error : 'couldn’t be imported.'}${summary ? ' The files before it were imported.' : ''}`),
+    )
   return summary
 }
 

@@ -10,7 +10,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | `resumes/` | résumé PDFs; the `pdfs` table holds each file's name and SHA-256 |
 | `uploads/`, `models/`, `research/` | imported files, speech models, downloads |
 | `llm-settings.json` | provider settings and API keys; never in the database or a backup |
-| `backups/` | `daily/<date>/`, and a copy of the database from before each migration, setup save or immigration change |
+| `backups/` | `daily/<date>/`, and a copy of the database from before each migration or setup save |
 | `sources.json`, `sponsors.json`, ... | your own version of a list shipped in `defaults/` |
 
 ## Tables
@@ -41,7 +41,7 @@ Versions of a target's or a role's own edits are rows of `resume_layers`; their 
 
 ## Importing
 
-The JSON files of older versions are imported when the database is first opened, in one transaction, and never again. If a file cannot be read nothing is imported, and every request that needs the database reports the file until it is fixed.
+The JSON files of older versions are imported when the database is first opened, in one transaction, and never again. If a file cannot be read nothing is imported and the app does not start; its log names the file. Fix it or move it out of the folder, then start the app again.
 
 The research files are input: another program writes them, and the app shows what is in the database. A file is imported again on the first page load after it changes (`importer.refresh`), and all of them are checked hourly. Rows are updated or added. A row that disappears from its file is kept but no longer shown (`importer.listing` returns the rows its latest import saw), unless the job was saved or applied to. A file that is broken or half-written changes nothing until it is whole. A note is recognised by its link and title and an update by its date and text, so rewording one adds a row.
 
@@ -90,4 +90,4 @@ cp -R backups/daily/<date>/. .
 docker compose -f <checkout>/compose.yaml start dashboard
 ```
 
-Always move `jobbasaur.db-journal` away together with the database. `backups/before-migration-*.db` is restored the same way, copied to `jobbasaur.db`, with the version of the app that wrote it. `backups/setup-*.db` and `backups/before-immigration-*.db` are restored likewise.
+Always move `jobbasaur.db-journal` away together with the database. `backups/before-migration-*.db` is restored the same way, copied to `jobbasaur.db`, with the version of the app that wrote it. `backups/setup-*.db` is restored likewise.

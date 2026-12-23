@@ -34,6 +34,8 @@ export function Close({ onClick }) {
 export default function Modal({ label, onClose, mayClose = () => true, drawer, size = 'm-auto w-[calc(100%-2rem)] max-w-[400px]', children }) {
   const ref = useRef(null)
   const [opener] = useState(() => document.activeElement)
+  const agreed = useRef(false)
+  const leave = () => (agreed.current = mayClose())
   useEffect(() => {
     ref.current.showModal()
     return () => (document.getElementById(opener.id) ?? opener).focus()
@@ -42,9 +44,10 @@ export default function Modal({ label, onClose, mayClose = () => true, drawer, s
     <dialog
       ref={ref}
       aria-label={label}
-      onClose={onClose}
-      onCancel={(event) => event.target === ref.current && !mayClose() && event.preventDefault()}
-      onClick={(event) => event.target === ref.current && mayClose() && ref.current.close()}
+      // a browser lets only the first Escape be refused; a second one closes the dialog, so staying opens it again
+      onClose={(event) => (agreed.current || leave() ? onClose(event) : ref.current.showModal())}
+      onCancel={(event) => event.target === ref.current && event.cancelable && !leave() && event.preventDefault()}
+      onClick={(event) => event.target === ref.current && leave() && ref.current.close()}
       className={`animate-rise bg-transparent text-ink backdrop:bg-ink/35 ${
         drawer ? 'my-0 mr-0 ml-auto h-dvh max-h-none w-full max-w-[480px]' : size
       }`}

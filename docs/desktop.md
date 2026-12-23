@@ -58,6 +58,15 @@ irm <releases>/install.ps1 | iex                                           # Win
 
 `<releases>` is this repository's `releases/latest/download`. A release needs the files from every job, both installers, and the jobs' `SHA256SUMS` joined into one. The installers check the download against that file, which catches a damaged download but not a tampered release, since both come from the same place. They install for the current user, need no administrator, and never touch the data.
 
+## Restoring a backup
+
+The app keeps the last 14 days in `backups/daily/` inside its data folder: `~/Library/Application Support/Jobbuffet/data` on macOS, `%LOCALAPPDATA%\Jobbuffet\data` on Windows, `~/.config/Jobbuffet/data` on Linux.
+
+1. Quit Jobbuffet.
+2. In the data folder, make a folder named `replaced` and move `jobbasaur.db` into it, along with `jobbasaur.db-journal` if there is one.
+3. Open `backups/daily/`, pick a date, and copy everything inside it into the data folder, replacing what is there.
+4. Open Jobbuffet.
+
 **If you downloaded the file in a browser instead:**
 
 - **macOS:** open the .dmg, drag Jobbuffet to Applications and open it. macOS says it could not verify the app: choose Done. Then System Settings → Privacy & Security → Open Anyway, and confirm.

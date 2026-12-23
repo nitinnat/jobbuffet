@@ -239,6 +239,10 @@ def conversations(reader):
     return sorted((person for url, person in people.items() if url != owner), key=lambda person: person['last'], reverse=True)
 
 
+class Unusable(ValueError):
+    """A LinkedIn file that cannot be imported, with a message for the user."""
+
+
 def parse(files):
     """Connections and message history from LinkedIn export files: a zip of the export or its CSVs, as (name, bytes)."""
     csv.field_size_limit(1 << 24)
@@ -247,17 +251,22 @@ def parse(files):
     for name, data in files:
         if zipfile.is_zipfile(io.BytesIO(data)):
             archive = zipfile.ZipFile(io.BytesIO(data))
+            if any(member.flag_bits & 1 for member in archive.infolist()):
+                raise Unusable('That zip has a password. Unzip it first, then choose Connections.csv and messages.csv.')
             if sum(member.file_size for member in archive.infolist()) > config['unpacked']:
                 raise ValueError('the export unpacks to more than %d MB' % (config['unpacked'] >> 20))
             members += [(member, lambda archive=archive, member=member: archive.open(member)) for member in archive.namelist()]
         else:
             members.append((name, lambda data=data: io.BytesIO(data)))
     for name, opened in members:
-        base = name.rsplit('/', 1)[-1].lower()
+        # a browser numbers a repeated download: Connections (1).csv
+        base = re.sub(r' ?\(\d+\)(?=\.csv$)', '', name.rsplit('/', 1)[-1].lower())
         if base == 'connections.csv':
             found['connections'] = connections(rows(opened()))
         elif base == 'messages.csv':
-            found['messages'] = conversations(rows(opened()))
+            found['messages'] = conversations(rows(opened())) or None
+    if found['connections'] == []:
+        raise Unusable('That file lists no connections, so nothing was changed.')
     if found['connections'] is None and found['messages'] is None:
         raise ValueError('neither Connections.csv nor messages.csv was found')
     return found
@@ -762,7 +771,7 @@ def imported(name, data, now=None):
         return keep([(name, data)], now), 200
     except (ValueError, KeyError, UnicodeDecodeError, zipfile.BadZipFile, csv.Error) as error:
         print('[people.import] rejected', type(error).__name__)
-        return dict(error='That is not a LinkedIn Connections.csv, messages.csv or the export zip.'), 422
+        return dict(error=str(error) if isinstance(error, Unusable) else 'That is not a LinkedIn Connections.csv, messages.csv or the export zip.'), 422
 
 
 @store.locked

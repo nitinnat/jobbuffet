@@ -1,11 +1,8 @@
 import json
-from datetime import datetime
-from pathlib import Path
 
 import db
 import importer
 import paths
-import store
 import visa
 
 # per status, what a new employer must do and what follows. sponsorship: a posting that rules out sponsorship rules the
@@ -64,18 +61,3 @@ def get(url):
         return None
     preferences = stored()
     return dict(resolve(preferences), set='immigration' in preferences, statuses=[dict(key=key, label=statuses[key]['label'], employer=statuses[key]['employer']) for key in choices]), 200
-
-
-@store.locked
-def migrate():
-    """Preferences saved before this setting existed can hold an I-140 approval date. Records the matching status for
-    such a file once, after copying it aside; any other file without a status stays unset."""
-    preferences = stored()
-    if 'immigration' in preferences or not preferences.get('i140ApprovedOn'):
-        return False
-    db.copy(Path('backups') / f'before-immigration-{datetime.now():%Y%m%d-%H%M%S}.db')
-    preferences.update(immigration=dict(status='h1b_transfer', i140Approved=True),
-                       version=preferences.get('version', 0) + 1)
-    db.put_document('preferences', preferences)
-    print('[immigration.migrate] recorded h1b_transfer with an approved I-140')
-    return True

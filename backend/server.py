@@ -82,7 +82,6 @@ def init():
     resume.bootstrap()
     kit.reload()
     pipeline.migrate()
-    immigration.migrate()
     migrate_preferences()
     links.run(scored.openings()['jobs'])
     people.migrate()

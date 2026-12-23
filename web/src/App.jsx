@@ -4,13 +4,14 @@ import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { switchDemo, useProfile, useSetup, written } from './api'
 import Setup from './Setup'
 import Role from './Role'
+import { mayLeave } from './Saved'
 import { zone } from './stages'
 import Talk from './voice/Talk'
 import Today from './Today'
 import { Card } from './ui'
 import Dictation from './voice/Dictation'
 import useWide from './useWide'
-import { closeSettings, destinationOf, destinations, hrefOf, settingsOf, viewOf } from './routes'
+import { agreedToClose, destinationOf, destinations, hrefOf, settingsOf, viewOf } from './routes'
 import { Segmented } from './ui/bento'
 
 const pages = {
@@ -188,12 +189,15 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    let before = settingsOf() === undefined ? null : written()
+    const opened = () => ({ writes: written(), hash: location.hash })
+    let before = settingsOf() === undefined ? null : opened()
     const sync = () => {
       const section = settingsOf()
-      if (section !== undefined) before ??= written()
+      if (section !== undefined) before ??= opened()
       else if (before !== null) {
-        if (written() > before) dispatchEvent(new Event('refresh'))
+        // a link asked before it left; the browser's Back did not
+        if (!agreedToClose() && location.hash === before.hash && !mayLeave()) return history.forward()
+        if (written() > before.writes) dispatchEvent(new Event('refresh'))
         before = null
       }
       setSettings(section)

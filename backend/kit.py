@@ -326,7 +326,7 @@ def compose(job, version=None, edited=None, layer=None):
 
     sections = {s['title']:s['blocks'] for s in doc['sections']}
     sources = quality.strings(doc)
-    experience = sections['EXPERIENCE']
+    experience = sections.get('EXPERIENCE', [])
     master = list(experience)
     rank = lambda block:score(block['text'])
     optional = sorted((b for b in master if b.get('bullet') and not core(b)),key=rank,reverse=True)
@@ -348,7 +348,7 @@ def compose(job, version=None, edited=None, layer=None):
         except ValueError:
             return None
 
-    rows = sections['TECHNICAL SKILLS']
+    rows = sections.get('TECHNICAL SKILLS', [])
     if job.get('description') or job.get('notes'):
         for row in rows:
             label,separator,skills = row['text'].rpartition('</b> ')
@@ -365,7 +365,7 @@ def compose(job, version=None, edited=None, layer=None):
                           (3 if key==selected[0] else 0),reverse=True)
     project = selected and portfolio[selected[0]]
     featured = project and dict(title='SELECTED PROJECT',blocks=[dict(paragraph(f"<b>{project['name']}:</b> {project['brief']}"),key='SELECTED PROJECT.0')])
-    index = next(i for i,s in enumerate(doc['sections']) if s['title']=='TECHNICAL SKILLS')
+    index = next((i for i,s in enumerate(doc['sections']) if s['title']=='TECHNICAL SKILLS'), len(doc['sections']))
     dropped = list(optional)
     experience[:] = arrange(dropped)
     if featured:
@@ -380,7 +380,7 @@ def compose(job, version=None, edited=None, layer=None):
             dropped.append(block)
     experience[:] = arrange(dropped)
     doc, edits = layers.over(doc, target, job.get('id'), edited, layer)
-    experience = next(s['blocks'] for s in doc['sections'] if s['title']=='EXPERIENCE')
+    experience = next((s['blocks'] for s in doc['sections'] if s['title']=='EXPERIENCE'), [])
     stories = sorted((quality.plain(b['text']) for b in experience if b.get('bullet')),key=score,reverse=True)
     matches,targets={},{}
     for area,topics in catalog.items():

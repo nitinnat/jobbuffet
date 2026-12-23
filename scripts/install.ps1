@@ -22,6 +22,10 @@ param([switch] $Uninstall, [switch] $DeleteData)
 
   if ($Uninstall) {
     Close-App
+    # a copy installed elsewhere uses the same data
+    if ($DeleteData -and (Get-Process | Where-Object Path -like '*\resources\server\python\python*.exe')) {
+      throw 'Another copy of the app is open. Quit it, then run this again. Nothing was removed.'
+    }
     $remover = Join-Path $app 'Uninstall Jobbuffet.exe'
     if (Test-Path $remover) { Start-Process $remover -ArgumentList '/S' -Wait }
     if ($DeleteData) {

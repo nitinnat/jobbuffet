@@ -195,8 +195,8 @@ function Provider({ provider, role, signIn, desktop, test, save }) {
             {!provider.allowed
               ? 'Off: it receives nothing about you. Test sends one fixed sentence.'
               : provider.decides
-                ? 'Allowed: your role titles and dates, skills and work authorization line, with each posting, for the pre-screen.'
-                : 'Allowed: the fit-read profile and postings, and your résumé when you ask for an edit.'}
+                ? 'Allowed: your role titles and dates, skills and work authorization line, with each posting, for the pre-screen. Also messages you paste to check and commands you type or say.'
+                : 'Allowed: the fit-read profile and postings, and your résumé when you ask for an edit. Also messages you paste to check, which it may look up on the web, and commands you type or say.'}
           </span>
         </span>
         <Segmented
@@ -552,7 +552,7 @@ function Outbound() {
             What an AI provider receives
           </h2>
           <p className="mt-1 max-w-[62ch] text-muted">
-            The profile below and the postings, only if you allowed that provider. A story draft also sends that line and its notes.
+            The profile below, postings, messages you paste to check, and commands you type or say, only if you allowed that provider. A story draft also sends that line and its notes.
           </p>
         </div>
         <Segmented
@@ -642,7 +642,7 @@ export default function Settings({ section }) {
       <div className="flex h-full flex-col overflow-hidden bg-page sm:rounded-[20px]">
         <header className="flex flex-none items-center justify-between border-b border-tile-line py-3 pr-3 pl-5">
           <h1 className="text-title font-black tracking-[-0.02em]">Settings</h1>
-          <Close onClick={(event) => mayLeave() && event.target.closest('dialog').close()} />
+          <Close onClick={(event) => event.target.closest('dialog').requestClose()} />
         </header>
         <div className="flex min-h-0 flex-1 max-md:flex-col">
           <nav

@@ -12,12 +12,14 @@ case "$(uname -s)" in
     app="$HOME/Applications/Jobbuffet.app"
     program="$app/Contents/MacOS/Jobbuffet"
     data="$HOME/Library/Application Support/Jobbuffet"
+    other=/Applications/Jobbuffet.app
     ;;
   *)
     system=linux
     app="$HOME/.local/opt/jobbuffet"
     program="$app/jobbuffet"
     data="${XDG_CONFIG_HOME:-$HOME/.config}/Jobbuffet"
+    other=/opt/Jobbuffet
     entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/jobbuffet.desktop"
     ;;
 esac
@@ -39,6 +41,10 @@ quit_app() {
 
 uninstall() {
   quit_app
+  # a copy installed elsewhere (a .deb, or one dragged to /Applications) uses the same data
+  if [ "${1:-}" = --delete-data ] && pgrep -f '[Rr]esources/server/python/bin/python3' >/dev/null; then
+    fail 'another copy of the app is open. Quit it, then run this again. Nothing was removed.'
+  fi
   rm -rf "$app"
   [ $system = mac ] || rm -f "$entry"
   if [ "${1:-}" = --delete-data ]; then
@@ -47,6 +53,7 @@ uninstall() {
   else
     echo "Jobbuffet is removed. Your data is still in $data"
   fi
+  [ ! -e "$other" ] || echo "Another copy is still installed in $other."
 }
 
 # the file to download, by system and processor

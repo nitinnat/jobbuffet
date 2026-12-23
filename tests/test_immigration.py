@@ -1,11 +1,9 @@
 import json
 import os
 import re
-import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 
 import application
 import db
@@ -137,30 +135,6 @@ class Stored(unittest.TestCase):
         self.assertEqual([row['key'] for row in body['statuses']], [key for key in TABLE if key != 'unset'])
         with self.assertRaises(ValueError):
             immigration.clean(dict(status='unset'), NOW)
-
-    def test_migration_records_a_transfer_once_with_a_backup(self):
-        before = dict(version=8, floor='$200k', i140ApprovedOn='2026-01-02')
-        db.put_document('preferences', before)
-        self.assertTrue(immigration.migrate())
-        after = dict(before, version=9, immigration=dict(status='h1b_transfer', i140Approved=True))
-        self.assertEqual(db.document('preferences'), after)
-        backups = list(Path('backups').glob('before-immigration-*.db'))
-        self.assertEqual([sqlite3.connect(path).execute("SELECT value FROM documents WHERE name = 'preferences'").fetchone() for path in backups],
-                         [(json.dumps(before, ensure_ascii=False),)])
-        self.assertFalse(immigration.migrate())
-        self.assertEqual(db.document('preferences'), after)
-        self.assertEqual(immigration.current()['standing'], 'Needs an H-1B transfer; has an approved I-140.')
-
-    def test_migration_leaves_new_installs_alone(self):
-        self.assertFalse(immigration.migrate())
-        db.put_document('preferences', {})
-        self.assertFalse(immigration.migrate())
-        self.assertEqual(db.document('preferences'), {})
-        saved = dict(version=4, floor='$200k', goal=5, locations=['Remote'], i140ApprovedOn=None, lastDayEmployed=None)
-        db.put_document('preferences', saved)
-        self.assertFalse(immigration.migrate())
-        self.assertEqual((db.document('preferences'), immigration.current()['key']), (saved, 'unset'))
-        self.assertEqual(list(Path('backups').glob('before-immigration-*.db')), [])
 
     def test_answers_profile_and_flags_follow_the_setting(self):
         db.put_document('preferences', dict(immigration=dict(status='permanent_resident')))

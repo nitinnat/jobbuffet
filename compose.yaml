@@ -29,14 +29,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
-  # hands a sign-in made while the app still ran as root to the app's user
+  # hands the app's user a sign-in made while the app still ran as root, and the data folder when Docker just created it as root
   codex-home:
     image: python:3.12-slim
-    command: chown -R 1000:1000 /codex-home
+    command: sh -c 'chown -R 1000:1000 /codex-home && if [ "$$(stat -c %u /data)" = 0 ] && [ -z "$$(ls -A /data)" ]; then chown 1000:1000 /data; fi'
     user: root
     network_mode: none
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_READ_SEARCH]
-    volumes: ["codex-home:/codex-home"]
+    volumes: ["codex-home:/codex-home", "${DATA_DIR:-../job-hunt-data}:/data"]
 volumes:
   codex-home:

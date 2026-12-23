@@ -608,6 +608,16 @@ class Screen(unittest.TestCase):
                              ['genai-one-page.pdf', 'genai-one-page.pdf', 'genai-with-projects.pdf', 'genai-one-page.pdf', 'genai-with-projects.pdf'])
             self.assertEqual(self.request('/resume/library')[1][0]['fileName'], 'Ada-Example-Resume.pdf')
 
+    def test_a_master_without_experience_or_skills_still_tailors(self):
+        full = fixture([bullet(sound)])
+        for missing in ({'EXPERIENCE'}, {'TECHNICAL SKILLS'}, {'EXPERIENCE', 'TECHNICAL SKILLS'}):
+            for empty in (False, True):
+                with self.subTest(missing=missing, empty=empty):
+                    self.publish(dict(full, sections=[dict(section, blocks=[]) if section['title'] in missing else section
+                                                      for section in full['sections'] if empty or section['title'] not in missing]))
+                    status, items = self.request('/resume/library')
+                    self.assertEqual((status, len(items)), (200, len(kit.profiles) + 1))
+
     def test_library_reports_a_failing_master(self):
         self.publish(fixture([bullet(sound), bullet('Moved meter ingestion to a queue that seamlessly bills late readings.')]))
         items = self.request('/resume/library')[1]

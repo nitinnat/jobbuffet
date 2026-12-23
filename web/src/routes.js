@@ -30,7 +30,11 @@ export function openSettings(section = '') {
   history[settingsOf() === undefined ? 'pushState' : 'replaceState']({ ...history.state, settings: section }, '')
   dispatchEvent(new Event('settings'))
 }
+// whether leaving Settings was already agreed to, so the Back it causes does not ask again
+let agreed = false
+export const agreedToClose = () => agreed && !(agreed = false)
 export function closeSettings() {
+  agreed = true
   if (!history.state.landed) return history.back()
   history.replaceState(null, '')
   dispatchEvent(new Event('settings'))

@@ -24,6 +24,7 @@ pinned = [mock.patch.dict(pipeline.config, intervals=(5, 10), snooze_days=2),
 
 
 def setUpModule():
+    unittest.enterModuleContext(fixtures.workdir())
     for patch in pinned:
         patch.start()
 
@@ -378,9 +379,9 @@ class Defaults(unittest.TestCase):
     def test_follow_up_days_from_preferences(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
-        Path('preferences.json').write_text(json.dumps(dict(followUpDays=4)))
+        db.put_document('preferences', dict(followUpDays=4))
         self.assertEqual(due(applied(), 4), [(1, '2026-11-06', 0)])
-        Path('preferences.json').write_text('{}')
+        db.put_document('preferences', {})
         self.assertEqual(pipeline.spacing(), (5, 10))
 
     def test_ghosted_closes_the_lead_and_ends_reminders(self):

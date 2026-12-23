@@ -1,5 +1,7 @@
+import contextlib
 import json
 import shutil
+import tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -11,6 +13,13 @@ import user
 
 # a fictional candidate, so tests never need or assert on the owner's own résumé and data
 persona = Path(__file__).with_name('persona')
+
+
+@contextlib.contextmanager
+def workdir():
+    """A temporary working directory, so the database the app opens there is never the checkout's."""
+    with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+        yield folder
 
 
 def load(name):

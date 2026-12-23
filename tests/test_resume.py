@@ -34,7 +34,7 @@ filler = ['seamlessly', 'without manual intervention', 'in a timely manner', 'da
           'robust', 'three-person team', 'team of 3']
 
 persona = fixtures.targets()
-setUpModule, tearDownModule = persona.start, persona.stop
+tearDownModule = persona.stop
 
 
 def bullet(text, **extra):
@@ -64,6 +64,11 @@ def fixture_summary(test):
 sound = ('<b>Cut invoice run time from 9 hours to 40 minutes</b> by partitioning the ledger by region and '
          'batching writes.')
 plainer = 'Moved meter ingestion to an event queue so late readings are billed in the next cycle instead of dropped.'
+
+
+def setUpModule():
+    persona.start()
+    unittest.enterModuleContext(fixtures.workdir())
 
 
 class SkillLogos(unittest.TestCase):

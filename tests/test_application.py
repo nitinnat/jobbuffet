@@ -93,24 +93,24 @@ class Answers(Http):
         form = {item['key']: item['text'] for item in self.call('GET', '/form-answers')[1]}
         self.assertEqual((form['start'], form['salary'], form['sponsorship']),
                          ('Two weeks', '', 'Yes, an H-1B transfer; I have an approved I-140.'))
-        self.assertEqual(json.loads(Path('preferences.json').read_text())['answers'], dict(start='Two weeks'))
+        self.assertEqual(db.document('preferences')['answers'], dict(start='Two weeks'))
 
     def test_bad_answers_are_refused(self):
         for answers in [dict(start='x' * 501), dict(favourite='blue'), ['Two weeks'], dict(start=5)]:
             self.assertEqual(self.call('POST', '/preferences', dict(version=0, answers=answers))[0], 422, answers)
-        self.assertFalse(Path('preferences.json').exists())
+        self.assertIsNone(db.document('preferences'))
 
     def test_daily_goal_is_a_whole_number_from_1_to_30(self):
         for goal in [0, 31, 2.5, '5', True]:
             self.assertEqual(self.call('POST', '/preferences', dict(version=0, goal=goal))[0], 422, goal)
         self.assertEqual(self.call('POST', '/preferences', dict(version=0, goal=8))[0], 204)
-        self.assertEqual(json.loads(Path('preferences.json').read_text())['goal'], 8)
+        self.assertEqual(db.document('preferences')['goal'], 8)
 
     def test_follow_up_days_set_the_reminder_schedule(self):
         for days in [0, 31, 2.5, '7', True]:
             self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=days))[0], 422, days)
         self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=4))[0], 204)
-        self.assertEqual(json.loads(Path('preferences.json').read_text())['followUpDays'], 4)
+        self.assertEqual(db.document('preferences')['followUpDays'], 4)
         self.assertEqual(pipeline.spacing(), (4, 8))
 
 

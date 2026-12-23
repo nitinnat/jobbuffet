@@ -1,13 +1,16 @@
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
 import application
+import db
 import eligibility
+import fixtures
 import immigration
 import judge
 import quality
@@ -36,6 +39,9 @@ def status(key, **fields):
 
 
 class Rules(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+
     def test_every_status_against_every_posting(self):
         self.assertEqual(set(TABLE), set(immigration.statuses))
         for key, rows in TABLE.items():
@@ -134,36 +140,37 @@ class Stored(unittest.TestCase):
 
     def test_migration_records_a_transfer_once_with_a_backup(self):
         before = dict(version=8, floor='$200k', i140ApprovedOn='2026-01-02')
-        immigration.path.write_text(json.dumps(before))
+        db.put_document('preferences', before)
         self.assertTrue(immigration.migrate())
-        after = json.loads(immigration.path.read_text())
-        self.assertEqual(after, dict(before, version=9, immigration=dict(status='h1b_transfer', i140Approved=True)))
-        backups = list(Path('.').glob('preferences-backup-*.json'))
-        self.assertEqual([json.loads(path.read_text()) for path in backups], [before])
+        after = dict(before, version=9, immigration=dict(status='h1b_transfer', i140Approved=True))
+        self.assertEqual(db.document('preferences'), after)
+        backups = list(Path('backups').glob('before-immigration-*.db'))
+        self.assertEqual([sqlite3.connect(path).execute("SELECT value FROM documents WHERE name = 'preferences'").fetchone() for path in backups],
+                         [(json.dumps(before, ensure_ascii=False),)])
         self.assertFalse(immigration.migrate())
-        self.assertEqual(json.loads(immigration.path.read_text()), after)
+        self.assertEqual(db.document('preferences'), after)
         self.assertEqual(immigration.current()['standing'], 'Needs an H-1B transfer; has an approved I-140.')
 
     def test_migration_leaves_new_installs_alone(self):
         self.assertFalse(immigration.migrate())
-        immigration.path.write_text('{}')
+        db.put_document('preferences', {})
         self.assertFalse(immigration.migrate())
-        self.assertEqual(immigration.path.read_text(), '{}')
-        saved = json.dumps(dict(version=4, floor='$200k', goal=5, locations=['Remote'], i140ApprovedOn=None, lastDayEmployed=None))
-        immigration.path.write_text(saved)
+        self.assertEqual(db.document('preferences'), {})
+        saved = dict(version=4, floor='$200k', goal=5, locations=['Remote'], i140ApprovedOn=None, lastDayEmployed=None)
+        db.put_document('preferences', saved)
         self.assertFalse(immigration.migrate())
-        self.assertEqual((immigration.path.read_text(), immigration.current()['key']), (saved, 'unset'))
-        self.assertEqual(list(Path('.').glob('preferences-backup-*.json')), [])
+        self.assertEqual((db.document('preferences'), immigration.current()['key']), (saved, 'unset'))
+        self.assertEqual(list(Path('backups').glob('before-immigration-*.db')), [])
 
     def test_answers_profile_and_flags_follow_the_setting(self):
-        immigration.path.write_text(json.dumps(dict(immigration=dict(status='permanent_resident'))))
+        db.put_document('preferences', dict(immigration=dict(status='permanent_resident')))
         answers = {item['key']: item['suggested'] for item in application.form()}
         self.assertEqual(answers, dict(answers, sponsorship='No.',
                                        authorization='I am a US permanent resident, authorized to work in the US; no sponsorship needed.'))
 
     def test_the_model_hears_about_visas_only_when_sponsorship_is_needed(self):
         for key in TABLE:
-            immigration.path.write_text(json.dumps(dict(immigration=dict(status=key))) if key != 'unset' else '{}')
+            db.put_document('preferences', dict(immigration=dict(status=key)) if key != 'unset' else {})
             sponsored = immigration.current()['sponsored']
             rules = judge.rules()
             told = [judge.system(), json.dumps(rules['schema']), json.dumps(rules['questions']), json.dumps(judge.candidate_state())]

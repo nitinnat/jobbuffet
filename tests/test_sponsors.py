@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 
+import fixtures
 import sponsors
 
 
@@ -28,6 +29,9 @@ class Normalize(unittest.TestCase):
 
 
 class Match(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+
     def match(self, company):
         return sponsors.attach([dict(company=company)])[0]['sponsor']
 

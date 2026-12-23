@@ -94,7 +94,7 @@ class Ranking(test_prep.Server):
     def test_background_comes_from_the_master_and_preferences(self):
         self.publish(2, test_prep.master() | dict(sections=test_prep.master()['sections'] + [dict(title='EDUCATION', blocks=[
             dict(kind='role', text='State University  /  MS, Computer Science', date='2018', bullet=False)])]))
-        Path('preferences.json').write_text(json.dumps(dict(schools=['Tech Institute'])))
+        db.put_document('preferences', dict(schools=['Tech Institute']))
         self.assertEqual(people.background(), (['Initech', 'Globex'], ['Tech Institute', 'State University']))
 
     def test_keyword_fallback_reads_the_team_from_the_posting(self):

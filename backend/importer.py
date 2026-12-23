@@ -79,12 +79,12 @@ def keep(table, rows, **own):
 
 
 for name, ported in {
-        'preferences': False,
-        'profile': False,
-        'resume-targets': False,
-        'portfolio': False,
-        'insights-inputs': False,
-        'voice-settings': False,
+        'preferences': True,
+        'profile': True,
+        'resume-targets': True,
+        'portfolio': True,
+        'insights-inputs': True,
+        'voice-settings': True,
         'original': True}.items():
     @moves(name, f'{name}.json', ported=ported)
     def single(name=name):

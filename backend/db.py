@@ -16,11 +16,28 @@ migrations = sorted((paths.backend / 'migrations').glob('*.sql'))
 here = local()
 ready = set()
 fields = {}
+# counts every committed write and every switch of file, so a cache of the database's contents can tell when it is stale
+generation = 0
 
 sqlite3.register_converter('JSON', json.loads)
 sqlite3.register_converter('BOOLEAN', lambda value: value == b'1')
+
+
+def packed(value):
+    """JSON text SQLite can hold: half of a broken emoji cannot be UTF-8, so a value with one is spelled in ASCII."""
+    text = json.dumps(value, ensure_ascii=False)
+    return text if holds(text) else json.dumps(value)
+
+
+def holds(text):
+    try:
+        return text.isascii() or bool(text.encode())
+    except UnicodeEncodeError:
+        return False
+
+
 # what each column type gives back exactly as it was stored; any other value goes to _extra
-fits = dict(TEXT=lambda value: isinstance(value, str), BOOLEAN=lambda value: type(value) is bool, JSON=lambda value: value is not None,
+fits = dict(TEXT=lambda value: isinstance(value, str) and holds(value), BOOLEAN=lambda value: type(value) is bool, JSON=lambda value: value is not None,
             INTEGER=lambda value: type(value) is int and -2 ** 63 <= value < 2 ** 63,
             REAL=lambda value: type(value) is float and value == value)
 
@@ -53,9 +70,16 @@ def connect():
                 migrate()
                 importer.run(name for name, found in importer.stores.items() if found.ported)
                 ready.add(path)
+                bump()
             finally:
                 here.preparing = False
     return here.db
+
+
+def bump():
+    global generation
+    with store.lock:
+        generation += 1
 
 
 @contextmanager
@@ -71,6 +95,7 @@ def transaction():
         try:
             yield db
             db.execute(commit)
+            bump()
         except BaseException:
             # a full disk has already rolled everything back
             for step in undo if db.in_transaction else ():
@@ -155,10 +180,10 @@ def put(table, item, **own):
     row, extra = dict(own, **dict.fromkeys(kinds)), {}
     for name, value in item.items():
         if name in kinds and fits[kinds[name]](value):
-            row[name] = json.dumps(value, ensure_ascii=False) if kinds[name] == 'JSON' else value
+            row[name] = packed(value) if kinds[name] == 'JSON' else value
         else:
             extra[name] = value
-    row['_extra'] = json.dumps(extra, ensure_ascii=False) if extra else None
+    row['_extra'] = packed(extra) if extra else None
     names = [f'"{name}"' for name in row]
     changes = ', '.join(f'{name} = excluded.{name}' for name in names)
     connect().execute(f'INSERT INTO {table} ({", ".join(names)}) VALUES ({", ".join("?" * len(row))}) '
@@ -204,4 +229,4 @@ def document(name, default=None):
 def put_document(name, value):
     with transaction() as db:
         db.execute('INSERT INTO documents VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value',
-                   (name, json.dumps(value, ensure_ascii=False)))
+                   (name, packed(value)))

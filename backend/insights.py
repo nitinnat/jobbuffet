@@ -2,10 +2,11 @@ import json
 import re
 from collections import Counter
 from functools import lru_cache
-from pathlib import Path
 from statistics import median, quantiles
 
+import db
 import immigration
+import importer
 import kit
 import paths
 import resume
@@ -16,7 +17,6 @@ import store
 import user
 
 reference = json.loads(paths.config('insights-reference.json').read_text())
-inputs = Path('insights-inputs.json')
 route = re.compile(r'/insights/calculate')
 bands = [(85, '85+'), (70, '70-84'), (50, '50-69'), (0, 'Under 50')]
 levels = [('Principal', r'principal|senior staff|sr\.? staff|distinguished'), ('Staff', r'\bstaff\b'),
@@ -221,7 +221,7 @@ def overview(now=None):
 
 
 def load():
-    return json.loads(inputs.read_text()) if inputs.exists() else dict(offers=[], move={})
+    return importer.document('insights-inputs', dict(offers=[], move={}))
 
 
 def amount(value):
@@ -290,7 +290,7 @@ def get(url):
 @store.locked
 def post(url, item):
     item = clean(item)
-    resume.save_file(inputs, json.dumps(item, indent=2).encode())
+    db.put_document('insights-inputs', item)
     print('[insights.post]', len(item['offers']), 'offers', 'move' if item['move'].get('current') else '')
     return dict(inputs=item, results=calculate(item)), 200
 

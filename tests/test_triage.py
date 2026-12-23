@@ -10,6 +10,7 @@ from http.server import HTTPServer
 from pathlib import Path
 from threading import Thread
 
+import db
 import fixtures
 import immigration
 import metrics
@@ -141,7 +142,7 @@ class Store(unittest.TestCase):
         Path('sponsors.json').write_text(json.dumps(SPONSORS))
         Path('openings.json').write_text(json.dumps(FEED))
         Path('leads.json').write_text(json.dumps(LEADS, indent=2))
-        immigration.path.write_text(json.dumps(TRANSFER))
+        db.put_document('preferences', TRANSFER)
         self.owner, triage.owner = triage.owner, lambda: dict(OWNER)
 
     def tearDown(self):
@@ -406,7 +407,7 @@ class Drafts(Store):
     @fixtures.profile(pay=dict(target=300_000, floor=220_000))
     def test_owner_facts_come_from_local_files(self):
         triage.owner = self.owner
-        Path('preferences.json').write_text(json.dumps(dict(TRANSFER, floor='$150k')))
+        db.put_document('preferences', dict(TRANSFER, floor='$150k'))
         fixtures.master(2, dict(document=dict(
             name='Ada Example', headline='Senior Software Engineer  /  Applied AI & ML Systems', contact=['ada@example.com'])))
         self.assertEqual(triage.owner(), dict(name='Ada', role='senior software engineer', focus='applied AI and ML systems',
@@ -442,7 +443,7 @@ class Apply(Store):
         self.propose('existing')
         triage.check(dict(draft="I'd need an H-1B transfer.", text=MESSAGES['existing']))
         self.assertEqual(pipeline.load(), before)
-        self.assertEqual(sorted(path.name for path in Path('.').iterdir()), ['jobbasaur.db', 'leads.json', 'openings.json', 'preferences.json', 'sponsors.json'])
+        self.assertEqual(sorted(path.name for path in Path('.').iterdir()), ['jobbasaur.db', 'leads.json', 'openings.json', 'sponsors.json'])
 
     def test_create_puts_one_lead_at_recruiter_with_the_message_as_its_first_event(self):
         lead, status = triage.apply(self.item('inhouse', draft='Hi Dana'), NOW)

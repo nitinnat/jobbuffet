@@ -2,6 +2,8 @@ import json
 import re
 from zoneinfo import ZoneInfo
 
+import db
+import importer
 import paths
 
 tiers = ('core', 'adjacent', 'ml', 'general', 'far')
@@ -14,12 +16,12 @@ catalogue = json.loads(paths.config('markets.json').read_text())
 
 
 def current():
-    """profile.json in the data directory, else the shipped generic one; read again whenever the file changes."""
-    found = paths.config('profile.json').resolve()
-    info = found.stat()
-    stamp = found, info.st_ino, info.st_mtime_ns, info.st_size
-    if cache.get('stamp') != stamp:
-        cache.update(stamp=stamp, value=validate(json.loads(found.read_text())))
+    """The profile in the database, else the shipped generic one. Read again after any write to the database, since a read
+    of the database costs far more than the many calls scoring makes."""
+    key = db.file.absolute(), db.generation
+    if cache.get('key') != key:
+        found = importer.document('profile') or json.loads((paths.defaults / 'profile.json').read_text())
+        cache.update(key=key, value=validate(found))
     return cache['value']
 
 

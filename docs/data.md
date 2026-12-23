@@ -9,7 +9,7 @@ Everything you create is in one folder, `DATA_DIR`. The app is moving it from JS
 | `resumes/` | résumé PDFs; the `pdfs` table holds each file's name and SHA-256 |
 | `uploads/`, `models/`, `research/` | imported files, speech models, downloads |
 | `llm-settings.json` | provider settings and API keys; never in the database or a backup |
-| `backups/` | `daily/<date>/` and a copy of the database from before each migration |
+| `backups/` | `daily/<date>/`, and a copy of the database from before each migration, setup save or immigration change |
 | `sources.json`, `sponsors.json`, ... | your own version of a list shipped in `defaults/` |
 
 ## Tables
@@ -90,4 +90,4 @@ cp -R backups/daily/<date>/. .
 docker compose -f <checkout>/compose.yaml start dashboard
 ```
 
-Always move `jobbasaur.db-journal` away together with the database. `backups/before-migration-*.db` is restored the same way, copied to `jobbasaur.db`, with the version of the app that wrote it.
+Always move `jobbasaur.db-journal` away together with the database. `backups/before-migration-*.db` is restored the same way, copied to `jobbasaur.db`, with the version of the app that wrote it. `backups/setup-*.db` and `backups/before-immigration-*.db` are restored likewise.

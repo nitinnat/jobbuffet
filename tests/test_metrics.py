@@ -3,6 +3,7 @@ import io
 import unittest
 from datetime import datetime, timezone
 
+import fixtures
 import metrics
 
 NOW = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
@@ -11,6 +12,10 @@ NOW = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
 def lead(id, events, source='jobs.example.com', company='Acme'):
     return dict(id=id, company=company, title='Software Engineer', url=f'https://example.com/jobs/{id}', source=source,
                 events=[dict(at=at, type=kind, note='') for at, kind in events])
+
+
+def setUpModule():
+    unittest.enterModuleContext(fixtures.workdir())
 
 
 class Summary(unittest.TestCase):

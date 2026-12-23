@@ -10,6 +10,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import db
 import discover
 import eligibility
 import fixtures
@@ -134,7 +135,8 @@ class DataDirectory(unittest.TestCase):
         self.assertEqual(self.request('/profile'), dict(profile=PERSONA, linkedin={
             'NYC': 'New York City Metropolitan Area', 'Seattle': 'Seattle, Washington, United States',
             'Bay Area': 'San Francisco Bay Area', 'Boston': 'Greater Boston'}, saved=True))
-        Path('profile.json').unlink()
+        with db.transaction() as connection:
+            connection.execute("DELETE FROM documents WHERE name = 'profile'")
         self.assertEqual(self.request('/profile')['saved'], False)
         self.assertEqual(user.current()['name'], '')
 
@@ -143,7 +145,7 @@ class DataDirectory(unittest.TestCase):
             self.request('/profile', dict(PERSONA, timezone='Mars/Olympus'))
         self.assertEqual(caught.exception.code, 422)
         self.assertIn('timezone', json.load(caught.exception)['error'])
-        self.assertEqual(json.loads(Path('profile.json').read_text()), PERSONA)
+        self.assertEqual(db.document('profile'), PERSONA)
 
     def test_the_feed_adapts_to_a_different_user(self):
         persona = self.feed()
@@ -162,7 +164,7 @@ class DataDirectory(unittest.TestCase):
         self.assertEqual((remote['Role family']['reason'], remote['Location']['points']), ('Title is outside data engineering', 4))
 
     def test_the_scan_keeps_only_their_markets_and_titles(self):
-        Path('profile.json').write_text(json.dumps(OTHER))
+        db.put_document('profile', OTHER)
         self.assertTrue(discover.wanted('Senior Data Engineer', 'Chicago, IL', {}))
         self.assertFalse(discover.wanted('Senior Data Engineer', 'New York, NY', {}))
         self.assertFalse(discover.wanted('Senior Data Scientist', 'Chicago, IL', {}))
@@ -170,7 +172,7 @@ class DataDirectory(unittest.TestCase):
         self.assertEqual(eligibility.check('Contoso Data', 'Senior Data Engineer', 'Chicago, IL')[1], ['Blocked company'])
 
     def test_the_ai_read_describes_them_and_their_files_carry_their_name(self):
-        Path('profile.json').write_text(json.dumps(OTHER))
+        db.put_document('profile', OTHER)
         system = judge.system()
         self.assertIn('What the candidate wants: a hands-on senior individual-contributor engineering role building data pipelines, '
                       'warehouses and streaming systems.', system)

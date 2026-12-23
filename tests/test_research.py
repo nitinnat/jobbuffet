@@ -108,7 +108,7 @@ class Research(test_server_cache.Cache):
         self.assertEqual(self.get('/role/research-1')['researchClosed'], 'No longer listed')
 
     def test_a_rule_leaves_a_job_out_with_its_reason(self):
-        self.write('preferences.json', dict(immigration=dict(status='h1b_transfer')))
+        db.put_document('preferences', dict(immigration=dict(status='h1b_transfer')))
         ruled = dict(id='gh-9', company='Initech', title='Senior AI Engineer', url='https://careers.example.org/3', reasons=['Security clearance required'])
         discover.save(dict(checked=None, sources=[], jobs=JOBS, excluded=[ruled]))
         self.research(found(1, title='Engineering Manager, AI'), found(2, visa='Employer states no visa sponsorship. The rest is unknown.'), found(3),
@@ -117,7 +117,7 @@ class Research(test_server_cache.Cache):
         self.assertEqual({row['id']: row['reasons'] for row in self.left_out()},
                          {'research-1': ['People-management title'], 'research-2': ['No visa sponsorship'], 'research-3': ['Security clearance required']})
         self.assertEqual({key for key, row in self.feed().items() if row.get('research')}, {'research-4', 'research-5'})
-        self.write('preferences.json', dict(immigration=dict(status='citizen')))
+        db.put_document('preferences', dict(immigration=dict(status='citizen')))
         self.assertIn('research-2', self.feed())
 
     def test_hostile_and_malformed_entries_do_not_break_the_feed(self):

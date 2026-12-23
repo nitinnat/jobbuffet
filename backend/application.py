@@ -1,14 +1,12 @@
-import json
 from hashlib import sha256
-from pathlib import Path
 
 import immigration
+import importer
 import kit
 import pipeline
 import resume
 import user
 
-preferences = Path('preferences.json')
 limit = 500
 # key and label; only the visa answers have a suggestion, from the immigration status
 questions = (
@@ -33,7 +31,7 @@ def clean(answers):
 
 
 def form():
-    stored = json.loads(preferences.read_text()) if preferences.exists() else {}
+    stored = importer.document('preferences', {})
     status = immigration.resolve(stored)
     return [dict(key=key, label=label, suggested=(hint := status[suggestions[key]] if key in suggestions else ''),
                  text=stored.get('answers', {}).get(key) or hint) for key, label in questions]

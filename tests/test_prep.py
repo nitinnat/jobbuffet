@@ -189,11 +189,11 @@ class Routes(Server):
 
     def test_the_visa_line_follows_the_immigration_status(self):
         self.assertEqual(self.overview()['visa'], 'I’m authorized to work in the US, so no sponsorship is needed.')
-        Path('preferences.json').write_text(json.dumps(dict(immigration=dict(status='h1b_transfer'))))
+        db.put_document('preferences', dict(immigration=dict(status='h1b_transfer')))
         self.assertEqual(self.overview()['visa'], 'I’m on an H-1B, so this would be a transfer to a new employer; it does not go through the lottery.')
-        Path('preferences.json').write_text(json.dumps(dict(immigration=dict(status='h1b_transfer', i140Approved=True))))
+        db.put_document('preferences', dict(immigration=dict(status='h1b_transfer', i140Approved=True)))
         self.assertIn('H-1B with an approved I-140, so', self.overview()['visa'])
-        Path('preferences.json').write_text(json.dumps(dict(immigration=dict(status='citizen'))))
+        db.put_document('preferences', dict(immigration=dict(status='citizen')))
         self.assertEqual(self.overview()['visa'], 'I’m a US citizen, so no sponsorship is needed.')
 
     def test_notes_and_checklist_are_kept_per_company(self):

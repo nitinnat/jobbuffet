@@ -14,6 +14,7 @@ import sponsors
 
 def setUpModule():
     unittest.enterModuleContext(fixtures.profile())
+    unittest.enterModuleContext(fixtures.workdir())
 
 
 agents = 'Build the agent runtime: tool calling, memory, evaluation harnesses and the serving path for enterprise customers.'

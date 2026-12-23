@@ -1,13 +1,13 @@
 import json
-import shutil
 from datetime import datetime
 from pathlib import Path
 
+import db
+import importer
 import paths
 import store
 import visa
 
-path = Path('preferences.json')
 # per status, what a new employer must do and what follows. sponsorship: a posting that rules out sponsorship rules the
 # role out (block), only warns (caution) or does not matter (ignore). h1b: the employer files an H-1B petition, so its
 # H-1B history counts. cap: that petition is cap-subject, so a cap-exempt employer skips the lottery. citizen and person:
@@ -30,7 +30,7 @@ def resolve(preferences):
 
 
 def stored():
-    return json.loads(path.read_text()) if path.exists() else {}
+    return importer.document('preferences', {})
 
 
 def current():
@@ -73,11 +73,9 @@ def migrate():
     preferences = stored()
     if 'immigration' in preferences or not preferences.get('i140ApprovedOn'):
         return False
-    shutil.copy2(path, path.with_name(f'preferences-backup-{datetime.now():%Y%m%d-%H%M%S}.json'))
+    db.copy(Path('backups') / f'before-immigration-{datetime.now():%Y%m%d-%H%M%S}.db')
     preferences.update(immigration=dict(status='h1b_transfer', i140Approved=True),
                        version=preferences.get('version', 0) + 1)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(preferences, indent=2, ensure_ascii=False))
-    temp.replace(path)
+    db.put_document('preferences', preferences)
     print('[immigration.migrate] recorded h1b_transfer with an approved I-140')
     return True

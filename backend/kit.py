@@ -5,12 +5,12 @@ from datetime import date
 from functools import cache
 from io import BytesIO
 from itertools import groupby
-from pathlib import Path
 
 import pypdfium2 as pdfium
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.utils import simpleSplit
 
+import importer
 import layers
 import paths
 import quality
@@ -19,17 +19,15 @@ import score
 import user
 
 
-def mine(name):
-    return json.loads(Path(name).read_text()) if Path(name).exists() else {}
+profiles, portfolio = {}, {}
 
 
 def reload():
-    """The user's own résumé targets and projects, in the data directory (examples/ has a template of each)."""
+    """The user's own résumé targets and projects, from the database (examples/ has a template of each)."""
     global profiles, portfolio
-    profiles, portfolio = mine('resume-targets.json'), mine('portfolio.json')
+    profiles, portfolio = importer.document('resume-targets', {}), importer.document('portfolio', {})
 
 
-reload()
 catalog = json.loads(paths.config('skills.json').read_text())
 groups = {k: [v.split(', ') if v else [] for v in pair] for area in catalog.values() for k,pair in area.items()}
 

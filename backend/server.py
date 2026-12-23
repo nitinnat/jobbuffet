@@ -78,8 +78,7 @@ def watch_code(httpd):
 def init():
     """Startup work kept out of imports, so a clean clone with none of the private files starts with an empty state."""
     resume.bootstrap()
-    if not Path('preferences.json').exists():
-        resume.save_file(Path('preferences.json'), b'{}')
+    kit.reload()
     pipeline.migrate()
     immigration.migrate()
     migrate_preferences()
@@ -187,24 +186,24 @@ def preferences(item):
 @store.locked
 def migrate_preferences():
     """Markets and the pay floor moved to the profile: a floor typed in Preferences becomes the profile's, when it fits."""
-    stored = json.loads(Path('preferences.json').read_text())
+    stored = importer.document('preferences', {})
     if not {'floor', 'locations'} & set(stored):
         return
     floor = next(iter(triage.amounts(str(stored.get('floor') or ''))), None)
-    if floor and Path('profile.json').exists() and floor < (found := user.current())['pay']['target']:
-        resume.save_file(Path('profile.json'), (json.dumps(dict(found, pay=dict(found['pay'], floor=floor)), indent=2, ensure_ascii=False) + '\n').encode())
-    resume.save_file(Path('preferences.json'), json.dumps({key: value for key, value in stored.items() if key not in ('floor', 'locations')},
-                                                          indent=2, ensure_ascii=False).encode())
+    with db.transaction():
+        if floor and importer.document('profile') is not None and floor < (found := user.current())['pay']['target']:
+            db.put_document('profile', dict(found, pay=dict(found['pay'], floor=floor)))
+        db.put_document('preferences', {key: value for key, value in stored.items() if key not in ('floor', 'locations')})
     print('[preferences] moved markets and pay floor to the profile', floor)
 
 
 def profile():
-    return dict(profile=user.current(), linkedin=user.linkedin(), saved=Path('profile.json').exists())
+    return dict(profile=user.current(), linkedin=user.linkedin(), saved=importer.document('profile') is not None)
 
 
 @store.locked
 def save_profile(item):
-    resume.save_file(Path('profile.json'), (json.dumps(user.validate(item), indent=2, ensure_ascii=False) + '\n').encode())
+    db.put_document('profile', user.validate(item))
     print('[profile] saved', len(item['markets']), 'markets', len(item['roles']['families']), 'role families')
     return profile()
 
@@ -268,7 +267,6 @@ def publish(item):
 
 # the URL and file names of the two lengths; tailor and the stored applications call them short and long
 lengths = (('one-page', 'short'), ('with-projects', 'long'))
-files = {'/preferences': ('preferences.json', 'application/json')}
 
 
 port = os.environ.get('PORT') or '8741'
@@ -410,6 +408,8 @@ class Dashboard(BaseHTTPRequestHandler):
             return self.send_json(settings())
         if self.allowed() and self.path == '/profile':
             return self.send_json(profile())
+        if self.allowed() and self.path == '/preferences':
+            return self.send_json(importer.document('preferences', {}))
         if self.allowed() and self.path == '/resume-targets.json':
             return self.send_json(kit.profiles)
         if self.allowed() and self.path == '/feed':
@@ -454,15 +454,12 @@ class Dashboard(BaseHTTPRequestHandler):
             return
         if self.allowed() and self.path in web_files and web_files[self.path].is_file():
             return self.send_web()
-        if self.allowed() and self.path not in files and 'text/html' in (self.headers['Accept'] or ''):
+        if self.allowed() and 'text/html' in (self.headers['Accept'] or ''):
             self.send_response(302)
             self.send_header('Location', '/')
             self.end_headers()
             return
-        name = Path(files[self.path][0]) if self.path in files else None
-        if not self.allowed() or not name or not name.exists():
-            return self.send_error(404)
-        self.send_body(name.read_bytes(), files[self.path][1])
+        self.send_error(404)
 
     def raw(self, cap):
         """The bytes sent, read within a size cap and one deadline for the whole body, so a slow sender cannot hold a
@@ -646,7 +643,7 @@ class Dashboard(BaseHTTPRequestHandler):
             rows.insert(0,item)
         if self.path == '/preferences':
             rows = {key: value for key, value in rows.items() if key in ('version', *preference_fields)}
-            resume.save_file(Path('preferences.json'), json.dumps(rows,indent=2,ensure_ascii=False).encode())
+            db.put_document('preferences', rows)
         else:
             pipeline.save(rows)
         if deleted and existing:

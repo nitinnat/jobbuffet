@@ -110,7 +110,7 @@ class Bodies(Http):
             self.assertEqual(self.call('POST', url, body)[0], 422, url)
         self.assertEqual(pipeline.load(), before)
         self.assertEqual([path.name for path in Path('.').glob('*.tmp')], [])
-        self.assertFalse(Path('preferences.json').exists())
+        self.assertIsNone(db.document('preferences'))
 
     def test_document_body_is_checked_before_publishing(self):
         for bad in [dict(base='1', restore=1), dict(base=1, restore='1'), dict(base=1, document=[], label='x'), dict(base=1, document={})]:

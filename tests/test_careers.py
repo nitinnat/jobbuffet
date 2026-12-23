@@ -20,6 +20,7 @@ import user
 
 def setUpModule():
     unittest.enterModuleContext(fixtures.profile())
+    unittest.enterModuleContext(fixtures.workdir())
 
 
 acme = dict(platform='Workday', slug='acme.wd1/Careers', name='Acme AI')

@@ -10,6 +10,7 @@ from threading import Thread
 from time import monotonic, sleep
 from unittest import mock
 
+import db
 import demo
 import test_prep
 import voice
@@ -150,7 +151,7 @@ class Settings(Voice):
         self.assertEqual(status, 200)
         self.assertEqual((found['enabled'], found['idleMinutes'], found['hotkeys']),
                          (False, 10, dict(dictate='Ctrl+Shift+Space', command='Alt+K')))
-        self.assertEqual(json.loads(Path('voice-settings.json').read_text())['idleMinutes'], 10)
+        self.assertEqual(db.document('voice-settings')['idleMinutes'], 10)
         models = {model['id']: model for model in found['models']}
         self.assertTrue(models['parakeet-v3']['downloaded'])
         self.assertFalse(models['whisper-base-en']['downloaded'])

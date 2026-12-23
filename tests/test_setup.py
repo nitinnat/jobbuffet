@@ -1,5 +1,6 @@
 import base64
 import json
+import sqlite3
 import os
 import tempfile
 import unittest
@@ -71,7 +72,7 @@ class Wizard(Folder):
         resume.record(1, fixtures.load('original.json'), 'Original résumé', b'%PDF')
         self.assertFalse(self.request('/setup')['needed'])
         db.connect().execute('DELETE FROM resume_versions')
-        Path('profile.json').write_text(json.dumps(fixtures.load('profile.json')))
+        db.put_document('profile', fixtures.load('profile.json'))
         self.assertFalse(self.request('/setup')['needed'])
 
     def test_the_answers_write_a_profile_and_starter_targets_that_the_app_uses(self):
@@ -84,7 +85,7 @@ class Wizard(Folder):
         self.assertTrue(user.markets()['Lakeview Heights'] == 'lakeview\\ heights')
         self.assertEqual(found['persona']['field'], 'data')
         self.assertEqual({family['name']: family['tier'] for family in found['roles']['families']}['Data science'], 'adjacent')
-        self.assertEqual(list(json.loads(Path('resume-targets.json').read_text())), ['data-engineering', 'analytics'])
+        self.assertEqual(list(db.document('resume-targets')), ['data-engineering', 'analytics'])
         self.assertEqual(kit.target_for('senior product analyst'), ('analytics', 'Analytics role'))
         self.assertEqual(kit.target_for('account executive')[0], 'data-engineering')
         self.assertFalse(self.request('/setup')['needed'])
@@ -103,7 +104,8 @@ class Wizard(Folder):
         self.request('/setup/profile', ANSWERS)
         self.request('/setup/profile', dict(ANSWERS, track='ai', targets=['retrieval'], remote=False))
         backup, = Path('backups').iterdir()
-        self.assertEqual(list(json.loads((backup / 'resume-targets.json').read_text())), ['data-engineering', 'analytics'])
+        saved = sqlite3.connect(backup).execute("SELECT value FROM documents WHERE name = 'resume-targets'").fetchone()[0]
+        self.assertEqual(list(json.loads(saved)), ['data-engineering', 'analytics'])
         found = user.current()
         self.assertIsNone(found['remote'])
         tiers = {family['name']: family['tier'] for family in found['roles']['families']}
@@ -124,7 +126,7 @@ class Wizard(Folder):
             status, body = self.refused('/setup/profile', dict(ANSWERS, **change))
             self.assertEqual(status, 422, change)
             self.assertIn(reason, body['error'], change)
-        self.assertFalse(Path('profile.json').exists())
+        self.assertIsNone(db.document('profile'))
 
 
 class Targets(Folder):
@@ -162,15 +164,15 @@ class Targets(Folder):
 
 class Preferences(Folder):
     def test_a_refused_preference_names_its_field(self):
-        Path('preferences.json').write_text('{}')
+        db.put_document('preferences', {})
         self.assertEqual(self.refused('/preferences', dict(goal=40)), (422, dict(error='goal must be a whole number from 1 to 30')))
 
     def test_a_floor_and_markets_in_preferences_move_to_the_profile(self):
         self.request('/setup/profile', ANSWERS)
-        Path('preferences.json').write_text(json.dumps(dict(version=3, floor='$165k', locations=['Remote'], goal=4)))
+        db.put_document('preferences', dict(version=3, floor='$165k', locations=['Remote'], goal=4))
         server.migrate_preferences()
         self.assertEqual(user.current()['pay'], dict(target=190_000, floor=165_000))
-        self.assertEqual(json.loads(Path('preferences.json').read_text()), dict(version=3, goal=4))
+        self.assertEqual(db.document('preferences'), dict(version=3, goal=4))
         server.migrate_preferences()
         self.assertEqual(user.current()['pay']['floor'], 165_000)
 
@@ -211,6 +213,10 @@ class Import(Folder):
 
 
 class Demo(Folder):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(fixtures.workdir())
+
     def test_the_demo_data_is_fictional_and_fresh(self):
         now = datetime.now(timezone.utc)
         demo.build(now)
@@ -238,10 +244,11 @@ class Demo(Folder):
         self.assertEqual(pipeline.load(), leads)
 
     def test_the_demo_opens_only_from_a_new_data_directory(self):
-        Path('profile.json').write_text(json.dumps(fixtures.load('profile.json')))
+        db.put_document('profile', fixtures.load('profile.json'))
         with mock.patch.object(demo, 'Thread') as thread:
             self.assertEqual(self.refused('/setup/demo', dict(on=True))[0], 409)
-            Path('profile.json').unlink()
+            with db.transaction() as connection:
+                connection.execute("DELETE FROM documents WHERE name = 'profile'")
             self.assertEqual(self.request('/setup/demo', dict(on=True)), dict(on=True, leave=True, restarting=True))
         thread.return_value.start.assert_called_once()
 

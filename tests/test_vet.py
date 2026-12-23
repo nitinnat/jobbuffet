@@ -245,17 +245,18 @@ class Stored(unittest.TestCase):
         self.assertEqual((len(listed), {row['key'] for row in listed[:3]}, {row['name'] for row in listed}), (73, {'acme', 'acme-io', 'acme-com'}, {'Acme'}))
 
     def test_each_finished_part_is_saved_while_the_rest_is_built(self):
-        seen = []
+        saved, save = [], vet.save
 
         def part(*_):
-            seen.append(sorted(vet.load('acme')['sections']))
             return dict(status='empty')
+
+        def kept(dossier):
+            save(dossier)
+            saved.append(len(vet.load('acme')['sections']))
         with mock.patch.multiple(vet, wiki=part, trust=lambda *_: (dict(status='empty'), None, None), gdelt=part, google_news=part, hacker_news=part,
-                                 sec=part, github=part, blog=part, contact=lambda: None):
+                                 sec=part, github=part, blog=part, contact=lambda: None, save=kept):
             vet.build('acme', 'Acme')
-        self.assertEqual(seen[0], [])
-        self.assertTrue(all('wiki' in sections for sections in seen[1:]))
-        self.assertIn('trust', seen[-1])
+        self.assertEqual(saved, [0, *range(1, 9), 8])
         self.assertEqual((vet.load('acme')['status'], len(vet.load('acme')['sections'])), ('done', 8))
 
     def test_an_ai_read_never_overwrites_a_rebuild_started_meanwhile(self):

@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import HTTPServer
 from threading import Thread
 
+import db
 import fixtures
 import server
 import test_pipeline
@@ -11,6 +12,7 @@ import visa
 
 
 def setUpModule():
+    unittest.enterModuleContext(fixtures.workdir())
     unittest.enterModuleContext(fixtures.profile())
 
 
@@ -95,7 +97,7 @@ class Routes(test_pipeline.Store):
         self.assertEqual(self.call('POST', '/preferences', dict(version=2, i140ApprovedOn='', lastDayEmployed=''))[0], 204)
         found = self.call('GET', '/visa')[1]
         self.assertEqual((found['protection'], found['grace']), (None, None))
-        self.assertEqual(json.loads(visa.path.read_text()), dict(version=3, i140ApprovedOn=None, lastDayEmployed=None, goal=4))
+        self.assertEqual(db.document('preferences'), dict(version=3, i140ApprovedOn=None, lastDayEmployed=None, goal=4))
 
 
 if __name__ == '__main__':

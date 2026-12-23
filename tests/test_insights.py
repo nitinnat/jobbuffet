@@ -9,6 +9,7 @@ from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import db
 import fixtures
 import insights
 import server
@@ -96,8 +97,9 @@ class Overview(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
         for name, value in {'sponsors.json': SPONSORS, 'openings.json': dict(checked=NOW.isoformat(), jobs=JOBS), 'leads.json': [],
-                            'opportunity-decisions.json': {}, 'preferences.json': dict(floor='$220,000')}.items():
+                            'opportunity-decisions.json': {}}.items():
             Path(name).write_text(json.dumps(value))
+        db.put_document('preferences', dict(floor='$220,000'))
 
     def test_markets_use_live_roles_and_each_market_range(self):
         view = insights.overview(NOW)
@@ -149,7 +151,7 @@ class Overview(unittest.TestCase):
         saved = request('/insights/calculate', dict(offers=[dict(place='seattle', base=200_000)]))
         self.assertEqual(saved['results']['offers'][0]['recurring'], 200_000)
         self.assertEqual(request('/insights')['inputs']['offers'][0]['base'], 200_000)
-        self.assertEqual(json.loads(Path('insights-inputs.json').read_text())['offers'][0]['place'], 'seattle')
+        self.assertEqual(db.document('insights-inputs')['offers'][0]['place'], 'seattle')
         with self.assertRaises(HTTPError) as caught:
             request('/insights/calculate', dict(offers=[dict(base=10 ** 9)]))
         self.assertEqual(caught.exception.code, 422)

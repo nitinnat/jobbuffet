@@ -56,6 +56,7 @@ sys.path.insert(0, sys.argv[1])
 import server
 from http.client import HTTPConnection
 from threading import Thread
+server.init()
 httpd = server.Server(('127.0.0.1', 0), server.Dashboard)
 Thread(target=httpd.serve_forever, daemon=True).start()
 found = {}

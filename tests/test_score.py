@@ -659,12 +659,12 @@ class Routes(Leads):
         self.assertFalse({'score', 'sponsor'} & set(lead))
 
     def test_preferences_keep_only_the_fields_the_app_reads(self):
-        Path('preferences.json').write_text(json.dumps(dict(version=2, locations=['Remote'], work=['Search'], avoid=['On-site'], keywords='x')))
+        db.put_document('preferences', dict(version=2, locations=['Remote'], work=['Search'], avoid=['On-site'], keywords='x'))
         for bad in (dict(goal=0), dict(schools=['a'] * 6)):
             self.assertEqual(self.post('/preferences', dict(bad, version=2)), 422, bad)
         self.assertEqual(self.post('/preferences', dict(version=1, goal=6)), 409)
         self.assertEqual(self.post('/preferences', dict(version=2, locations=['Remote', 'Boston'], floor='$220k', schools=[' State U '], other='x')), 204)
-        self.assertEqual(json.loads(Path('preferences.json').read_text()), dict(version=3, schools=['State U']))
+        self.assertEqual(db.document('preferences'), dict(version=3, schools=['State U']))
 
     def test_retired_pages_send_a_browser_home(self):
         self.assertEqual(self.get('/legacy', 'text/html,application/xhtml+xml'), (302, '/'))

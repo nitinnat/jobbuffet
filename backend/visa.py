@@ -1,11 +1,9 @@
-import json
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
+import importer
 import pipeline
 
 config = dict(protection_days=180, grace_days=60)
-path = Path('preferences.json')
 fields = ('i140ApprovedOn', 'lastDayEmployed')
 
 
@@ -47,4 +45,4 @@ def facts(preferences, now):
 
 
 def get(now=None):
-    return facts(json.loads(path.read_text()) if path.exists() else {}, now or datetime.now(timezone.utc))
+    return facts(importer.document('preferences', {}), now or datetime.now(timezone.utc))

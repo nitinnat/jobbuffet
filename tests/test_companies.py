@@ -72,6 +72,10 @@ def build(**options):
                                                         SOURCES, now=NOW, **options)}
 
 
+def setUpModule():
+    unittest.enterModuleContext(fixtures.workdir())
+
+
 class Build(unittest.TestCase):
     def test_one_row_per_employer_across_name_variants(self):
         rows = build()
@@ -334,7 +338,7 @@ Riley""")
 
     def test_schools_in_preferences(self):
         self.assertEqual(self.request('/preferences', dict(schools=[' Springfield Tech ']))[0], 204)
-        self.assertEqual(json.loads(Path('preferences.json').read_text())['schools'], ['Springfield Tech'])
+        self.assertEqual(db.document('preferences')['schools'], ['Springfield Tech'])
         self.assertEqual(self.row('Hooli')['referral']['alumni'][0]['school'], 'Springfield Tech')
         for schools in ['Springfield Tech', [''], [5], ['a'] * 6]:
             self.assertEqual(self.request('/preferences', dict(schools=schools, version=1))[0], 422, schools)

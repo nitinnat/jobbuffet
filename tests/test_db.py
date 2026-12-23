@@ -147,6 +147,13 @@ class Migrations(Folder):
         with self.assertRaises(sqlite3.OperationalError):
             self.count('more')
 
+    def test_half_an_emoji_comes_back_as_it_was(self):
+        row = dict(reason='broken \ud83d here', gaps=['fine', 'half \ud83e'], at='2026-12-01', model='é')
+        with db.transaction():
+            db.put('judgments', row, _id='a')
+            db.put_document('profile', dict(name='x\ud83d'))
+        self.assertEqual((db.keyed('judgments')['a'], db.document('profile')), (row, dict(name='x\ud83d')))
+
 
 class Import(Folder):
     def test_leads_are_imported_once_and_the_file_is_left_alone(self):
@@ -316,17 +323,35 @@ class Research(Folder):
         self.assertEqual(self.count('community_notes'), 2)
 
 
+class Settings(Folder):
+    def test_json_files_are_imported_and_read_back_equal(self):
+        documents = dict(preferences=dict(version=2, goal=4, locations=['Remote']), profile=fixtures.load('profile.json'),
+                         **{'resume-targets': dict(genai=dict(name='GenAI')), 'portfolio': {}, 'insights-inputs': dict(offers=[], move={}),
+                            'voice-settings': dict(idleMinutes=3)})
+        for name, value in documents.items():
+            self.write(f'{name}.json', value)
+        self.assertEqual({name: importer.document(name) for name in documents}, documents)
+
+    def test_an_update_survives_a_restart_and_the_file_is_left_alone(self):
+        self.write('preferences.json', dict(version=1, goal=4))
+        self.assertEqual(importer.document('preferences'), dict(version=1, goal=4))
+        db.put_document('preferences', dict(version=2, goal=6))
+        db.here.path = None
+        db.ready.clear()
+        self.assertEqual(importer.document('preferences'), dict(version=2, goal=6))
+        self.assertEqual(json.loads(Path('preferences.json').read_text()), dict(version=1, goal=4))
+
+
 class Backups(Folder):
     def test_one_a_day_the_last_fourteen_and_never_a_key(self):
         pipeline.save([LEAD])
-        for name in ('llm-settings.json', 'preferences.json', 'models/m/model.json', 'research/note.json', 'vetted/acme.json', 'resumes/a.pdf',
-                     'backups/mine.json'):
+        for name in ('llm-settings.json', 'models/m/model.json', 'research/note.json', 'vetted/acme.json', 'resumes/a.pdf', 'backups/mine.json'):
             self.write(name, {})
         day = datetime(2026, 12, 1, 9)
         self.assertEqual([backup.daily(day), backup.daily(day + timedelta(hours=5))], [True, False])
         saved = backup.folder / '2026-12-01'
         self.assertEqual(sorted(path.relative_to(saved).as_posix() for path in saved.rglob('*') if path.is_file()),
-                         ['jobbasaur.db', 'preferences.json', 'resumes/a.pdf'])
+                         ['jobbasaur.db', 'resumes/a.pdf'])
         for n in range(1, 16):
             backup.daily(day + timedelta(days=n))
         self.assertEqual([path.name for path in sorted(backup.folder.iterdir())], [f'2026-12-{n:02}' for n in range(3, 17)])

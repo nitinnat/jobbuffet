@@ -11,14 +11,14 @@ from time import monotonic, sleep
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+import db
+import importer
 import paths
-import resume
 import store
 
 route = re.compile(r'/voice/(settings|download|remove)')
 transcribe_path = '/voice/transcribe'
 config = json.loads(paths.config('voice.json').read_text())
-settings_path = Path('voice-settings.json')
 folder = Path('models')
 kinds = {'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/wave': '.wav', 'audio/mp4': '.m4a'}
 rate = 16000
@@ -34,14 +34,14 @@ class Failed(Exception):
 
 def settings():
     with store.lock:
-        stored = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+        stored = importer.document('voice-settings', {})
     return {'enabled': True, 'model': config['default'], 'idleMinutes': config['idleMinutes'], **stored,
             'hotkeys': {**config['hotkeys'], **stored.get('hotkeys', {})}}
 
 
 @store.locked
 def save(item):
-    current = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+    current = importer.document('voice-settings', {})
     if 'enabled' in item and type(item['enabled']) is not bool:
         raise ValueError('enabled must be true or false')
     if 'model' in item and item['model'] not in config['models']:
@@ -52,7 +52,7 @@ def save(item):
                                   and all(isinstance(key, str) and hotkey.fullmatch(key) for key in item['hotkeys'].values())):
         raise ValueError('hotkeys must name dictate and command keys such as Alt+D')
     current.update({key: item[key] for key in ('enabled', 'model', 'idleMinutes', 'hotkeys') if key in item})
-    resume.save_file(settings_path, json.dumps(current, indent=2).encode())
+    db.put_document('voice-settings', current)
     print('[voice] settings saved', {key: value for key, value in current.items() if key != 'hotkeys'})
 
 

@@ -22,6 +22,7 @@ research/backups/
 vetted/backup-*/
 *-backup-*.json
 *.tmp
+jobbasaur.db-*
 .DS_Store
 IGNORE
 echo "[init-data] $data"

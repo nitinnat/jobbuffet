@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import dol
+import importer
 import paths
 import people
 import pipeline
@@ -87,7 +88,7 @@ def build(sponsor_rows, jobs, decisions, leads, saved, careers=(), sources=(), s
 def get(now=None):
     found = scored.current(now)
     rows = build(read(sponsors.output()), found['feed']['jobs'], found['decisions'], found['leads'], read(path, {}), read(paths.config('careers.json')),
-                 read(paths.config('sources.json')), read('preferences.json', {}).get('schools', ()), now, found['queue'])
+                 read(paths.config('sources.json')), importer.document('preferences', {}).get('schools', ()), now, found['queue'])
     network = people.colleagues(people.network())
     for row in rows:
         known = people.known(row['name'], found=network)
@@ -96,7 +97,7 @@ def get(now=None):
 
 
 def attach(jobs, named=True):
-    key, saved, schools = keys(), read(path, {}), read('preferences.json', {}).get('schools', ())
+    key, saved, schools = keys(), read(path, {}), importer.document('preferences', {}).get('schools', ())
     for job in jobs:
         job['referral'] = dict(referrals.summary(job['company'], saved.get(key(job.get('company')), {}).get('contacts', []), schools),
                                key=key(job.get('company')))

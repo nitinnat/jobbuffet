@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock, Thread
 
 import immigration
+import importer
 import llm
 from jev_client import choice, noul, score as level
 import resume
@@ -30,7 +31,6 @@ flag_text = dict(citizenship='requires US citizenship', clearance='requires a se
                  no_sponsorship='says it will not sponsor a visa', onsite_only='is on-site only')
 path = Path('judgments.json')
 screens_path = Path('screens.json')
-preferences = Path('preferences.json')
 # the only résumé sections and the only fixed facts that leave this computer: the short profile keeps the headline,
 # the roles held and the skills, without figures; the full one adds the summary, every bullet, education and projects
 sections = re.compile(r'experience|skills|education|projects', re.I)
@@ -170,7 +170,7 @@ def profile(full=False):
             elif not full and re.search('skills', title, re.I):
                 lines += [title.upper(), *(plain(block.get('text') or '', name) for block in section['blocks'])]
     lines = [scrub(part, name) for line in lines for part in line.splitlines()]
-    stored = json.loads(preferences.read_text()) if preferences.exists() else {}
+    stored = importer.document('preferences', {})
     weights = user.weights()
     places = sorted((name for name, weight in weights.items() if weight), key=lambda name: -weights[name])
     status = immigration.resolve(stored)
@@ -180,7 +180,7 @@ def profile(full=False):
 
 
 def standing():
-    return immigration.resolve(json.loads(preferences.read_text()) if preferences.exists() else {})
+    return immigration.resolve(importer.document('preferences', {}))
 
 
 def rules():

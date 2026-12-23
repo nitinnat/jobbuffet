@@ -13,6 +13,7 @@ from time import monotonic, sleep
 from unittest import mock
 from urllib.parse import quote
 
+import db
 import llm
 import pipeline
 import resume
@@ -68,21 +69,21 @@ class Http(test_pipeline.Store):
 
 class Bodies(Http):
     def test_oversized_body_is_refused_before_it_is_read(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         with mock.patch.dict(server.limits, body=1000):
             status, _ = self.call('POST', '/leads', dict(id='big', company='x' * 2000))
         self.assertEqual(status, 413)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
 
     def test_slow_body_hits_the_total_deadline(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         body = json.dumps(dict(id='slow', company='Hooli', stage='Saved')).encode()
         started = monotonic()
         with mock.patch.dict(server.limits, seconds=1):
             line = self.raw(self.head('/leads', len(body)), [body[i:i + 1] for i in range(len(body))], pause=0.2)
         self.assertIn(b' 408 ', line)
         self.assertLess(monotonic() - started, 4)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         self.assertEqual(self.call('GET', '/followups')[0], 200)
 
     def test_length_is_required_and_the_body_must_be_an_object(self):
@@ -92,22 +93,22 @@ class Bodies(Http):
             self.assertEqual(self.call('POST', '/leads', body)[0], 422, body)
 
     def test_malformed_field_types_on_leads_are_refused_before_any_write(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         for bad in [dict(id='n', url=5), dict(id='n', company=['Hooli']), dict(id='n', version='1'), dict(id='n', stage='Hired'),
                     dict(id='n', notes=None), dict(id='n', tags=[{}]), dict(id='n', extra={'nested': 1}), dict(id=''),
                     dict(id=7), dict(company='Hooli'), dict(id='n', deleted='yes'), dict(id='1-2-3-4', version=3, events='x')]:
             self.assertEqual(self.call('POST', '/leads', bad)[0], 422, bad)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         self.assertEqual(self.call('POST', '/leads', dict(id='n', company='Hooli', url='https://example.com/n', stage='Saved',
                                                          tags=['ai'], score=90, referral=dict(key='hooli')))[0], 204)
         self.assertEqual(pipeline.load()[0]['url'], 'https://example.com/n')
 
     def test_text_that_cannot_be_stored_is_refused(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         for url, body in [('/leads', dict(id='n', notes='\ud800')), ('/leads/n/apply', dict(requestId='r1', job=dict(title='\ud800'))),
                           ('/leads/1-2-3-4/event', dict(type='note', note='a\udfff')), ('/preferences', dict(schools=['\ud800']))]:
             self.assertEqual(self.call('POST', url, body)[0], 422, url)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         self.assertEqual([path.name for path in Path('.').glob('*.tmp')], [])
         self.assertFalse(Path('preferences.json').exists())
 
@@ -127,11 +128,11 @@ class Apply(Http):
         self.assertFalse({'score', 'referral'} & set(pipeline.load()[0]))
 
     def test_interrupted_apply_leaves_no_half_state_and_a_retry_lands_once(self):
-        before = pipeline.path.read_bytes()
-        with mock.patch.object(Path, 'replace', side_effect=OSError('killed mid-write')):
+        before = pipeline.load()
+        with mock.patch.object(db, 'fill', side_effect=OSError('killed mid-write')):
             with self.assertRaises(OSError):
                 pipeline.post('/leads/gh-initech-1/apply', dict(requestId='r1', job=dict(company='Initech AI')), APPLIED)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         first = self.apply('gh-initech-1', requestId='r1', job=self.job)
         lost_response_retry = self.apply('gh-initech-1', requestId='r1', job=self.job)
         self.assertEqual(first, lost_response_retry)
@@ -152,10 +153,10 @@ class Apply(Http):
     def test_stale_undo_keeps_a_reply_recorded_in_another_tab(self):
         _, applied = self.apply('1-2-3-4', requestId='r1', version=3)
         _, replied = self.call('POST', '/leads/1-2-3-4/event', dict(type='recruiter_reply', version=applied['version']))
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         self.assertEqual(self.call('POST', '/leads/1-2-3-4/undo', dict(requestId='r1', version=applied['version']))[0], 409)
         self.assertEqual(self.call('POST', '/leads/1-2-3-4/undo', dict(requestId='r1'))[0], 422)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         status, undone = self.call('POST', '/leads/1-2-3-4/undo', dict(requestId='r1', version=replied['version']))
         self.assertEqual(status, 200)
         self.assertEqual([event['type'] for event in undone['events']], ['saved', 'recruiter_reply'])
@@ -265,7 +266,7 @@ class Legacy(test_pipeline.Store):
     def test_invalid_records_are_left_alone_and_the_rest_migrate(self):
         bad = [dict(LEGACY[1], id='bad-version', version='v3'), dict(LEGACY[0], id='bad-events', events='none'),
                dict(LEGACY[0], id='bad-url', url=5), dict(LEGACY[0], id='bad-stage', stage='Hired')]
-        pipeline.path.write_text(json.dumps(LEGACY + bad))
+        Path('leads.json').write_text(json.dumps(LEGACY + bad))
         self.assertEqual(pipeline.migrate(), 2)
         leads = pipeline.load()
         self.assertEqual(leads[2:], bad)
@@ -273,7 +274,7 @@ class Legacy(test_pipeline.Store):
         self.assertEqual(pipeline.migrate(), 0)
 
     def test_text_version_and_missing_history_together(self):
-        pipeline.path.write_text(json.dumps([dict(LEGACY[1], version='3')]))
+        Path('leads.json').write_text(json.dumps([dict(LEGACY[1], version='3')]))
         self.assertEqual(pipeline.migrate(), 1)
         self.assertEqual({key: value for key, value in pipeline.load()[0].items() if key != 'events'}, dict(LEGACY[1], version=3, interviews=[]))
 
@@ -308,7 +309,7 @@ def call(method, url, host='localhost:8799', body=None):
 found = {url: call('GET', url) for url in ('/today', '/feed', '/leads', '/pipeline/summary', '/followups', '/health', '/companies',
                                            '/visa', '/settings', '/resume', '/document', '/preferences', '/resume/library', '/prep', '/setup')}
 found['/resume-target'] = call('GET', '/resume-target/%s.pdf' % next(iter(json.load(open('resume-targets.json')))))
-open('leads.json', 'w').write(json.dumps([dict(id='gh-1', title='Engineer', company='Example', url='https://example.com', description='Python')]))
+server.pipeline.save([dict(id='gh-1', title='Engineer', company='Example', url='https://example.com', description='Python')])
 found['/kit'] = call('POST', '/kit', body=dict(id='gh-1'))
 found['/answers'] = call('POST', '/answers', body=dict(id='gh-1'))
 found['refused'] = [call('GET', '/today', host)[0] for host in ('localhost:8741', 'evil.example:8799', 'evil.example')]

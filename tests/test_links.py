@@ -133,9 +133,9 @@ class Link(Store):
 
     def test_a_linked_lead_is_left_alone_and_a_rerun_changes_nothing(self):
         self.run_links()
-        once = pipeline.path.read_bytes()
+        once = pipeline.load()
         report = self.run_links()
-        self.assertEqual(pipeline.path.read_bytes(), once)
+        self.assertEqual(pipeline.load(), once)
         self.assertEqual(report['northwind'], dict(report['northwind'], result='linked, posting live', filled=[]))
         moved = [dict(posting, url=posting['url'] + '-moved', title='Renamed') for posting in POSTINGS]
         self.run_links(moved)

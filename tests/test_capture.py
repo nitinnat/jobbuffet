@@ -50,7 +50,7 @@ class Store(unittest.TestCase):
         os.chdir(self.folder.name)
         Path('sponsors.json').write_text(json.dumps(SPONSORS))
         Path('openings.json').write_text(json.dumps(dict(jobs=[])))
-        pipeline.path.write_text(json.dumps(LEADS))
+        Path('leads.json').write_text(json.dumps(LEADS))
         Path('preferences.json').write_text(json.dumps(dict(immigration=dict(status='other'))))
 
     def tearDown(self):
@@ -89,7 +89,7 @@ class Extract(Store):
 
 class Save(Store):
     def test_read_scores_screens_and_writes_nothing(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         body, status = capture.read(dict(description=POSTING, url=ROLE['url']), NOW)
         self.assertEqual((status, body['reasons'], body['sponsor']['tier']), (200, [], 'strong'))
         self.assertGreater(body['score'], 50)
@@ -97,7 +97,7 @@ class Save(Store):
         self.assertEqual(body['caution'], 'Sponsorship is conditional')
         refused = capture.read(dict(description=POSTING + '\nWe are unable to sponsor visas.', title='Senior Agent Engineer'), NOW)[0]
         self.assertEqual(refused['reasons'], ['No visa sponsorship'])
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
 
     def test_save_stores_the_posting_like_a_scanned_one(self):
         lead, status = capture.save(ROLE, NOW)
@@ -160,12 +160,12 @@ class Http(Store):
                                              'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', **headers})
 
     def test_bookmarklet_leaves_a_pending_capture_and_reads_nothing_back(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         status, headers, content = self.bookmark()
         self.assertEqual((status, content), (303, b''))
         self.assertTrue(headers['Location'].startswith('/#capture?id='))
         self.assertIsNone(headers.get('Access-Control-Allow-Origin'))
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         sent = headers['Location'].rpartition('=')[2]
         self.assertEqual(self.call('/capture/claim', dict(id=sent), origin='https://www.linkedin.com')[0], 403)
         status, body = self.call('/capture/claim', dict(id=sent))

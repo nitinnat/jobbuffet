@@ -9,7 +9,9 @@ from pathlib import Path
 from threading import Thread
 from unittest import mock
 
+import db
 import fixtures
+import importer
 import pipeline
 import server
 
@@ -18,7 +20,7 @@ REAL = Path('leads.json').resolve()
 SHIPPED = dict(pipeline.config)
 # the schedule tests below count from 5 and 10 days with a 2-day snooze; Defaults checks the shipped 7, 14 and 3
 pinned = [mock.patch.dict(pipeline.config, intervals=(5, 10), snooze_days=2),
-          mock.patch.object(pipeline, 'preferences', Path('/nonexistent/preferences.json')), fixtures.profile()]
+          fixtures.profile()]
 
 
 def setUpModule():
@@ -374,11 +376,12 @@ class Defaults(unittest.TestCase):
             self.assertEqual(due(item, 17), [(2, '2026-11-19', 0)])
 
     def test_follow_up_days_from_preferences(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(pipeline, 'preferences', Path(folder, 'preferences.json')):
-            pipeline.preferences.write_text(json.dumps(dict(followUpDays=4)))
-            self.assertEqual(due(applied(), 4), [(1, '2026-11-06', 0)])
-            pipeline.preferences.write_text('{}')
-            self.assertEqual(pipeline.spacing(), (5, 10))
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+        Path('preferences.json').write_text(json.dumps(dict(followUpDays=4)))
+        self.assertEqual(due(applied(), 4), [(1, '2026-11-06', 0)])
+        Path('preferences.json').write_text('{}')
+        self.assertEqual(pipeline.spacing(), (5, 10))
 
     def test_ghosted_closes_the_lead_and_ends_reminders(self):
         item = applied()
@@ -480,7 +483,7 @@ class Store(unittest.TestCase):
         self.cwd = os.getcwd()
         self.folder = tempfile.TemporaryDirectory()
         os.chdir(self.folder.name)
-        pipeline.path.write_text(json.dumps(LEGACY, indent=2, ensure_ascii=False))
+        Path('leads.json').write_text(json.dumps(LEGACY, indent=2, ensure_ascii=False))
 
     def tearDown(self):
         os.chdir(self.cwd)
@@ -501,39 +504,37 @@ class Migration(Store):
 
     def test_twice_changes_nothing(self):
         pipeline.migrate()
-        content, modified = pipeline.path.read_bytes(), pipeline.path.stat().st_mtime_ns
+        leads, stamp = pipeline.load(), importer.stamp('leads')
         self.assertEqual(pipeline.migrate(), 0)
-        self.assertEqual((pipeline.path.read_bytes(), pipeline.path.stat().st_mtime_ns), (content, modified))
+        self.assertEqual((pipeline.load(), importer.stamp('leads')), (leads, stamp))
 
     def test_only_touches_leads_without_history(self):
         pipeline.migrate()
         pipeline.post('/leads/1-2-3-4/event', dict(type='applied'), APPLIED)
-        pipeline.path.write_text(json.dumps(pipeline.load() + [dict(id='new', company='Hooli', stage='Saved')]))
+        pipeline.save(pipeline.load() + [dict(id='new', company='Hooli', stage='Saved')])
         self.assertEqual(pipeline.migrate(), 1)
         self.assertEqual([len(item['events']) for item in pipeline.load()], [1, 2, 1])
 
     def test_text_versions_become_numbers(self):
-        pipeline.path.write_text(json.dumps([dict(LEGACY[1], version='4', events=[])]))
+        Path('leads.json').write_text(json.dumps([dict(LEGACY[1], version='4', events=[])]))
         pipeline.migrate()
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         self.assertEqual(pipeline.load()[0]['version'], 4)
         self.assertEqual(pipeline.post('/leads/1-2-3-4/event', dict(type='note', note='x'), APPLIED)[0]['version'], 5)
-        pipeline.path.write_bytes(before)
+        pipeline.save(before)
         self.assertEqual(pipeline.migrate(), 0)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
 
-    def test_backs_up_the_file_before_writing(self):
-        original = pipeline.path.read_bytes()
+    def test_the_json_file_is_never_written(self):
+        original = Path('leads.json').read_bytes()
         pipeline.migrate()
-        backup, = Path().glob('leads-backup-*.json')
-        self.assertEqual(backup.read_bytes(), original)
-        pipeline.migrate()
-        self.assertEqual(len(list(Path().glob('leads-backup-*.json'))), 1)
+        pipeline.post('/leads/1-2-3-4/event', dict(type='applied'), APPLIED)
+        self.assertEqual((Path('leads.json').read_bytes(), list(Path().glob('leads*'))), (original, [Path('leads.json')]))
 
     @unittest.skipUnless(REAL.exists(), 'needs a local leads.json')
     def test_real_leads_only_gain_the_new_fields(self):
         original = REAL.read_bytes()
-        pipeline.path.write_bytes(original)
+        Path('leads.json').write_bytes(original)
         pipeline.migrate()
         for before, now in zip(json.loads(original), pipeline.load(), strict=True):
             added = {key for key in now if key not in before}
@@ -542,19 +543,18 @@ class Migration(Store):
             self.assertEqual(now['interviews'], before.get('interviews', []))
 
     def test_missing_file(self):
-        pipeline.path.unlink()
+        Path('leads.json').unlink()
         self.assertEqual(pipeline.migrate(), 0)
 
     def test_unreadable_file_is_left_alone(self):
         for content in ['', '[{"id": "a"', 'null', '{}', '["a"]']:
-            pipeline.path.write_text(content)
+            Path('leads.json').write_text(content)
             self.assertEqual(pipeline.migrate(), 0, content)
             for found in (pipeline.get('/followups'), pipeline.get('/pipeline/summary'), pipeline.get('/leads/a/events'),
                           pipeline.post('/leads/a/event', dict(type='applied')),
                           pipeline.post('/leads/a/followup', dict(action='dismiss'))):
                 self.assertEqual((found[1], set(found[0])), (500, {'error'}), content)
-            self.assertEqual(pipeline.path.read_text(), content)
-            self.assertFalse(Path('leads.tmp').exists())
+            self.assertEqual(Path('leads.json').read_text(), content)
 
 
 class Routes(Store):
@@ -563,7 +563,6 @@ class Routes(Store):
         body, status = pipeline.post('/leads/gh-northwind-101/event', dict(type='applied', note=' Referral '), APPLIED)
         self.assertEqual((status, body['stage'], body['appliedAt'], body['version']), (200, 'Applied', '2026-11-02', 1))
         self.assertEqual(body['events'][-1], dict(at=APPLIED.isoformat(), type='applied', note='Referral'))
-        self.assertFalse(Path('leads.tmp').exists())
         self.assertEqual(pipeline.get('/followups', after(4))[0]['due'], [])
         row, = pipeline.get('/followups', after(5))[0]['due']
         self.assertEqual((row['lead']['company'], row['reminder'], row['due']), ('Northwind Robotics', 1, '2026-11-07'))
@@ -590,10 +589,10 @@ class Routes(Store):
         self.assertEqual(pipeline.post(url, round, after(7))[1], 409)
         body, status = pipeline.post(url, dict(round, version=0), after(7))
         self.assertEqual((status, body['version'], body['stage'], body['interviews'][0]['kind']), (200, 1, 'Interview', 'recruiter_screen'))
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         for item, code in [(dict(round, kind='lunch'), 422), (dict(action='edit', id='nope'), 409), ([], 422)]:
             self.assertEqual(pipeline.post(url, item, after(7))[1], code, item)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         self.assertEqual(pipeline.post('/leads/missing/interview', round, after(7))[1], 404)
         body, _ = pipeline.post(url, dict(action='delete', id=body['interviews'][0]['id']), after(7))
         self.assertEqual((body['interviews'], body['stage'], body['version']), ([], 'Saved', 2))
@@ -615,12 +614,12 @@ class Routes(Store):
 
     def test_stale_version_is_refused(self):
         pipeline.migrate()
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         for url, body in [('/leads/1-2-3-4/event', dict(type='applied', version=2)),
                           ('/leads/gh-northwind-101/event', dict(type='note', version=1)),
                           ('/leads/1-2-3-4/followup', dict(action='dismiss', version=2))]:
             self.assertEqual(pipeline.post(url, body, APPLIED), (dict(error='changed elsewhere'), 409))
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         body, status = pipeline.post('/leads/1-2-3-4/event', dict(type='applied', version=3), APPLIED)
         self.assertEqual((status, body['version']), (200, 4))
         self.assertEqual(pipeline.post('/leads/gh-northwind-101/event', dict(type='note', version=0), APPLIED)[1], 200)
@@ -644,7 +643,7 @@ class Routes(Store):
             self.assertEqual(pipeline.post('/leads/gh-northwind-101/followup', body, today)[1], 422, body)
 
     def test_rejects_bad_input(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         for url, body, status in [
             ('/leads/missing/event', dict(type='applied'), 404),
             ('/leads/1-2-3-4/event', dict(type='hired'), 422),
@@ -655,7 +654,7 @@ class Routes(Store):
             ('/leads/1-2-3-4/followup', dict(action='snooze'), 409),
         ]:
             self.assertEqual(pipeline.post(url, body, APPLIED)[1], status, (url, body))
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         self.assertIn('note', pipeline.post('/leads/1-2-3-4/event', dict(type='note', note='x' * (pipeline.config['note_limit'] + 1)), APPLIED)[0]['error'])
         self.assertIn('type', pipeline.post('/leads/1-2-3-4/event', dict(note='x'), APPLIED)[0]['error'])
         self.assertIn('at ', pipeline.post('/leads/1-2-3-4/event', dict(type='note', at='0001-01-01T00:00:00+14:00'), APPLIED)[0]['error'])
@@ -744,11 +743,13 @@ class Http(Store):
         self.assertEqual((summary['applied'], summary['week']['applied'], summary['stages']['Applied']), (0, 0, 0))
 
     def test_unreadable_leads_file_keeps_the_server_up(self):
-        pipeline.path.write_text('')
+        Path('jobbasaur.db').unlink()
+        db.ready.clear()
+        Path('leads.json').write_text('')
         self.assertEqual(self.call('GET', '/followups')[0], 500)
         self.assertEqual(self.call('POST', '/leads/1-2-3-4/event', dict(type='applied'))[0], 500)
         self.assertEqual(self.call('POST', '/leads/1-2-3-4/event', dict(type='applied', at='0001-01-01T00:00:00+14:00'))[0], 500)
-        pipeline.path.write_text(json.dumps(LEGACY))
+        Path('leads.json').write_text(json.dumps(LEGACY))
         self.assertEqual(self.call('POST', '/leads/1-2-3-4/event', dict(type='applied', at='0001-01-01T00:00:00+14:00'))[0], 422)
         self.assertEqual(self.call('GET', '/followups')[0], 200)
 

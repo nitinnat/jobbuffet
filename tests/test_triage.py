@@ -140,7 +140,7 @@ class Store(unittest.TestCase):
         os.chdir(self.folder.name)
         Path('sponsors.json').write_text(json.dumps(SPONSORS))
         Path('openings.json').write_text(json.dumps(FEED))
-        pipeline.path.write_text(json.dumps(LEADS, indent=2))
+        Path('leads.json').write_text(json.dumps(LEADS, indent=2))
         immigration.path.write_text(json.dumps(TRANSFER))
         self.owner, triage.owner = triage.owner, lambda: dict(OWNER)
 
@@ -439,11 +439,11 @@ class Apply(Store):
         return dict(text=MESSAGES[name], fields=self.values(name), draft='Hi') | more
 
     def test_propose_and_gate_write_nothing(self):
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         self.propose('existing')
         triage.check(dict(draft="I'd need an H-1B transfer.", text=MESSAGES['existing']))
-        self.assertEqual(pipeline.path.read_bytes(), before)
-        self.assertEqual(sorted(path.name for path in Path('.').iterdir()), ['leads.json', 'openings.json', 'preferences.json', 'sponsors.json'])
+        self.assertEqual(pipeline.load(), before)
+        self.assertEqual(sorted(path.name for path in Path('.').iterdir()), ['jobbasaur.db', 'leads.json', 'openings.json', 'preferences.json', 'sponsors.json'])
 
     def test_create_puts_one_lead_at_recruiter_with_the_message_as_its_first_event(self):
         lead, status = triage.apply(self.item('inhouse', draft='Hi Dana'), NOW)
@@ -458,10 +458,10 @@ class Apply(Store):
 
     def test_create_twice_returns_the_lead_that_holds_the_message(self):
         first, _ = triage.apply(self.item('inhouse'), NOW)
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         again, status = triage.apply(dict(self.item('inhouse'), text=MESSAGES['inhouse'] + '\n'), NOW)
         self.assertEqual((status, again['id'], again['version'], len(pipeline.load())), (200, first['id'], 1, 2))
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
         self.assertEqual(self.propose('inhouse')['stored'], dict(id=first['id'], company='Northwind Robotics', title='Senior Agent Engineer, Tooling'))
         self.assertIsNone(self.propose('agency')['stored'])
 
@@ -510,7 +510,7 @@ class Apply(Store):
 
     def test_attach_needs_the_current_version(self):
         item = dict(text=MESSAGES['existing'], fields={}, draft='', leadId='globex-7', version=1)
-        before = pipeline.path.read_bytes()
+        before = pipeline.load()
         self.assertEqual(triage.apply(item, NOW), (dict(error='changed elsewhere'), 409))
         self.assertEqual(triage.apply(dict(item, leadId='nope'), NOW)[1], 404)
         for version in (None, '2', True):
@@ -518,7 +518,7 @@ class Apply(Store):
                 triage.apply(dict(item, version=version), NOW)
         with self.assertRaises(ValueError):
             triage.apply({key: value for key, value in item.items() if key != 'version'}, NOW)
-        self.assertEqual(pipeline.path.read_bytes(), before)
+        self.assertEqual(pipeline.load(), before)
 
 
 class Http(Store):

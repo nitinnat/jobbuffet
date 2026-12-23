@@ -228,13 +228,13 @@ class Demo(Folder):
     def test_the_demo_is_read_only_but_tailors(self):
         demo.build(datetime.now(timezone.utc))
         kit.reload()
-        leads = Path('leads.json').read_text()
+        leads = pipeline.load()
         with mock.patch.object(demo, 'mode', 'try'):
             self.assertEqual(self.request('/setup')['demo'], dict(on=True, leave=True))
             self.assertEqual(self.refused('/leads', dict(id='x', stage='Saved')), (403, dict(error='demo', reason='Demo data is read-only.')))
             self.assertEqual(self.refused('/setup/profile', ANSWERS)[0], 403)
             self.assertTrue(self.request('/kit', dict(title='Senior Software Engineer, Search', company='Contoso'))['gate']['passed'])
-        self.assertEqual(Path('leads.json').read_text(), leads)
+        self.assertEqual(pipeline.load(), leads)
 
     def test_the_demo_opens_only_from_a_new_data_directory(self):
         Path('profile.json').write_text(json.dumps(fixtures.load('profile.json')))

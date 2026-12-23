@@ -74,7 +74,7 @@ class Fixture(Providers):
         (resume.folder / '3.json').write_text(json.dumps(MASTER))
         Path('research').mkdir()
         Path('research/RESEARCH.md').write_text(FACTS)
-        judge.preferences.write_text(json.dumps(PREFERENCES))
+        Path('preferences.json').write_text(json.dumps(PREFERENCES))
         Path('leads.json').write_text(json.dumps([dict(id='lead', company='Initech', title='Engineer', notes=' '.join(LEAKS))]))
         judge.cache.clear()
         judge.state.update(pool=None, pending=None, error=None)
@@ -171,7 +171,7 @@ class Profile(Fixture):
 
     def test_works_without_local_data(self):
         (resume.folder / '3.json').unlink()
-        judge.preferences.unlink()
+        Path('preferences.json').unlink()
         self.assertEqual(judge.profile(), 'PREFERENCES\nLevel: senior or staff individual contributor.\nPreferred locations: Remote, NYC, Seattle, Bay Area, Boston.')
 
     def test_posting_fields_sit_inside_the_data_block_and_cannot_close_it(self):
@@ -215,7 +215,7 @@ class Cache(Fixture):
         self.assertEqual(json.loads(judge.path.read_text())[CREATIVE['id']]['model'], 'claude-sonnet-5-5')
         (resume.folder / '3.json').write_text(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust'))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
-        judge.preferences.write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='opt'))))
+        Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='opt'))))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
         self.assertEqual(llm.spent()['features'], {'judge-new': 6, 'judge-refresh': 3})
 
@@ -230,17 +230,17 @@ class Cache(Fixture):
                           for section in MASTER['document']['sections']]))
             reworded['document']['sections'][2]['blocks'][0]['text'] = 'Kubernetes, LangGraph,  Python, 12 000 QPS'
             (resume.folder / '3.json').write_text(json.dumps(reworded))
-            judge.preferences.write_text(json.dumps(dict(PREFERENCES, locations=['Remote'], floor='changed')))
+            Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, locations=['Remote'], floor='changed')))
             self.assertEqual(self.run_judge(), 0, mode)
             self.assertFalse(any(item['judge']['stale'] for item in self.ranked()[1].values()), mode)
             (resume.folder / '3.json').write_text(json.dumps(MASTER))
-            judge.preferences.write_text(json.dumps(PREFERENCES))
+            Path('preferences.json').write_text(json.dumps(PREFERENCES))
 
     def test_a_skills_or_status_change_refreshes_in_pool_order_within_the_daily_slice(self):
         self.run_judge()
         before = len(self.fake.seen)
         for change in (lambda: (resume.folder / '3.json').write_text(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust')),
-                       lambda: judge.preferences.write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='citizen'))))):
+                       lambda: Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='citizen'))))):
             change()
             llm.usage_path.unlink()
             with mock.patch.dict(judge.config, refresh=2):

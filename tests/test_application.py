@@ -46,7 +46,7 @@ class Http(unittest.TestCase):
         self.enterContext(fixtures.targets())
         fixture_summary(self)
         self.publish(1, fixture([bullet(sound), bullet(plainer)]))
-        pipeline.path.write_text('[]')
+        Path('leads.json').write_text('[]')
         Path('opportunity-decisions.json').write_text('{}')
         Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=[JOB])))
         self.server = HTTPServer(('127.0.0.1', 0), server.Dashboard)

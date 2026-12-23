@@ -11,6 +11,7 @@ import drafts
 import immigration
 import kit
 import paths
+import pipeline
 import quality
 import resume
 import score
@@ -125,7 +126,7 @@ def overview(now=None):
 
 
 def posting(job_id):
-    leads = read('leads.json')
+    leads = pipeline.load()
     rows = [row for row in jobs() + leads if row['id'] == job_id]
     if not rows:
         return None

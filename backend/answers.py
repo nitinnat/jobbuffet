@@ -9,6 +9,7 @@ import claims
 import judge
 import kit
 import llm
+import pipeline
 import quality
 import resume
 import store
@@ -105,7 +106,7 @@ def gate(kind, text, job, doc):
 
 
 def posting(job_id):
-    leads = json.loads(Path('leads.json').read_text()) if Path('leads.json').exists() else []
+    leads = pipeline.load()
     feed = json.loads(Path('openings.json').read_text())['jobs'] if Path('openings.json').exists() else []
     rows = [row for row in feed + leads if row['id'] == job_id]
     if not rows:

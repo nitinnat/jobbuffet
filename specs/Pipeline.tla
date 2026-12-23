@@ -54,7 +54,7 @@ Reminder(es, fu) ==
       ELSE [n |-> handled + 1, snoozed |-> fu.snoozed = handled + 1]
 
 VARIABLES
-    exists,     \* the lead is in leads.json
+    exists,     \* the lead is stored
     events,     \* its history
     followUp,   \* lead['followUp']: dismissed reminders and the one snoozed
     sent,       \* requests whose résumé copy is kept in lead['sent']

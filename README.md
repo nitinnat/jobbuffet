@@ -86,7 +86,7 @@ A setup wizard builds your profile and imports your résumé (PDF, .docx, paste 
 
 | Part | Stack |
 |---|---|
-| Server | Python 3.12 standard library HTTP server, JSON files in a data folder you own |
+| Server | Python 3.12 standard library HTTP server, SQLite and JSON files in a data folder you own |
 | Web app | React 19, Tailwind CSS 4, Vite |
 | Speech | sherpa-onnx with NVIDIA Parakeet TDT 0.6B v3 or Whisper base.en, on CPU |
 | AI (optional) | Codex CLI sign-in or Claude API for generative reads; TypeSafe Jev for yes/no decisions |
@@ -171,7 +171,7 @@ Voice runs on a local speech model inside the container, so audio never leaves y
 
 ## Data and backups
 
-Everything you create is in `DATA_DIR`: the résumé master and its versions, leads, preferences, your profile, settings and API keys, the LinkedIn import and cached reads. The app keeps a copy of a file under `DATA_DIR/backups/` before it replaces it.
+Everything you create is in `DATA_DIR`: the résumé master and its versions, leads, preferences, your profile, settings and API keys, the LinkedIn import and cached reads. The app saves a copy once a day under `DATA_DIR/backups/daily/` and keeps the last 14. [docs/data.md](docs/data.md) describes the folder and how to restore a backup.
 
 To back it all up, copy that folder. `scripts/init-data.sh` turns it into its own private git repository (no remote, secrets and backups ignored) so you can commit snapshots:
 

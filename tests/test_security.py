@@ -1,9 +1,9 @@
 import json
 import unittest
 from http.client import HTTPConnection
-from pathlib import Path
 from threading import Thread
 
+import pipeline
 import test_prep
 
 
@@ -29,12 +29,12 @@ class Hardening(test_prep.Server):
             self.assertIn("frame-ancestors 'none'", policy)
 
     def test_a_body_of_the_wrong_shape_is_refused_and_changes_nothing(self):
-        lead = json.loads(Path('leads.json').read_text())[0]['id']
-        before = Path('leads.json').read_text()
+        lead = pipeline.load()[0]['id']
+        before = pipeline.load()
         for path, body in ((f'/leads/{lead}/followup', dict(kind=[], action='snooze')), ('/document/copy', dict(target=[])),
                            ('/document/copy/draft', dict(target={}))):
             self.assertEqual(self.call('POST', path, body).status, 422, path)
-        self.assertEqual(Path('leads.json').read_text(), before)
+        self.assertEqual(pipeline.load(), before)
 
 
 if __name__ == '__main__':

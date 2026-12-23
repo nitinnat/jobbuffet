@@ -554,7 +554,6 @@ class Leads(unittest.TestCase):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(folder)
-        Path('leads.json').write_text('[]')
         self.httpd = HTTPServer(('127.0.0.1', 0), server.Dashboard)
         self.addCleanup(self.httpd.server_close)
 
@@ -568,7 +567,7 @@ class Leads(unittest.TestCase):
             return error.code
 
     def leads(self):
-        return json.loads(Path('leads.json').read_text())
+        return pipeline.load()
 
     def test_post_drops_derived_fields(self):
         self.post('/leads', dict(score.ranked(score.attach([job('AI Engineer', sponsor=STRONG)], TODAY))[0], id='lead-1'))

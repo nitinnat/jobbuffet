@@ -19,6 +19,7 @@ The server is Python standard library (`backend/server.py` and one module per fe
 
 - `backend/` contains the HTTP server, feature modules, and the fictional demo persona.
 - `web/` contains the React frontend.
+- `docs/data.md` describes the database and how a module moves onto it.
 - `tests/` contains the Python suite and its fakes.
 - `defaults/` and `examples/` contain shipped configuration and examples.
 - `scripts/` contains development and release utilities.
@@ -33,7 +34,7 @@ docker run --rm --network none -v "$PWD":/app -w /app -e PYTHONPATH=/app/backend
 docker build --target web -t jh-web .      # the web build on its own
 ```
 
-If you change `judge.py`, `llm.py`, `scored.py`, `store.py`, `pipeline.py` or a writer that holds `store.lock`, update its TLA+ spec in `specs/` and run `scripts/tla.sh`.
+If you change `judge.py`, `llm.py`, `scored.py`, `store.py`, `db.py`, `pipeline.py` or a writer that holds `store.lock`, update its TLA+ spec in `specs/` and run `scripts/tla.sh`.
 
 New tests use synthetic data only.
 

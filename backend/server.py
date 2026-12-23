@@ -3,6 +3,7 @@ import json
 import mimetypes
 import os
 import re
+import sqlite3
 from collections import Counter
 from functools import cache
 from hashlib import sha256
@@ -45,6 +46,8 @@ import user
 import setup
 import demo
 import voice
+import backup
+import importer
 import voice_commands
 
 scan_lock = Lock()
@@ -73,7 +76,7 @@ def watch_code(httpd):
 def init():
     """Startup work kept out of imports, so a clean clone with none of the private files starts with an empty state."""
     resume.bootstrap()
-    for name, empty in (('leads.json', []), ('opportunity-decisions.json', {}), ('preferences.json', {})):
+    for name, empty in (('opportunity-decisions.json', {}), ('preferences.json', {})):
         if not Path(name).exists():
             resume.save_file(Path(name), json.dumps(empty).encode())
     pipeline.migrate()
@@ -90,6 +93,17 @@ def warm():
     seconds more, so they are built before anyone opens Résumé or Insights."""
     library()
     insights.overview()
+
+
+def housekeeping():
+    """Hourly: the research files a daily task rewrote, then the day's backup."""
+    while True:
+        try:
+            importer.refresh()
+            backup.daily()
+        except (OSError, ValueError, sqlite3.Error) as error:
+            print('[backup] failed, trying again in an hour:', type(error).__name__, error)
+        sleep(3600)
 
 
 def start_scan():
@@ -221,7 +235,7 @@ def master():
 
 def stored(posting_id):
     """A posting named by id: the feed row with the lead's fields over it, and the lead's state when it is one."""
-    leads = json.loads(Path('leads.json').read_text())
+    leads = pipeline.load()
     rows = [row for row in scored.openings()['jobs'] + leads if row['id'] == posting_id]
     if not rows:
         raise KeyError(posting_id)
@@ -256,8 +270,7 @@ def publish(item):
 
 # the URL and file names of the two lengths; tailor and the stored applications call them short and long
 lengths = (('one-page', 'short'), ('with-projects', 'long'))
-files = {'/resume': (None, 'application/pdf'), '/leads': ('leads.json', 'application/json'),
-         '/preferences': ('preferences.json', 'application/json')}
+files = {'/resume': (None, 'application/pdf'), '/preferences': ('preferences.json', 'application/json')}
 
 
 port = os.environ.get('PORT') or '8741'
@@ -414,7 +427,7 @@ class Dashboard(BaseHTTPRequestHandler):
             role = dict(job, reasons=score.reasons(job), caveat=score.caveat(job), key=row['key'], status=row['status'], reason=row['reason'])
             return self.send_json(companies.attach([role], named=False)[0])
         if self.allowed() and self.path == '/leads':
-            return self.send_json(companies.attach(links.scored(sponsors.attach(json.loads(Path('leads.json').read_text())), scored.openings()['jobs'])))
+            return self.send_json(companies.attach(links.scored(sponsors.attach(pipeline.load()), scored.openings()['jobs'])))
         if self.allowed() and self.path == '/companies':
             return self.send_json(companies.get())
         if self.allowed() and self.path == '/visa':
@@ -596,8 +609,7 @@ class Dashboard(BaseHTTPRequestHandler):
 
     @store.locked
     def write(self, item):
-        target = Path(files[self.path][0])
-        rows = json.loads(target.read_text()) if self.path != '/preferences' or target.exists() else {}
+        rows = importer.document('preferences', {}) if self.path == '/preferences' else pipeline.load()
         try:
             item = preferences(item) if self.path == '/preferences' else pipeline.validate(
                 {key: value for key, value in item.items() if key not in score.derived})
@@ -622,7 +634,9 @@ class Dashboard(BaseHTTPRequestHandler):
             rows.insert(0,item)
         if self.path == '/preferences':
             rows = {key: value for key, value in rows.items() if key in ('version', *preference_fields)}
-        resume.save_file(target, json.dumps(rows,indent=2,ensure_ascii=False).encode())
+            resume.save_file(Path('preferences.json'), json.dumps(rows,indent=2,ensure_ascii=False).encode())
+        else:
+            pipeline.save(rows)
         if deleted and existing:
             for record in existing.get('sent', []):
                 application.drop(record)
@@ -638,6 +652,8 @@ if __name__ == '__main__':
     httpd = Server(('',8000),Dashboard)
     Thread(target=watch_code, args=(httpd,), daemon=True, name='code-watch').start()
     Thread(target=warm, daemon=True, name='warm').start()
+    if not demo.active():
+        Thread(target=housekeeping, daemon=True, name='housekeeping').start()
     start_scheduler(start_scan)
     judge.start(judge_pool, judge_feed)
     httpd.serve_forever()

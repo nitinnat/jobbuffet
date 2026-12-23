@@ -6,11 +6,13 @@ from uuid import uuid4
 
 import eligibility
 import immigration
+import importer
 import judge
 import llm
 from jev_client import choice, noul, score as level
 import pipeline
 import quality
+import resume
 import score
 import sponsors
 import store
@@ -185,9 +187,7 @@ def clean(candidate):
 
 def known_names():
     names = {row['name'] for row in sponsors.index().values()}
-    for file, rows in (('openings.json', lambda feed: feed['jobs']), (pipeline.path, lambda leads: leads)):
-        if Path(file).exists():
-            names |= {row.get('company') for row in rows(json.loads(Path(file).read_text()))}
+    names |= {row.get('company') for row in read('openings.json', dict(jobs=[]))['jobs'] + pipeline.load()}
     return {sponsors.normalize(company): company for company in names if company}
 
 
@@ -402,9 +402,9 @@ def read(name, default):
 
 def owner():
     """The only facts a draft may state: name, headline, the profile's pay floor and the immigration status, all from local untracked files."""
-    preferences = read('preferences.json', {})
-    masters = sorted(Path('resume-history').glob('*.json'), key=lambda file: int(file.stem))
-    document = json.loads(masters[-1].read_text())['document'] if masters else read('original.json', {})
+    preferences = importer.document('preferences', {})
+    numbers = resume.versions()
+    document = resume.read(numbers[0])['document'] if numbers else importer.document('original', {})
     role, _, focus = (document.get('headline') or '').partition('/')
     plain = lambda part: ' '.join(w if w.isupper() else w.lower() for w in part.replace('&', 'and').split())
     return dict(name=(document.get('name') or '').split(' ')[0], role=plain(role), focus=plain(focus),
@@ -418,7 +418,7 @@ def join(company, title):
     target = key(company)
     if not target:
         return dict(sponsor=None, roles=[], leads=[], match=None)
-    same = [lead for lead in read(pipeline.path, []) if key(lead.get('company')) == target]
+    same = [lead for lead in pipeline.load() if key(lead.get('company')) == target]
     jobs = [job for job in read('openings.json', dict(jobs=[]))['jobs'] if key(job.get('company')) == target and not job.get('stale')]
     wanted = set(score.family(title))
     ranked = sorted(score.attach(sponsors.attach(jobs)), reverse=True,
@@ -616,7 +616,7 @@ def propose(item):
             extracted[key] = dict(value=value, confidence=1.0, source='')
     sure = {key for key in fields if extracted[key]['confidence'] >= config['low_confidence']}
     values = {key: extracted[key]['value'] for key in fields}
-    stored = holder(read(pipeline.path, []), text)
+    stored = holder(pipeline.load(), text)
     result = dict(llm=bool(hooks['extract'] or hooks['drafts']), jev=opinion, lowConfidence=config['low_confidence'],
                   stored=stored and dict(id=stored['id'], company=stored.get('company'), title=stored.get('title')))
     if not (values['title'] or values['pay'] or values['employment'] or values['url'] and 'url' in sure
@@ -660,7 +660,7 @@ def apply(item, now):
     if type(declined) is not bool:
         raise ValueError('declined must be true or false')
     values = dict.fromkeys(fields, '') | edits(item)
-    leads = read(pipeline.path, [])
+    leads = pipeline.load()
     if 'leadId' in item:
         lead = pipeline.find(leads, str(item['leadId']))
         if not lead:

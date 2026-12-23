@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 import companies
 import dol
+import importer
 import llm
 from jev_client import choice, noul
 import outbound
@@ -27,7 +28,6 @@ import triage
 config = dict(workers=8, gdelt_gap=5.5, gdelt_waits=(15, 30, 60), articles=40, filings=8, forms=6, years=6, input=8000, history=60, hn=40,
               posts=8, repos=3, young=90, new=365, sec_limit=40 << 20, icon=48 << 10, jev=dict(pick=0.8, news=(0.2, 0.65), sign=0.85, options=6))
 folder = Path('vetted')
-preferences = Path('preferences.json')
 route = re.compile(r'/vet(?:/([a-z0-9-]{1,80})(?:/(refresh|read))?)?')
 # business, company and enterprise on Wikidata: an entity counts as a company when it is an instance of one or a subclass
 business = ('Q4830453', 'Q783794', 'Q6881511')
@@ -180,8 +180,7 @@ def xml_at(url, **options):
 
 
 def contact():
-    stored = json.loads(preferences.read_text()) if preferences.exists() else {}
-    return (stored.get('secContact') or '').strip()
+    return (importer.document('preferences', {}).get('secContact') or '').strip()
 
 
 # --- Wikidata and Wikipedia

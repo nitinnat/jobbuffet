@@ -1,20 +1,17 @@
-import json
 import re
-import shutil
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from urllib.parse import unquote
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import db
+import importer
 import store
 import user
 
 config = dict(intervals=(7, 14), snooze_days=3, max_snooze_days=30, weeks=8, note_limit=8000,
               planned_snooze_days=3)
-path = Path('leads.json')
-preferences = Path('preferences.json')
 stages = ('Saved', 'Recruiter', 'Applied', 'Interview', 'Offer', 'Closed')
 stage_of = dict(saved='Saved', applied='Applied', recruiter_reply='Recruiter', interview='Interview',
                 offer='Offer', rejected='Closed', closed='Closed', ghosted='Closed', inbound='Recruiter')
@@ -119,19 +116,32 @@ def stamp(at, now):
     return at
 
 
+# the lists of a lead kept in their own tables; an empty or malformed one stays with the lead
+children = dict(events='lead_events', interviews='lead_interviews', sent='lead_resumes')
+
+
 def load():
-    leads = json.loads(path.read_text())
-    if not isinstance(leads, list) or not all(isinstance(lead, dict) for lead in leads):
-        raise ValueError('leads.json is not a list of leads')
-    return leads
+    """Every lead, newest first."""
+    with db.reading():
+        leads = db.rows('leads', 'ORDER BY _order DESC')
+        found = {name: db.lists(table, '_lead') for name, table in children.items()}
+    return [lead | {name: rows[lead['id']] for name, rows in found.items() if lead['id'] in rows} for lead in leads]
 
 
-def save(leads, backup=False):
-    if backup:
-        shutil.copy2(path, path.with_name(f'leads-backup-{datetime.now():%Y%m%d-%H%M%S}.json'))
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(leads, indent=2, ensure_ascii=False))
-    temp.replace(path)
+def save(leads):
+    """Makes the table hold exactly these leads, writing only the ones that changed."""
+    with db.transaction() as connection:
+        stored = {lead['id']: (order, lead) for order, lead in enumerate(reversed(load()))}
+        for order, lead in enumerate(reversed(leads)):
+            if stored.pop(lead['id'], None) == (order, lead):
+                continue
+            lists = {name: lead[name] for name in children if isinstance(lead.get(name), list) and lead[name]
+                     and all(isinstance(row, dict) for row in lead[name])}
+            db.put('leads', {name: value for name, value in lead.items() if name not in lists}, _order=order)
+            for name, table in children.items():
+                db.fill(table, lists.get(name, []), _lead=lead['id'])
+        for gone in stored:
+            connection.execute('DELETE FROM leads WHERE id = ?', (gone,))
 
 
 def seed(lead):
@@ -149,14 +159,12 @@ def migrated(lead):
 
 @store.locked
 def migrate():
-    """Adds event history, an empty interview log and numeric versions to leads without them, after copying leads.json
-    aside. A lead that fails validation is left exactly as it is."""
-    if not path.exists():
-        return 0
+    """Adds event history, an empty interview log and numeric versions to leads without them. A lead that fails validation
+    is left exactly as it is."""
     try:
         leads = load()
     except ValueError as error:
-        print('[pipeline.migrate] skipped, leads.json left untouched:', error)
+        print('[pipeline.migrate] skipped:', error)
         return 0
     moved = 0
     for index, lead in enumerate(leads):
@@ -168,7 +176,7 @@ def migrate():
         except ValueError as error:
             print('[pipeline.migrate] left untouched', repr(lead.get('id')), error)
     if moved:
-        save(leads, backup=True)
+        save(leads)
     print('[pipeline.migrate]', moved, 'of', len(leads), 'leads migrated')
     return moved
 
@@ -249,7 +257,7 @@ def edited(existing, item, now):
 
 
 def spacing():
-    days = json.loads(preferences.read_text()).get('followUpDays') if preferences.exists() else None
+    days = importer.document('preferences', {}).get('followUpDays')
     return (days, 2 * days) if days else config['intervals']
 
 

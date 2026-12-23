@@ -1,19 +1,21 @@
 -------------------------------- MODULE StoreLock --------------------------------
-(* Read-modify-write of the JSON stores through store.lock (store.py:6-14), the re-entrant lock every writer holds.
-   Each write reads the whole file, changes one record and replaces the file through a fixed temporary name
-   (resume.save_file, resume.py:25-28; pipeline.save, pipeline.py:128-133; llm.save_private, llm.py:69-74), so two
-   unlocked writers of one file can lose a record or collide on its `.tmp`. A record's content is the set of writes
-   that reached it and its version.
-   Writers modelled, with the lines that hold the lock:
-     lead1a, lead1b  POST /leads editing lead r1 from the version the client read: server.py:483-513 (Dashboard.write)
-     lead2           POST /leads/r2/event, no version sent: pipeline.post, pipeline.py:467-523
-     pref            POST /preferences from the version the client read: server.py:483-513
-     pub1, pub2      résumé publish on the base the editor opened: server.publish, server.py:234-242, writing
-                     version base + 1 (resume.publish, resume.py:280-298); a restore that updates the targets writes
-                     their edit layers (editor.align) inside the same hold, files no other writer here touches
-     judgeA, judgeB  the fit judge's two saves of judgments.json, judge.py:191-194, from rows it read at the start of
-                     its run (judge.py:260, through load() at 181-188) and kept since. judge.start lets one judge run
-                     at a time (JudgeCache.tla), and nothing else writes judgments.json, so it is a single writer.
+(* Read-modify-write of the stores through store.lock (store.py), the re-entrant lock every writer holds.
+   A JSON store is read whole, one record changes and the file is replaced through a fixed temporary name
+   (resume.save_file, llm.save_private), so two unlocked writers of one file can lose a record or collide on its `.tmp`.
+   A store in the database (Tables) is read whole too and pipeline.save makes its table equal to the changed list in one
+   transaction: no `.tmp`, but the read comes before the transaction, so an unlocked writer can still lose a record. SQLite's
+   own write lock is left out: db.transaction takes store.lock first, so it is only ever waited on by another process.
+   A record's content is the set of writes that reached it and its version.
+   Writers modelled, with the functions that hold the lock:
+     lead1a, lead1b  POST /leads editing lead r1 from the version the client read: server.Dashboard.write
+     lead2           POST /leads/r2/event, no version sent: pipeline.post
+     pref            POST /preferences from the version the client read: server.Dashboard.write
+     pub1, pub2      résumé publish on the base the editor opened: server.publish, writing version base + 1
+                     (resume.publish); a restore that updates the targets writes their edit layers (editor.align) inside
+                     the same hold, files no other writer here touches
+     judgeA, judgeB  the fit judge's two saves of judgments.json (judge.save), from rows it read at the start of its run
+                     (judge.load) and kept since. judge.start lets one judge run at a time (JudgeCache.tla), and nothing
+                     else writes judgments.json, so it is a single writer.
    Locked = FALSE removes the lock from every writer. *)
 EXTENDS Naturals, FiniteSets
 
@@ -23,6 +25,7 @@ Writes == {"lead1a", "lead1b", "lead2", "pref", "pub1", "pub2", "judgeA", "judge
 Requests == Active \ {"judgeA", "judgeB"}
 Judge == Active \cap {"judgeA", "judgeB"}
 Files == {"leads", "preferences", "history", "judgments"}
+Tables == {"leads"}
 Recs == {"r1", "r2", "p", "v", "a", "b"}
 File == [lead1a |-> "leads", lead1b |-> "leads", lead2 |-> "leads", pref |-> "preferences", pub1 |-> "history",
          pub2 |-> "history", judgeA |-> "judgments", judgeB |-> "judgments"]
@@ -54,14 +57,14 @@ Init ==
 
 Go(w, next) == pc' = [pc EXCEPT ![w] = next]
 
-\* the client's earlier GET: an atomic replace means it reads one whole version of the file, without the lock
+\* the client's earlier GET: an atomic replace or db.reading means it reads one whole version of the store, without the lock
 Get(w) ==
     /\ pc[w] = "get"
     /\ base' = [base EXCEPT ![w] = content[File[w]][Rec[w]].ver]
     /\ Go(w, "lock")
     /\ UNCHANGED <<content, tmp, holder, seen, result, jrows>>
 
-\* judge.py:260 then 181-188: the judge reads its rows under the lock once, at the start of the run
+\* judge.judge through judge.load: the judge reads its rows under the lock once, at the start of the run
 JudgeLoad ==
     /\ "judgeA" \in Active /\ pc["judgeA"] = "wait"
     /\ holder = "none"
@@ -77,21 +80,31 @@ Lock(w) ==
     /\ Go(w, "read")
     /\ UNCHANGED <<content, tmp, base, seen, result, jrows>>
 
-\* the read of the whole file (json.loads(path.read_text()), pipeline.load, resume.versions) and the version check
-\* (server.py:495-496, pipeline.py:489-490, resume.py:231-233): a stale base answers 409 and writes nothing
+\* the read of the whole store (json.loads(path.read_text()), pipeline.load, resume.versions) and the version check: a
+\* stale base answers 409 and writes nothing
 Read(w) ==
     /\ pc[w] = "read"
     /\ LET now == IF w \in Judge THEN jrows ELSE content[File[w]] IN
          IF w \in Versioned /\ now[Rec[w]].ver # base[w]
            THEN result' = [result EXCEPT ![w] = "conflict"] /\ Go(w, "unlock") /\ UNCHANGED seen
-           ELSE seen' = [seen EXCEPT ![w] = now] /\ Go(w, "tmp") /\ UNCHANGED result
+           ELSE seen' = [seen EXCEPT ![w] = now] /\ Go(w, IF File[w] \in Tables THEN "commit" ELSE "tmp") /\ UNCHANGED result
     /\ UNCHANGED <<content, tmp, holder, base, jrows>>
 
-\* tmp.write_bytes(content): the file with this write's record changed, version + 1
+\* the store as read, with this write's record changed, version + 1
+Changed(w) == [seen[w] EXCEPT ![Rec[w]] = [ver |-> @.ver + 1, by |-> @.by \cup {w}]]
+
+\* pipeline.save: one transaction
+Commit(w) ==
+    /\ pc[w] = "commit"
+    /\ content' = [content EXCEPT ![File[w]] = Changed(w)]
+    /\ result' = [result EXCEPT ![w] = "saved"]
+    /\ Go(w, "unlock")
+    /\ UNCHANGED <<tmp, holder, base, seen, jrows>>
+
+\* tmp.write_bytes(content)
 Tmp(w) ==
     /\ pc[w] = "tmp"
-    /\ LET r == Rec[w]
-           new == [seen[w] EXCEPT ![r] = [ver |-> @.ver + 1, by |-> @.by \cup {w}]] IN
+    /\ LET new == Changed(w) IN
          /\ tmp' = [tmp EXCEPT ![File[w]] = [missing |-> FALSE, content |-> new]]
          /\ IF w \in Judge THEN jrows' = new ELSE UNCHANGED jrows
     /\ Go(w, "replace")
@@ -119,7 +132,7 @@ Unlock(w) ==
 
 Done == (\A w \in Active : pc[w] = "done") /\ UNCHANGED vars
 
-Next == JudgeLoad \/ Done \/ \E w \in Active : Get(w) \/ Lock(w) \/ Read(w) \/ Tmp(w) \/ Replace(w) \/ Unlock(w)
+Next == JudgeLoad \/ Done \/ \E w \in Active : Get(w) \/ Lock(w) \/ Read(w) \/ Commit(w) \/ Tmp(w) \/ Replace(w) \/ Unlock(w)
 
 Spec == Init /\ [][Next]_vars
 

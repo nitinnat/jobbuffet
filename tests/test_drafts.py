@@ -12,6 +12,7 @@ import anthropic_api
 import drafts
 import judge
 import llm
+import pipeline
 import test_prep
 
 OUTLINE = dict(situation='Search at Initech missed exact part codes across 40,000 documents.', task='I owned retrieval end to end.',
@@ -89,7 +90,7 @@ class Drafts(Polling):
         self.assertEqual(self.request('/prep/drafts/unknown', {})[0], 404)
 
     def test_five_likely_questions_are_cached_per_posting_and_prompt(self):
-        Path('leads.json').write_text(json.dumps(test_prep.LEADS + [dict(id='i1', company='Initech', stage='Saved', notes='PRIVATE note')]))
+        pipeline.save(test_prep.LEADS + [dict(id='i1', company='Initech', stage='Saved', notes='PRIVATE note')])
         self.assertIsNone(self.request('/prep/roles/i1')[1]['likely'])
         self.assertEqual(self.request('/prep/likely/i1', {})[0], 202)
         found = self.wait('/prep/likely/i1')
@@ -119,7 +120,7 @@ class Drafts(Polling):
         self.assertEqual(self.wait('/prep/likely/i1')['state'], 'failed')
         self.assertFalse(Path('prep-likely.json').exists())
         leads = test_prep.LEADS + [dict(id='lead-4', company='Hooli', title='Agent Engineer', stage='Saved', notes='PRIVATE note')]
-        Path('leads.json').write_text(json.dumps(leads))
+        pipeline.save(leads)
         self.assertEqual((self.request('/prep/likely/lead-4', {})[0], self.request('/prep/roles/lead-4')[1]['text']), (422, False))
         self.assertEqual(len(self.calls), 1)
 

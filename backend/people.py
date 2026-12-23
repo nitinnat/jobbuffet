@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 import capture
 import companies
 import drafts
+import importer
 import judge
 import kit
 import llm
@@ -179,7 +180,7 @@ def background():
     """Past employers from the master résumé's experience lines and schools from its education lines and preferences."""
     numbers = resume.versions()
     document = resume.read(numbers[0])['document'] if numbers else dict(sections=[])
-    employers, schools = [], list(read_json(Path('preferences.json'), {}).get('schools', []))
+    employers, schools = [], list(importer.document('preferences', {}).get('schools', []))
     for section in document.get('sections') or []:
         heading = section.get('title') or ''
         for block in section.get('blocks') or []:

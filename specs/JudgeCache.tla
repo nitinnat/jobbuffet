@@ -28,14 +28,14 @@ Versions == [j : Nat, k : Nat, s : Nat]
 VARIABLES
     settings,   \* llm-settings.json
     sver,       \* writes of llm-settings.json
-    judgments,  \* judgments.json: the ctx and posting each job was judged under
+    judgments,  \* the judgments table: the ctx and posting each job was judged under
     post,       \* the current posting text of each job in openings.json
-    jver,       \* writes of judgments.json
-    screens,    \* screens.json: the posting each job was screened under and whether the screen skips the read
-    kver,       \* writes of screens.json
+    jver,       \* writes to judgments
+    screens,    \* the screens table: the posting each job was screened under and whether the screen skips the read
+    kver,       \* writes to screens
     jevSent,    \* history: Jev calls today
-    used,       \* llm-usage.json: calls recorded today on the capped provider
-    refreshed,  \* llm-usage.json: calls recorded today under the judge-refresh feature
+    used,       \* the usage table: calls recorded today on the capped provider
+    refreshed,  \* the usage table: calls recorded today under the judge-refresh feature
     flying,     \* llm.flying
     sent,       \* history: calls that reached the provider today
     running,    \* judge.running
@@ -150,8 +150,8 @@ JBegin(s) ==
 
 \* 429-430 into judge.screen (301-339): with the judge on, one Jev call per role whose screen is not of its current
 \* posting, until Jev's own daily cap (llm.decide, llm.py:331-371); each answer may or may not skip the read. The workers
-\* reserve a slot under store.lock as llm.ask does, so their calls are one step each here; every call is written
-\* (screens.json is saved every 50 and at the end, so this writes more often than the code). It ends with the feed
+\* reserve a slot under store.lock as llm.ask does, so their calls are one step each here; each worker writes its own
+\* answer as one row. It ends with the feed
 \* screened, which makes this run's pool the screen's (judge.screening, judge.py:347-351), or stopped by the cap
 JScreen(s) ==
     /\ jpc[s] = "screen"
@@ -245,12 +245,13 @@ JCall(s) ==
                    jkind, jskip, jjev, Others>>
 
 \* 456 and 477-478: rows[job] = row, stored under the candidate fingerprint of the settings read at 445 and the posting
-\* from the pool; save() writes judgments.json under store.lock (254-257)
+\* from the pool; save() writes that one row in a transaction, so no other read is touched and a crash loses only the
+\* read in progress
 JSave(s) ==
     /\ jpc[s] = "save"
-    /\ LET rows == [jrows[s] EXCEPT ![jjob[s]] = [ctx |-> jcur[s].ctx, post |-> jsnap[s][jjob[s]]]] IN
-         /\ jrows' = [jrows EXCEPT ![s] = rows]
-         /\ judgments' = rows
+    /\ LET row == [ctx |-> jcur[s].ctx, post |-> jsnap[s][jjob[s]]] IN
+         /\ jrows' = [jrows EXCEPT ![s][jjob[s]] = row]
+         /\ judgments' = [judgments EXCEPT ![jjob[s]] = row]
     /\ jver' = jver + 1
     /\ jtodo' = [jtodo EXCEPT ![s] = @ \ {jjob[s]}]
     /\ Go(s, "next")
@@ -325,7 +326,7 @@ RBegin ==
     /\ rstart' = [j |-> jver, k |-> kver, s |-> sver] /\ R("digestJ")
     /\ UNCHANGED <<Files, Usage, flying, sent, running, again, building, cache, judgeVars, spc, updates, cpc, scans,
                    dpc, drafts, rkey, rsnap>>
-\* 43-44: the digests of claims(), in order: judgments.json, screens.json, then llm-settings.json, outside the lock
+\* 43-44: the stamps of claims(), in order: judgments, screens, then llm-settings.json, outside the lock
 RDigestJ == rpc = "digestJ" /\ rkey' = [rkey EXCEPT !.j = jver] /\ R("digestK")
             /\ UNCHANGED <<RUnchanged, building, cache, rstart, rsnap>>
 RDigestK == rpc = "digestK" /\ rkey' = [rkey EXCEPT !.k = kver] /\ R("digestS")

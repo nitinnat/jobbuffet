@@ -3,15 +3,14 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from pathlib import Path
 from threading import Lock, Thread
 
+import db
 import immigration
 import importer
 import llm
 from jev_client import choice, noul, score as level
 import resume
-import store
 import user
 
 VERSION = 'fit-v4'
@@ -25,12 +24,10 @@ config = dict(
     # on the 154 stored reads of 2026-12-16 that skipped 11, all read poor. points: the AI score at each fit level, the
     # middle of its band, for ranking a role on its screen alone. promise: with a whole feed screened, the generative read
     # only reaches roles the screen rates good or better, or good or better with at least this probability
-    screen=dict(workers=4, chars=6000, save=50, skip=dict(poor=0.8, hands_on=0.25), points=(17, 47, 70, 90), promise=0.25),
+    screen=dict(workers=4, chars=6000, skip=dict(poor=0.8, hands_on=0.25), points=(17, 47, 70, 90), promise=0.25),
 )
 flag_text = dict(citizenship='requires US citizenship', clearance='requires a security clearance',
                  no_sponsorship='says it will not sponsor a visa', onsite_only='is on-site only')
-path = Path('judgments.json')
-screens_path = Path('screens.json')
 # the only résumé sections and the only fixed facts that leave this computer: the short profile keeps the headline,
 # the roles held and the skills, without figures; the full one adds the summary, every bullet, education and projects
 sections = re.compile(r'experience|skills|education|projects', re.I)
@@ -45,7 +42,6 @@ tag = re.compile(r'<\s*/?\s*posting\b', re.I)
 state = dict(last=None, error=None, pool=None, pending=None, stale=None, again=False, feed=None, screened=None, skipped=None,
              screenError=None)
 running = Lock()
-cache = {}
 schema = dict(
     type='object',
     properties=dict(
@@ -261,20 +257,18 @@ def evidenced(job, flags):
     return found
 
 
-def load(file=path):
-    with store.lock:
-        if not file.exists():
-            return {}
-        stamp = file.stat().st_mtime_ns
-        if cache.get(file, (None,))[0] != stamp:
-            cache[file] = stamp, json.loads(file.read_text())
-        return cache[file][1]
+def load(table='judgments'):
+    return db.keyed(table)
 
 
-def save(rows, file=path):
-    with store.lock:
-        llm.save_private(file, rows)
-        cache[file] = file.stat().st_mtime_ns, dict(rows)
+def save(table, key, row):
+    with db.transaction():
+        db.put(table, row, _id=key)
+
+
+def prune(table, oldest):
+    with db.transaction() as connection:
+        connection.execute(f'DELETE FROM {table} WHERE at < ?', (oldest,))
 
 
 def due(job, rows, context):
@@ -322,9 +316,9 @@ def screen(jobs, now):
     """One Jev call per role not screened under its current posting and candidate facts, a few at a time. A daily limit,
     a refused key or switching off stops it; what was screened is kept."""
     current = llm.load()
-    context, rows = screen_context(current), dict(load(screens_path))
+    context = screen_context(current)
     oldest = (now - timedelta(days=config['keep_days'])).isoformat()
-    rows = {key: row for key, row in rows.items() if row['at'] >= oldest}
+    rows = {key: row for key, row in load('screens').items() if row['at'] >= oldest}
     todo = [job for job in jobs if (rows.get(job['id']) or {}).get('posting') != fingerprint(job)
             or rows[job['id']]['candidate'] != context]
     state.update(feed=len(jobs), screenError=None)
@@ -336,23 +330,22 @@ def screen(jobs, now):
                 return None
             try:
                 answer = llm.decide(dict(person, **screen_state(job)), asked, 'prescreen')
-                return job['id'], dict(screened(answer['answers']), posting=fingerprint(job), candidate=context, at=now.isoformat(),
-                                       model=answer['model'])
+                found = dict(screened(answer['answers']), posting=fingerprint(job), candidate=context, at=now.isoformat(), model=answer['model'])
             except llm.Unavailable as error:
                 stop.append(str(error))
             except (llm.Rejected, KeyError, TypeError, ValueError) as error:
                 print('[judge] screen skipped', job['id'], type(error).__name__, error)
+            else:
+                # by the worker, so a finished answer never waits on a slower one
+                save('screens', job['id'], found)
+                return job['id'], found
 
         with ThreadPoolExecutor(config['screen']['workers'], thread_name_prefix='prescreen') as workers:
-            for done, found in enumerate(workers.map(one, todo), 1):
-                if found:
-                    rows[found[0]] = found[1]
-                if done % config['screen']['save'] == 0:
-                    save(rows, screens_path)
+            rows.update(filter(None, workers.map(one, todo)))
         state['screenError'] = stop[0] if stop else None
         print('[judge] screened', sum(row['candidate'] == context for row in rows.values()), 'of', len(jobs), 'after', len(todo),
               'due', 'stopped: ' + stop[0] if stop else '')
-        save(rows, screens_path)
+        prune('screens', oldest)
     ids = {job['id'] for job in jobs}
     state.update(screened=sum(key in ids and row['candidate'] == context for key, row in rows.items()),
                  skipped=sum(key in ids and skips(row) for key, row in rows.items()))
@@ -408,7 +401,7 @@ def apply(jobs):
     if not current['enabled']:
         return jobs
     rows, context, status = load(), candidate(current), immigration.current()
-    checks, screened_under = load(screens_path), screen_context(current)
+    checks, screened_under = load('screens'), screen_context(current)
     for job in jobs:
         read, check = rows.get(job['id']), checks.get(job['id'])
         if read and not read.get('failed'):
@@ -495,7 +488,9 @@ def judge(pool, now=None, feed=None):
                 if len(row['flags']) < len(read['red_flags']):
                     print('[judge] dropped', len(read['red_flags']) - len(row['flags']), 'flag(s) without a matching excerpt', job['id'])
             rows[job['id']] = row
-            save(rows)
+            with db.transaction():
+                prune('judgments', oldest)
+                save('judgments', job['id'], row)
             publish(jobs, rows, context)
         if calls == before:
             break

@@ -20,7 +20,7 @@ Everything you create is in one folder, `DATA_DIR`. The app is moving it from JS
 | --- | --- |
 | Leads (in the database) | `leads`, `lead_events`, `lead_interviews`, `lead_resumes` |
 | Openings (in the database) | `openings`, `openings_excluded`, `openings_sources`, `posting_details`, `decisions`, document `feed` |
-| AI | `judgments`, `screens`, `cascade_reads`, `usage` |
+| AI (in the database) | `judgments`, `screens`, `cascade_reads`, `usage` |
 | People and companies | `connections`, `conversations`, `team_reads`, `companies`, `contacts`, `captures`, document `network` |
 | Form answers (in the database) | `answer_drafts`, `answer_edits` |
 | Preparation | `prep_stories`, `prep_companies`, `prep_practice`, `prep_questions` |

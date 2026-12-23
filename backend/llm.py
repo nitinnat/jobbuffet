@@ -13,6 +13,7 @@ from time import monotonic
 
 import anthropic
 
+import db
 import jev_client
 import paths
 import pipeline
@@ -22,7 +23,6 @@ config = dict(timeout=60, retries=2, searches=5, max_tokens=(4000, 12000), codex
               usage_days=30, jev_timeout=20)
 prices = json.loads(paths.config('llm-prices.json').read_text())
 settings_path = Path('llm-settings.json')
-usage_path = Path('llm-usage.json')
 # nothing leaves until the owner allows a provider, and the fallback is off until they add it
 defaults = dict(enabled=False, order=['anthropic'], allowed={}, profile='short',
                 models=dict(anthropic='claude-haiku-5-5', codex='', jev='jev-latest'), keys={}, budget=1.0, calls=200,
@@ -283,30 +283,24 @@ def today():
     return pipeline.local(datetime.now(timezone.utc)).isoformat()
 
 
-def days():
-    with lock:
-        return json.loads(usage_path.read_text()) if usage_path.exists() else {}
-
-
-def spent(used=None):
+def spent():
     """Today's usage. Days recorded before spend was kept per provider hold only Claude API spend."""
-    day = (days() if used is None else used).get(today(), {})
+    day, = db.rows('usage', 'WHERE _id = ?', today()) or [{}]
     return {'usd': 0.0, 'calls': {}, 'features': {}, 'input': 0, 'output': 0, **day,
             'costs': day.get('costs', dict(anthropic=day.get('usd', 0.0)))}
 
 
 def record(name, usage, cost, purpose):
-    with lock:
-        used = days()
-        day = spent(used)
+    with db.transaction() as connection:
+        day = spent()
         day['usd'] += cost
         day['costs'][name] = day['costs'].get(name, 0.0) + cost
         day['calls'][name] = day['calls'].get(name, 0) + 1
         day['features'][purpose] = day['features'].get(purpose, 0) + 1
         day['input'] += sum(count for part, count in usage.items() if part != 'output')
         day['output'] += usage['output']
-        used[today()] = day
-        save_private(usage_path, dict(sorted(used.items())[-config['usage_days']:]))
+        db.put('usage', day, _id=today())
+        connection.execute('DELETE FROM usage WHERE _id NOT IN (SELECT _id FROM usage ORDER BY _id DESC LIMIT ?)', (config['usage_days'],))
         return day
 
 
@@ -335,7 +329,7 @@ def ask(system, user, schema, purpose, only=None, capped=True, private=True, sea
         if not provider['ready'](current):
             failures.append((name, provider['unready']))
             continue
-        with lock:
+        with db.transaction():
             if capped and exhausted(current, name):
                 failures.append((name, 'Daily limit reached.'))
                 continue
@@ -380,7 +374,7 @@ def decide(state, questions, purpose, capped=True, private=True):
         refused = not_allowed
     elif not provider['ready'](current):
         refused = provider['unready']
-    with lock:
+    with db.transaction():
         if not refused and capped and exhausted(current, name):
             refused = 'Daily limit reached.'
         if refused:

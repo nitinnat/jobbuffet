@@ -123,22 +123,22 @@ def decisions():
     keep('decisions', read('opportunity-decisions.json', {}))
 
 
-@moves('judgments', 'judgments.json', tables=('judgments',))
+@moves('judgments', 'judgments.json', tables=('judgments',), ported=True)
 def judgments():
     keep('judgments', read('judgments.json', {}))
 
 
-@moves('screens', 'screens.json', tables=('screens',))
+@moves('screens', 'screens.json', tables=('screens',), ported=True)
 def screens():
     keep('screens', read('screens.json', {}))
 
 
-@moves('cascade', 'cascade.json', tables=('cascade_reads',))
+@moves('cascade', 'cascade.json', tables=('cascade_reads',), ported=True)
 def cascade():
     keep('cascade_reads', read('cascade.json', {}))
 
 
-@moves('usage', 'llm-usage.json', tables=('usage',))
+@moves('usage', 'llm-usage.json', tables=('usage',), ported=True)
 def usage():
     keep('usage', read('llm-usage.json', {}))
 

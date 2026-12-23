@@ -161,9 +161,11 @@ class Import(Folder):
         self.write('leads.json', [LEAD])
         Path('judgments.json').write_text('{"a": ')
         with self.assertRaisesRegex(importer.Refused, 'judgments.json'):
-            importer.run(['openings', 'decisions', 'judgments'])
-        done = {row['store'] for row in db.connect().execute('SELECT store FROM imports')}
-        self.assertEqual(done, {name for name, found in importer.stores.items() if found.ported})
+            pipeline.load()
+        opened = sqlite3.connect(db.file)
+        self.addCleanup(opened.close)
+        self.assertEqual([opened.execute(f'SELECT count(*) FROM {table}').fetchone() for table in ('imports', 'leads')], [(0,), (0,)])
+        Path('judgments.json').unlink()
         self.write('leads.json', [LEAD, LEAD])
         Path('jobbasaur.db').unlink()
         db.here.path = None

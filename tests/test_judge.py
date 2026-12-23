@@ -76,7 +76,6 @@ class Fixture(Providers):
         Path('preferences.json').write_text(json.dumps(PREFERENCES))
         Path('leads.json').write_text(json.dumps([dict(id='lead', company='Initech', title='Engineer', notes=' '.join(LEAKS))]))
         fixtures.master(3, MASTER)
-        judge.cache.clear()
         judge.state.update(pool=None, pending=None, error=None)
 
     def run_judge(self, rows=FEED):
@@ -190,12 +189,12 @@ class Profile(Fixture):
 class Cache(Fixture):
     def test_each_posting_is_judged_once(self):
         self.assertEqual(self.run_judge(), 5)
-        rows = json.loads(judge.path.read_text())
+        rows = judge.load()
         self.assertEqual(set(rows), {item['id'] for item in FEED})
         row = rows[RUNTIME['id']]
         self.assertEqual((row['model'], row['provider'], row['fit'], row['posting'], row['candidate']),
                          ('claude-haiku-5-5', 'anthropic', 'strong', judge.fingerprint(RUNTIME), judge.setup(llm.load())[1]))
-        self.assertEqual(oct(judge.path.stat().st_mode)[-3:], '600')
+        self.assertEqual(oct(db.file.stat().st_mode)[-3:], '600')
         sent = self.fake.seen[0]['body']
         self.assertIn('<profile>', sent['system'][0]['text'])
         self.assertNotIn('Avery', json.dumps(sent))
@@ -212,7 +211,7 @@ class Cache(Fixture):
         self.assertEqual(self.run_judge([CREATIVE, changed]), 0)
         llm.update(dict(models=dict(anthropic='claude-sonnet-5-5')))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
-        self.assertEqual(json.loads(judge.path.read_text())[CREATIVE['id']]['model'], 'claude-sonnet-5-5')
+        self.assertEqual(judge.load()[CREATIVE['id']]['model'], 'claude-sonnet-5-5')
         fixtures.master(3, json.loads(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust')))
         self.assertEqual(self.run_judge([CREATIVE]), 1)
         Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='opt'))))
@@ -242,7 +241,7 @@ class Cache(Fixture):
         for change in (lambda: fixtures.master(3, json.loads(json.dumps(MASTER).replace('Kubernetes', 'Kubernetes, Rust'))),
                        lambda: Path('preferences.json').write_text(json.dumps(dict(PREFERENCES, immigration=dict(status='citizen'))))):
             change()
-            llm.usage_path.unlink()
+            self.fill('usage', {})
             with mock.patch.dict(judge.config, refresh=2):
                 self.assertEqual(self.run_judge(), 2)
                 self.assertEqual(self.run_judge(), 0)
@@ -252,7 +251,7 @@ class Cache(Fixture):
             self.assertEqual(llm.spent()['features'], {'judge-refresh': 2, 'judge-new': 1})
             self.assertEqual((judge.state['pending'], judge.state['stale']), (3, 3))
             before = len(self.fake.seen)
-            judge.path.write_text(json.dumps({key: row for key, row in judge.load().items() if key != 'fresh'}))
+            self.fill('judgments', {key: row for key, row in judge.load().items() if key != 'fresh'})
 
     def test_a_stale_read_still_ranks_marked_stale_and_counts_as_pending(self):
         self.run_judge()
@@ -276,10 +275,10 @@ class Cache(Fixture):
 
     def test_a_read_from_before_the_split_ranks_and_is_refreshed_within_the_slice(self):
         self.run_judge()
-        judge.path.write_text(json.dumps({key: dict({name: value for name, value in row.items() if name not in ('posting', 'candidate')},
-                                                    fingerprint='0123456789abcdef') for key, row in judge.load().items()}))
+        self.fill('judgments', {key: dict({name: value for name, value in row.items() if name not in ('posting', 'candidate')},
+                                          fingerprint='0123456789abcdef') for key, row in judge.load().items()})
         self.assertTrue(self.ranked()[1][RUNTIME['title']]['judge']['stale'])
-        llm.usage_path.unlink()
+        self.fill('usage', {})
         with mock.patch.dict(judge.config, refresh=1):
             self.assertEqual(self.run_judge(), 1)
         self.assertEqual(llm.spent()['features'], {'judge-refresh': 1})
@@ -299,7 +298,7 @@ class Cache(Fixture):
                 for item in self.fake.seen]
         self.assertEqual([(full, CREATIVE['title'] in content) for full, content in sent], [(False, True), (True, False), (True, True)])
         context = judge.setup(llm.load())[1]
-        rows = json.loads(judge.path.read_text())
+        rows = judge.load()
         self.assertEqual([(rows[item['id']]['posting'], rows[item['id']]['candidate']) for item in (CREATIVE, RUNTIME)],
                          [(judge.fingerprint(item), context) for item in (CREATIVE, RUNTIME)])
         self.assertEqual(self.run_judge([CREATIVE, RUNTIME]), 0)
@@ -307,7 +306,7 @@ class Cache(Fixture):
     def test_fallback_reads_are_kept_while_the_fallback_is_configured(self):
         self.fake.script.append('500')
         self.assertEqual(self.run_judge([RUNTIME]), 1)
-        self.assertEqual(json.loads(judge.path.read_text())[RUNTIME['id']]['model'], 'codex')
+        self.assertEqual(judge.load()[RUNTIME['id']]['model'], 'codex')
         self.assertEqual(self.run_judge([RUNTIME]), 0)
         llm.update(dict(order=['anthropic']))
         self.assertEqual(self.run_judge([RUNTIME]), 1)
@@ -315,7 +314,7 @@ class Cache(Fixture):
     def test_a_refusal_is_recorded_and_not_retried(self):
         refused = dict(BACKEND, description='FAKE-REFUSE ' + BACKEND['description'])
         self.assertEqual(self.run_judge([refused, RUNTIME]), 2)
-        self.assertEqual(json.loads(judge.path.read_text())[refused['id']]['failed'], 'refusal')
+        self.assertEqual(judge.load()[refused['id']]['failed'], 'refusal')
         self.assertEqual(self.run_judge([refused, RUNTIME]), 0)
         scored = score.attach(copies(refused))[0]
         self.assertNotIn('judge', scored)
@@ -323,16 +322,41 @@ class Cache(Fixture):
     def test_a_provider_not_allowed_gets_nothing(self):
         llm.update(dict(allowed=dict(anthropic=False, codex=False)))
         self.assertEqual(self.run_judge(), 0)
-        self.assertEqual((self.fake.seen, self.codex_ran(), judge.path.exists()), ([], False, False))
+        self.assertEqual((self.fake.seen, self.codex_ran(), judge.load()), ([], False, {}))
         llm.update(dict(allowed=dict(codex=True)))
         self.assertEqual(self.run_judge([RUNTIME]), 1)
-        self.assertEqual((self.fake.seen, json.loads(judge.path.read_text())[RUNTIME['id']]['provider']), ([], 'codex'))
+        self.assertEqual((self.fake.seen, judge.load()[RUNTIME['id']]['provider']), ([], 'codex'))
+
+    def test_reads_move_from_their_file_and_none_is_paid_for_again(self):
+        feed = [dict(BACKEND, description='FAKE-REFUSE ' + BACKEND['description']), *FEED[:2]]
+        self.run_judge(feed)
+        rows = judge.load()
+        self.restart(judgments=rows)
+        self.assertEqual(judge.load(), rows)
+        self.assertEqual(self.run_judge(feed), 0)
+        self.assertEqual(self.run_judge(), 3)
+        found = judge.load()
+        self.restart()
+        self.assertEqual((judge.load(), self.run_judge(), json.loads(Path('judgments.json').read_text())), (found, 0, rows))
+
+    def test_a_crash_keeps_every_read_finished_before_it(self):
+        ask = llm.ask
+
+        def crash_on_the_third(*args):
+            if len(self.fake.seen) == 2:
+                raise RuntimeError
+            return ask(*args)
+
+        with mock.patch.object(llm, 'ask', side_effect=crash_on_the_third), self.assertRaises(RuntimeError):
+            self.run_judge()
+        self.restart()
+        self.assertEqual((len(judge.load()), self.run_judge()), (2, 3))
 
     def test_old_reads_are_dropped(self):
         self.run_judge()
         with mock.patch.dict(judge.config, keep_days=-1):
             self.assertEqual(self.run_judge([RUNTIME]), 1)
-        self.assertEqual(list(json.loads(judge.path.read_text())), [RUNTIME['id']])
+        self.assertEqual(list(judge.load()), [RUNTIME['id']])
 
 
 class Limits(Fixture):
@@ -340,7 +364,7 @@ class Limits(Fixture):
         llm.update(dict(order=['anthropic'], budget=0.0003))
         made = self.run_judge()
         self.assertTrue(0 < made < 5, made)
-        self.assertEqual(len(json.loads(judge.path.read_text())), made)
+        self.assertEqual(len(judge.load()), made)
         self.assertIn('Claude API: Daily limit reached.', judge.state['error'])
         requests = len(self.fake.seen)
         self.assertEqual(self.run_judge(), 0)
@@ -352,7 +376,7 @@ class Limits(Fixture):
         self.fake.script.append('401')
         before = self.ranked()[0]
         self.assertEqual(self.run_judge(), 0)
-        self.assertEqual((len(self.fake.seen), judge.path.exists(), judge.state['error']), (1, False, 'Claude API: The key was rejected.'))
+        self.assertEqual((len(self.fake.seen), judge.load(), judge.state['error']), (1, {}, 'Claude API: The key was rejected.'))
         self.assertEqual(self.ranked()[0], before)
 
     def test_switching_off_stops_a_run_in_progress(self):
@@ -364,7 +388,7 @@ class Limits(Fixture):
 
         with mock.patch.object(llm, 'ask', side_effect=then_off):
             self.assertEqual(self.run_judge(), 1)
-        self.assertEqual((len(self.fake.seen), len(json.loads(judge.path.read_text())), judge.state['pending']), (1, 1, 4))
+        self.assertEqual((len(self.fake.seen), len(judge.load()), judge.state['pending']), (1, 1, 4))
 
     def test_an_environment_key_alone_sends_nothing(self):
         llm.settings_path.unlink()
@@ -384,7 +408,7 @@ class Limits(Fixture):
             with mock.patch.dict('os.environ', PATH=self.folder.name):
                 self.assertEqual(self.run_judge(), 0)
         self.assertEqual(self.run_judge(), 0)
-        self.assertEqual((self.fake.seen, judge.path.exists()), ([], False))
+        self.assertEqual((self.fake.seen, judge.load()), ([], {}))
         self.assertEqual((judge.state['pool'], judge.state['pending']), (5, 5))
         after = self.ranked()[1]
         self.assertEqual([(item['title'], item['score'], item['reasons'], item['caveat']) for item in after.values()], expected)
@@ -409,9 +433,8 @@ def posting(name, sponsor, posted):
 class Stored(Fixture):
     def store(self, *pairs):
         context = judge.setup(llm.load())[1]
-        judge.path.write_text(json.dumps({item['id']: dict(read(**fields), evidence={}, posting=judge.fingerprint(item), candidate=context)
-                                          for item, fields in pairs}))
-        judge.cache.clear()
+        self.fill('judgments', {item['id']: dict(read(**fields), evidence={}, posting=judge.fingerprint(item), candidate=context)
+                                for item, fields in pairs})
 
 
 class Restart(unittest.TestCase):
@@ -496,7 +519,7 @@ class Blend(Fixture):
             self.fake.script.append(json.dumps(dict(fit=fit, score=score, reason='Fixture.', gaps=[], seniority='senior',
                                                     hands_on=True, red_flags=[])))
             self.run_judge([dict(RUNTIME, id=fit)])
-            self.assertEqual(json.loads(judge.path.read_text())[fit]['score'], kept)
+            self.assertEqual(judge.load()[fit]['score'], kept)
 
     def test_strong_reads_on_strong_rule_scores_lead_and_ties_keep_the_read_order(self):
         high = job('Senior Software Engineer, Agent Platform', company='Anthropic', sponsor=STRONG, location='Remote - US',
@@ -564,7 +587,7 @@ class Blend(Fixture):
         self.fake.script.append(json.dumps(dict(fit='good', score=70, reason='Fixture.', gaps=[], seniority='senior', hands_on=True,
                                                 red_flags=[dict(flag=flag, excerpt=excerpt) for flag, excerpt in flags])))
         self.run_judge([posting])
-        return json.loads(judge.path.read_text())[posting['id']]['evidence']
+        return judge.load()[posting['id']]['evidence']
 
     def test_a_flag_is_kept_only_with_an_excerpt_from_the_posting_that_states_it(self):
         posting = dict(BACKEND, location='Austin, TX (On-site)', description=(

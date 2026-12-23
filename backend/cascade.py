@@ -2,22 +2,19 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from pathlib import Path
 
 import eligibility
 import immigration
 import judge
 import llm
 import score
-import store
 import user
 from jev_client import choice, noul
 
 # Jev's second opinion on the scan's regex decisions. It never excludes a role: it reads the visa stance of a posting the
 # rules found silent, and it can keep a role the rules excluded on its title alone, or lift an unlevelled title to senior
 VERSION = 'cascade-v1'
-path = Path('cascade.json')
-config = dict(workers=4, chars=4000, keep_days=120, save=50, sure=0.8, rescue=0.8)
+config = dict(workers=4, chars=4000, keep_days=120, sure=0.8, rescue=0.8)
 stances = dict(
     offers='The employer offers or supports visa sponsorship, including new H-1B petitions.',
     transfer='The employer accepts transfers of existing visas, such as an H-1B transfer, but files no new sponsorship.',
@@ -76,11 +73,6 @@ def opinion(row, state, rescuable):
     return found
 
 
-@store.locked
-def save(rows):
-    llm.save_private(path, rows)
-
-
 def review(jobs, now=None):
     """Asks Jev about every live role that needs a second opinion, one call per role with all its questions, cached by what
     was asked; each role gets `jev`, which eligibility.screen and the rule score read. Off, not allowed or unavailable, the
@@ -90,9 +82,8 @@ def review(jobs, now=None):
     if not (current['enabled'] and current['allowed'].get('jev') and llm.providers['jev']['ready'](current)):
         return 0
     status, model = immigration.current(), current['models']['jev']
-    rows = json.loads(path.read_text()) if path.exists() else {}
     oldest = (now - timedelta(days=config['keep_days'])).isoformat()
-    rows = {key: row for key, row in rows.items() if row['at'] >= oldest}
+    rows = {key: row for key, row in judge.load('cascade_reads').items() if row['at'] >= oldest}
     work = []
     for job in jobs:
         wanted, state, rescuable = asks(job, status)
@@ -108,19 +99,19 @@ def review(jobs, now=None):
         asked.add(key)
         try:
             answer = llm.decide(state, wanted, 'cascade')
-            return key, dict(answered(answer['answers'], answer['model']), at=now.isoformat())
+            found = dict(answered(answer['answers'], answer['model']), at=now.isoformat())
         except llm.Unavailable as error:
             stop.append(str(error))
         except (llm.Rejected, KeyError, TypeError, ValueError) as error:
             print('[cascade] skipped', job['id'], type(error).__name__, error)
+        else:
+            judge.save('cascade_reads', key, found)
+            return key, found
 
     with ThreadPoolExecutor(config['workers'], thread_name_prefix='cascade') as workers:
-        for done, found in enumerate(workers.map(one, work), 1):
-            if found:
-                rows[found[0]], calls = found[1], calls + 1
-            if done % config['save'] == 0:
-                save(rows)
-    save(rows)
+        for found in filter(None, workers.map(one, work)):
+            rows[found[0]], calls = found[1], calls + 1
+    judge.prune('cascade_reads', oldest)
     for job, wanted, state, rescuable, key in work:
         if key in rows:
             job['jev'] = read = opinion(rows[key], state, rescuable)

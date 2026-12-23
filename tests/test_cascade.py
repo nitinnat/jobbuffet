@@ -1,8 +1,9 @@
-import json
 from unittest import mock
 
 import cascade
+import db
 import eligibility
+import judge
 import llm
 import score
 from test_judge import NOW, TEXT, copies
@@ -41,9 +42,19 @@ class Cascade(Jev):
         asked = {seen['body']['state'].get('title', 'stance only'): set(seen['body']['questions']) for seen in self.jev.seen}
         self.assertEqual(asked, {'stance only': {'stance'}, MANAGER['title']: {'level'}, UNLEVELLED['title']: {'level'}})
         self.assertEqual(llm.spent()['features'], dict(cascade=3))
-        self.assertEqual(oct(cascade.path.stat().st_mode)[-3:], '600')
+        self.assertEqual(oct(db.file.stat().st_mode)[-3:], '600')
         self.review(*rows)
         self.assertEqual(len(self.jev.seen), 3)
+
+    def test_answers_move_from_their_file_none_is_asked_again_and_old_ones_are_dropped(self):
+        self.jev.answer = reads()
+        self.review(UNSTATED, MANAGER, UNLEVELLED)
+        rows = judge.load('cascade_reads')
+        self.restart(cascade=rows | dict(old=dict(at='2026-01-01', model='jev-1', level=0.5)))
+        found, _ = self.review(UNSTATED, MANAGER, UNLEVELLED)
+        self.assertEqual((len(self.jev.seen), [item['jev']['model'] for item in found]), (3, ['jev-1.14.0'] * 3))
+        self.restart()
+        self.assertEqual(judge.load('cascade_reads'), rows)
 
     def test_a_stance_fills_an_unknown_and_scores_as_a_factor_but_never_excludes(self):
         self.jev.answer = reads('none')
@@ -67,7 +78,7 @@ class Cascade(Jev):
 
     def test_an_unsure_or_unclear_stance_leaves_the_role_unknown(self):
         for stance, sure in (('none', 0.75), ('unclear', 0.99)):
-            cascade.path.unlink(missing_ok=True)
+            self.fill('cascade_reads', {})
             self.jev.answer = reads(stance, sure)
             found, _ = self.review(dict(UNSTATED, visa='Unknown'))
             self.assertEqual((found[0]['visa'], 'stance' in found[0]['jev']), ('Unknown', False))
@@ -80,7 +91,7 @@ class Cascade(Jev):
         self.assertEqual(score.seniority(kept[0]), (score.config['seniority']['full'], 'Rescued by Jev: its title was excluded, but it reads '
                                                     'as a senior IC engineering role (90%)'))
         self.assertEqual([item['id'] for item in score.unclaimed(score.rate(kept, NOW.date()), {}, [], NOW)], [MANAGER['id']])
-        cascade.path.unlink()
+        self.fill('cascade_reads', {})
         self.jev.answer = reads(level=0.75)
         self.assertEqual(self.review(MANAGER)[1][0], [])
 
@@ -91,7 +102,7 @@ class Cascade(Jev):
         found, _ = self.review(UNLEVELLED)
         self.assertEqual(score.seniority(found[0]), (score.config['seniority']['full'],
                                                      'No level in the title; Jev reads it as a senior or staff IC role (95%)'))
-        cascade.path.unlink()
+        self.fill('cascade_reads', {})
         self.jev.answer = reads(level=0.05)
         found, (kept, _) = self.review(UNLEVELLED)
         self.assertEqual((score.seniority(found[0]), len(kept)), (base, 1))
@@ -108,4 +119,4 @@ class Cascade(Jev):
             found, (kept, _) = self.review(MANAGER, LEAD, UNLEVELLED)
         self.assertEqual(len(self.jev.seen), 2)
         self.assertEqual([item['title'] for item in kept], [MANAGER['title'], UNLEVELLED['title']])
-        self.assertEqual(list(json.loads(cascade.path.read_text()).values())[0]['level'], 0.9)
+        self.assertEqual(list(judge.load('cascade_reads').values())[0]['level'], 0.9)

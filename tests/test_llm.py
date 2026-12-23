@@ -16,6 +16,8 @@ FAKES = Path(__file__).resolve().parent / 'fakes'
 sys.path.insert(0, str(FAKES))
 
 import anthropic_api
+import db
+import importer
 import judge
 import llm
 import server
@@ -52,6 +54,22 @@ class Providers(test_pipeline.Store):
         self.fake.shutdown()
         self.fake.server_close()
         super().tearDown()
+
+    def fill(self, table, rows):
+        with db.transaction() as connection:
+            connection.execute(f'DELETE FROM {table}')
+            importer.keep(table, rows)
+
+    def restart(self, **stored):
+        """A new process on this folder. Each store named is put back as its JSON file, not imported yet."""
+        for name, value in stored.items():
+            found = importer.stores[name]
+            Path(found.files[0]).write_text(json.dumps(value))
+            with db.transaction() as connection:
+                connection.execute(f'DELETE FROM {found.tables[0]}')
+                connection.execute('DELETE FROM imports WHERE store = ?', (name,))
+        db.here.path = None
+        db.ready.clear()
 
     def mode(self, name):
         (self.home / 'fake-mode').write_text(name)
@@ -291,6 +309,27 @@ class Codex(Providers):
                 first.join()
         self.assertEqual((llm.spent()['calls'], llm.flying['codex']), (dict(codex=1), 0))
 
+    def test_many_callers_at_once_stop_exactly_at_the_cap(self):
+        def call(*args):
+            sleep(0.01)
+            return '{"ok": true}', None, dict(input=1, output=1), 0.0
+
+        def ask():
+            try:
+                found.append(self.ask()['provider'])
+            except llm.Unavailable as error:
+                found.append(str(error))
+
+        llm.update(dict(calls=7))
+        found, callers = [], [Thread(target=ask) for _ in range(20)]
+        with mock.patch.dict(llm.providers['codex'], call=call):
+            for caller in callers:
+                caller.start()
+            for caller in callers:
+                caller.join()
+        self.assertEqual((found.count('codex'), found.count('Codex CLI: Daily limit reached.')), (7, 13))
+        self.assertEqual((llm.spent()['calls'], llm.spent()['features'], llm.flying['codex']), (dict(codex=7), dict(test=7), 0))
+
     def test_daily_call_cap(self):
         llm.update(dict(calls=2))
         self.ask()
@@ -319,10 +358,20 @@ class Limits(Providers):
         with mock.patch.object(llm, 'today', return_value='2099-01-01'):
             self.assertEqual(llm.spent()['usd'], 0)
             self.ask()
-        self.assertEqual(len(json.loads(llm.usage_path.read_text())), 2)
+        self.assertEqual(len(db.keyed('usage')), 2)
+
+    def test_usage_moves_from_its_file_survives_a_restart_and_keeps_the_last_days(self):
+        days = {f'2026-11-{n:02}': dict(usd=0.5, calls=dict(anthropic=n), input=10, output=2) for n in range(1, 31)}
+        today = dict(usd=0.25, costs=dict(anthropic=0.25), calls=dict(codex=1), features=dict(vet=1), input=1, output=1)
+        self.restart(usage=days | {llm.today(): today})
+        self.assertEqual((db.keyed('usage'), llm.spent()), (days | {llm.today(): today}, today))
+        cost = self.ask()['cost']
+        self.restart()
+        self.assertEqual(llm.spent()['costs'], dict(anthropic=0.25 + cost))
+        self.assertEqual(sorted(db.keyed('usage')), sorted([*days, llm.today()])[-llm.config['usage_days']:])
 
     def test_calls_are_counted_by_feature_and_days_recorded_before_features_still_read(self):
-        llm.usage_path.write_text(json.dumps({llm.today(): dict(usd=0.0, calls=dict(codex=7), input=10, output=2)}))
+        self.fill('usage', {llm.today(): dict(usd=0.0, calls=dict(codex=7), input=10, output=2)})
         self.assertEqual(llm.public()['featuresToday'], {})
         for purpose in ('judge-new', 'judge-new', 'judge-refresh', 'vet'):
             llm.ask('system', 'user', SHAPE, purpose)
@@ -352,7 +401,7 @@ class Keys(Providers):
         self.assertEqual((claude['set'], claude['last4'], claude['source']), (True, 'WXYZ', 'file'))
         self.assertEqual((codex['status'], 'set' in codex), ('signed-in', False))
         self.ask()
-        self.assertEqual(self.mode_of(llm.usage_path), 0o600)
+        self.assertEqual(self.mode_of(db.file), 0o600)
 
     def test_environment_key_is_used_and_labelled(self):
         llm.update(dict(keys=dict(anthropic=None)))

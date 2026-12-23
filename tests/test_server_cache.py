@@ -10,6 +10,7 @@ from unittest import mock
 import companies
 import db
 import discover
+import judge
 import score
 import scored
 import sponsors
@@ -104,7 +105,7 @@ class Cache(test_integrity.Http):
         self.today()
         self.assertEqual(self.call('POST', '/preferences', dict(locations=['Remote']))[0], 204)
         self.today()
-        Path('judgments.json').write_text('{}')
+        judge.save('judgments', 'gh-1', dict(failed='refusal'))
         self.today()
         Path('llm-settings.json').write_text('{}')
         self.today()

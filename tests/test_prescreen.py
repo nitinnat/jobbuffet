@@ -2,9 +2,11 @@ import contextlib
 import io
 import json
 import os
-from threading import Thread
+from pathlib import Path
+from threading import Event, Thread
 from unittest import mock
 
+import db
 import discover
 import judge
 import llm
@@ -110,7 +112,7 @@ class Provider(Jev):
         self.assertEqual(llm.load()['order'], ['anthropic', 'codex'])
 
     def test_days_recorded_before_per_provider_costs_still_hold_claude_to_its_budget(self):
-        llm.usage_path.write_text(json.dumps({llm.today(): dict(usd=0.5, calls=dict(anthropic=3), input=10, output=2)}))
+        self.fill('usage', {llm.today(): dict(usd=0.5, calls=dict(anthropic=3), input=10, output=2)})
         llm.update(dict(budget=0.5, order=['anthropic']))
         with self.assertRaisesRegex(llm.Unavailable, 'Daily limit reached'):
             self.ask()
@@ -131,11 +133,43 @@ class Screen(Jev):
         self.assertEqual(body['state']['candidate_immigration'], 'Needs an H-1B transfer; has an approved I-140.')
         for secret in SECRETS:
             self.assertNotIn(secret, json.dumps([seen['body']['state'] for seen in self.jev.seen]))
-        rows = json.loads(judge.screens_path.read_text())
-        self.assertEqual(oct(judge.screens_path.stat().st_mode)[-3:], '600')
+        rows = judge.load('screens')
+        self.assertEqual(oct(db.file.stat().st_mode)[-3:], '600')
         self.assertEqual((rows[CREATIVE['id']]['fit'], rows[CREATIVE['id']]['poor'], rows[RUNTIME['id']]['fit']), ('poor', 0.95, 'good'))
         self.screen()
         self.assertEqual(len(self.jev.seen), len(FEED))
+
+    def test_screens_move_from_their_file_and_none_is_asked_again(self):
+        self.screen()
+        rows = judge.load('screens')
+        self.restart(screens=rows)
+        self.screen()
+        self.assertEqual((judge.load('screens'), len(self.jev.seen)), (rows, len(FEED)))
+        self.screen([dict(RUNTIME, id='another')])
+        self.restart()
+        self.assertEqual(set(judge.load('screens')), {*rows, 'another'})
+
+    def test_a_finished_screen_is_stored_while_a_slower_one_is_still_asked(self):
+        slow, stored, decide = Event(), Event(), llm.decide
+
+        def answer(state, *args):
+            if state['title'] == FEED[0]['title']:
+                slow.wait(10)
+            return decide(state, *args)
+
+        def save(*args):
+            keep(*args)
+            stored.set()
+
+        keep = judge.save
+        with mock.patch.object(llm, 'decide', side_effect=answer), mock.patch.object(judge, 'save', side_effect=save):
+            screening = Thread(target=judge.screen, args=(copies(*FEED[:2]), NOW))
+            screening.start()
+            self.assertTrue(stored.wait(10))
+            self.assertEqual(list(judge.load('screens')), [FEED[1]['id']])
+            slow.set()
+            screening.join()
+        self.assertEqual(set(judge.load('screens')), {item['id'] for item in FEED[:2]})
 
     def test_a_posting_change_screens_that_role_again_and_a_candidate_fact_change_screens_all(self):
         self.screen()
@@ -160,7 +194,7 @@ class Screen(Jev):
         server.judge.judge(server.judge_pool, NOW, feed=server.judge_feed)
         read = {seen['body']['messages'][-1]['content'].split('Title: ')[1].split('\n')[0] for seen in self.fake.seen}
         self.assertEqual(read, {RUNTIME['title'], FEED[4]['title']})
-        self.assertEqual(json.loads(judge.screens_path.read_text())[DELIVERY['id']]['good'], 0.1)
+        self.assertEqual(judge.load('screens')[DELIVERY['id']]['good'], 0.1)
         llm.update(dict(allowed=dict(jev=False)))
         judge.state.update(screened=None)
         self.assertEqual({item['id'] for item in server.judge_pool()}, {DELIVERY['id'], RUNTIME['id'], FEED[4]['id']})
@@ -199,7 +233,7 @@ class Screen(Jev):
         self.screen()
         llm.update(dict(enabled=True, allowed=dict(jev=False)))
         self.screen()
-        self.assertEqual((self.jev.seen, judge.screens_path.exists()), ([], False))
+        self.assertEqual((self.jev.seen, judge.load('screens')), ([], {}))
 
     def store_feed(self, rows):
         discover.save(dict(jobs=rows, excluded=[], checked=NOW.isoformat()))

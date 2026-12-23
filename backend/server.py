@@ -135,7 +135,7 @@ def judge_pool():
     today = {job['id'] for job in score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc))['jobs']}
     leaders = [job for job in found['queue'] if not job['similarTo'] and not job.get('screen', {}).get('skip')]
     if judge.screening(llm.load()):
-        checks = judge.load(judge.screens_path)
+        checks = judge.load('screens')
         shortlist = sorted((job for job in leaders if judge.promising(job, checks)), key=lambda job: (job['id'] not in today, -job['rank']))
     else:
         shortlist = sorted(leaders, key=lambda job: (job['id'] not in today, -job.get('ruleScore', job['score'])))

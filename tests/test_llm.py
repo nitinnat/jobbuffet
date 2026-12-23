@@ -181,6 +181,18 @@ class Claude(Providers):
         self.ask()
         self.assertNotIn('tools', self.fake.seen[-1]['body'])
 
+    def test_a_paused_search_continues_and_every_search_is_paid_for(self):
+        self.fake.script += ['pause', 'pause']
+        found = self.ask(search=True)
+        self.assertEqual(found['data'], dict(ok=True))
+        sent = [call['body']['messages'] for call in self.fake.seen]
+        self.assertEqual([len(messages) for messages in sent], [1, 2, 2])
+        self.assertEqual((sent[2][1]['role'], sent[2][1]['content'][0]['text']), ('assistant', 'Searching further.'))
+        self.assertGreater(found['cost'], 6 * 0.01)
+        self.fake.script += ['pause'] * 4
+        with self.assertRaises(llm.Rejected):
+            self.ask(search=True)
+
 
 class Codex(Providers):
     def setUp(self):

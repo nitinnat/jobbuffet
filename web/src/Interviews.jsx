@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { input, primary, quiet } from './Modal'
 import { outcomes, rounds } from './stages'
+import { link } from './ui'
 
-const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 export const moment = (at) =>
   new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const local = (date) => new Date(date - date.getTimezoneOffset() * 6e4).toISOString().slice(0, 16)

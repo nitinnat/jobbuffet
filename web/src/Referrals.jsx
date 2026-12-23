@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post } from './api'
 import { Notice, input, primary, quiet } from './Modal'
-import { Arrow, Gate, Segmented } from './ui'
+import { Arrow, Gate, Segmented, link } from './ui'
 import { ago, daysSince, short, today } from './stages'
 
 export const statuses = {
@@ -28,7 +28,6 @@ const messages = {
 }
 const blank = { name: '', relationship: 'colleague', via: '', url: '', status: 'to_ask', contactedOn: '', notes: '' }
 const followUpAfter = 7
-const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 const label = 'block text-[12px] font-medium text-muted'
 const field = `mt-1 ${input}`
 const address = (company, part) => `/companies/${encodeURIComponent(company.key)}/${part}`

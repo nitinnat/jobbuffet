@@ -151,7 +151,7 @@ The first scan of the job boards takes a few minutes. After that the app scans o
 
 To run the demo on its own: `DEMO=1 docker compose up -d`.
 
-A desktop app for macOS, Windows and Linux that needs no Docker is being built; see [docs/desktop.md](docs/desktop.md).
+A desktop app for macOS, Windows and Linux that needs no Docker is built and tested but has no release to download yet; see [docs/desktop.md](docs/desktop.md).
 
 ## AI providers
 

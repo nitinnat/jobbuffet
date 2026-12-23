@@ -39,6 +39,6 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY --from=codex /out/ /usr/local/bin/
 COPY --from=ffmpeg /out/ /usr/local/bin/
 COPY --from=web /web/dist /srv/web
-COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ /usr/share/licenses/job-hunt/
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ /usr/share/licenses/jobbuffet/
 RUN useradd --uid 1000 --no-create-home --home-dir /tmp app
 USER app

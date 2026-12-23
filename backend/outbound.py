@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from urllib.parse import urljoin, urlsplit
 
-config = dict(redirects=5, seconds=12, limit=2 << 20, agent='job-hunt-vet/1.0')
+config = dict(redirects=5, seconds=12, limit=2 << 20, agent='jobbuffet-vet/1.0')
 
 
 class Blocked(Exception):

@@ -3,7 +3,7 @@ import { useSponsored } from './api'
 import Confirm from './Confirm'
 import { RoundLog } from './Interviews'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
-import { copyText, Initial } from './ui'
+import { Initial, copyText, heading, link } from './ui'
 import { dayOf, labels, short, stages, tiers, today } from './stages'
 import { useDraft } from './useUnsaved'
 
@@ -16,8 +16,6 @@ const dots = {
   inbound: 'warm-gradient',
 }
 const ordinal = ['1st', '2nd', '3rd']
-const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 
 export function Due({ row }) {
   return (

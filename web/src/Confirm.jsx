@@ -1,6 +1,6 @@
 import { useState } from 'react'
+import { link } from './ui'
 
-const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 
 // a destructive action asks inline before it runs: the trigger turns into the question with Keep and the action
 export default function Confirm({ question, action, onConfirm, className = 'font-medium text-muted hover:text-ink', children }) {

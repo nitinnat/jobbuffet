@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { post, useSponsored } from './api'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { tiers } from './stages'
-import { Initial, Segmented } from './ui'
+import { Initial, Segmented, heading } from './ui'
 
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 const layout = [
   ['company', 'Company'],
   ['title', 'Role title'],

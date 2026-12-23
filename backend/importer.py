@@ -1,5 +1,5 @@
-"""Moves each store from its JSON files into the database, once. A store marked `ported` is imported the first time the
-database opens and lives there from then on; the JSON files of the others stay authoritative. The files are never changed.
+"""Imports each store from the JSON files older versions kept, once, the first time the database opens; it lives there from
+then on. The files are never changed.
 
 `python /app/backend/importer.py` in the data directory imports everything into a throwaway database and prints the counts."""
 import json
@@ -16,7 +16,7 @@ import db
 import paths
 import store
 
-Store = namedtuple('Store', 'load files tables ported')
+Store = namedtuple('Store', 'load files tables')
 stores = {}
 # what stays a file: secrets, the user's own copies of the shipped lists, documents, downloads and the app's folders
 staying = {'llm-settings.json', 'jobbasaur.db', 'resumes', 'uploads', 'models', 'backups', 'research', 'skill-logos',
@@ -28,16 +28,16 @@ class Refused(ValueError):
     """A file that cannot be imported as it is. Nothing from the run is kept."""
 
 
-def moves(name, *files, tables=(), ported=False):
+def moves(name, *files, tables=()):
     def add(load):
-        stores[name] = Store(load, files, tables, ported)
+        stores[name] = Store(load, files, tables)
         return load
     return add
 
 
 def document(name, default=None):
-    """A single-document store by its file's stem, from the database once it is ported and from its JSON file until then."""
-    return db.document(name, default) if stores[name].ported else read(f'{name}.json', default)
+    """A single-document store by its file's stem."""
+    return db.document(name, default)
 
 
 def matching(name):
@@ -45,12 +45,8 @@ def matching(name):
 
 
 def stamp(name):
-    """Changes whenever the store does, wherever it lives."""
+    """Changes whenever the store does."""
     found = stores[name]
-    if not found.ported:
-        files = matching(name)
-        # a folder's files are written once; the single ones change within milliseconds of each other, so by content
-        return (files, store.stamp(*files)) if '*' in found.files[0] else [sha256(path.read_bytes()).digest() for path in files]
     if not found.tables:
         return db.document(name)
     return tuple(tuple(row) for row in db.connect().execute(
@@ -78,21 +74,14 @@ def keep(table, rows, **own):
         db.put(table, row, _id=key, **own)
 
 
-for name, ported in {
-        'preferences': True,
-        'profile': True,
-        'resume-targets': True,
-        'portfolio': True,
-        'insights-inputs': True,
-        'voice-settings': True,
-        'original': True}.items():
-    @moves(name, f'{name}.json', ported=ported)
+for name in 'preferences', 'profile', 'resume-targets', 'portfolio', 'insights-inputs', 'voice-settings', 'original':
+    @moves(name, f'{name}.json')
     def single(name=name):
         if (value := read(f'{name}.json')) is not None:
             db.put_document(name, value)
 
 
-@moves('leads', 'leads.json', tables=('leads', 'lead_events', 'lead_interviews', 'lead_resumes'), ported=True)
+@moves('leads', 'leads.json', tables=('leads', 'lead_events', 'lead_interviews', 'lead_resumes'))
 def leads():
     import pipeline
     found = listed('leads.json', read('leads.json', []))
@@ -101,14 +90,14 @@ def leads():
     pipeline.save(found)
 
 
-@moves('openings', 'openings.json', tables=('openings', 'openings_excluded', 'openings_sources'), ported=True)
+@moves('openings', 'openings.json', tables=('openings', 'openings_excluded', 'openings_sources'))
 def openings():
     import discover
     feed = read('openings.json', {})
     discover.save(feed | {field: listed(f'openings.json {field}', feed.get(field, [])) for field in discover.tables})
 
 
-@moves('details', 'details.json', tables=('posting_details',), ported=True)
+@moves('details', 'details.json', tables=('posting_details',))
 def details():
     """A cache of fetched postings: what cannot be read is fetched again."""
     try:
@@ -118,32 +107,32 @@ def details():
     keep('posting_details', {key: row for key, row in found.items() if isinstance(row, dict)} if isinstance(found, dict) else {})
 
 
-@moves('decisions', 'opportunity-decisions.json', tables=('decisions',), ported=True)
+@moves('decisions', 'opportunity-decisions.json', tables=('decisions',))
 def decisions():
     keep('decisions', read('opportunity-decisions.json', {}))
 
 
-@moves('judgments', 'judgments.json', tables=('judgments',), ported=True)
+@moves('judgments', 'judgments.json', tables=('judgments',))
 def judgments():
     keep('judgments', read('judgments.json', {}))
 
 
-@moves('screens', 'screens.json', tables=('screens',), ported=True)
+@moves('screens', 'screens.json', tables=('screens',))
 def screens():
     keep('screens', read('screens.json', {}))
 
 
-@moves('cascade', 'cascade.json', tables=('cascade_reads',), ported=True)
+@moves('cascade', 'cascade.json', tables=('cascade_reads',))
 def cascade():
     keep('cascade_reads', read('cascade.json', {}))
 
 
-@moves('usage', 'llm-usage.json', tables=('usage',), ported=True)
+@moves('usage', 'llm-usage.json', tables=('usage',))
 def usage():
     keep('usage', read('llm-usage.json', {}))
 
 
-@moves('network', 'network.json', tables=('connections', 'conversations'), ported=True)
+@moves('network', 'network.json', tables=('connections', 'conversations'))
 def network():
     if found := read('network.json'):
         db.fill('connections', listed('network.json connections', found.pop('connections', [])))
@@ -151,12 +140,12 @@ def network():
         db.put_document('network', found)
 
 
-@moves('team-reads', 'people-reads.json', tables=('team_reads',), ported=True)
+@moves('team-reads', 'people-reads.json', tables=('team_reads',))
 def team_reads():
     keep('team_reads', read('people-reads.json', {}))
 
 
-@moves('companies', 'companies.json', tables=('companies', 'contacts'), ported=True)
+@moves('companies', 'companies.json', tables=('companies', 'contacts'))
 def companies():
     for key, row in read('companies.json', {}).items():
         contacts = row.pop('contacts', None)
@@ -164,13 +153,13 @@ def companies():
         db.fill('contacts', listed('companies.json contacts', contacts or []), _company=key)
 
 
-@moves('captures', 'captures.json', 'people-captures.json', tables=('captures',), ported=True)
+@moves('captures', 'captures.json', 'people-captures.json', tables=('captures',))
 def captures():
     for box, file in (('posting', 'captures.json'), ('people', 'people-captures.json')):
         db.fill('captures', listed(file, read(file, [])), _box=box)
 
 
-@moves('answers', 'answers.json', tables=('answer_drafts', 'answer_edits'), ported=True)
+@moves('answers', 'answers.json', tables=('answer_drafts', 'answer_edits'))
 def answers():
     found = read('answers.json', {})
     keep('answer_drafts', found.get('drafts', {}))
@@ -179,7 +168,7 @@ def answers():
             db.put('answer_edits', dict(kind=kind, text=text), _id=key)
 
 
-@moves('prep', 'prep.json', 'prep-likely.json', tables=('prep_stories', 'prep_companies', 'prep_practice', 'prep_questions'), ported=True)
+@moves('prep', 'prep.json', 'prep-likely.json', tables=('prep_stories', 'prep_companies', 'prep_practice', 'prep_questions'))
 def prep():
     found = read('prep.json', {})
     for table in ('stories', 'companies', 'practice'):
@@ -187,14 +176,14 @@ def prep():
     keep('prep_questions', read('prep-likely.json', {}))
 
 
-@moves('reports', 'vetted/*.json', tables=('reports',), ported=True)
+@moves('reports', 'vetted/*.json', tables=('reports',))
 def reports():
     for path in matching('reports'):
         db.put('reports', read(path) | dict(key=path.stem))
 
 
 @moves('resumes', 'resume-history/*.json', 'resume-history/*.pdf', 'resume-history/targets/*/*.json', 'resume-history/postings/*/*.json',
-       'applications/*.pdf', tables=('pdfs', 'resume_versions', 'resume_layers'), ported=True)
+       'applications/*.pdf', tables=('pdfs', 'resume_versions', 'resume_layers'))
 def resumes():
     """The PDFs are copied into resumes/ beside the database: masters as master-<number>.pdf, sent copies under their name,
     linked to the application that sent them. A PDF without its version was never published and is left out."""
@@ -226,7 +215,7 @@ def resumes():
         WHERE sent._lead = lead_events._lead AND sent.request = lead_events.request) WHERE type = 'applied' AND resumePdf IS NULL''')
 
 
-@moves('studio', 'studio-history.json', tables=('studio_edits',), ported=True)
+@moves('studio', 'studio-history.json', tables=('studio_edits',))
 def studio():
     db.fill('studio_edits', listed('studio-history.json', read('studio-history.json', [])))
 

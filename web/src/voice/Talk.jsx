@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, useVoice } from '../api'
 import Modal, { Close, Notice } from '../Modal'
-import { Button, Chip, Label } from '../ui/bento'
+import { Button, Chip } from '../ui/bento'
 import { openSettings } from '../routes'
 import { context, send, slug } from './commands'
 import { useRecorder } from './recorder'

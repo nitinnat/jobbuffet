@@ -1,7 +1,7 @@
 import { Copy } from './Answers'
 import { useResource } from './api'
+import { heading } from './ui'
 
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 
 export default function FormAnswers() {
   const { data, error, retry } = useResource('/form-answers')

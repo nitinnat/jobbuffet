@@ -89,7 +89,7 @@ def state():
 
 def enter():
     """A fresh copy of the demo data in a temporary directory, which becomes the working directory."""
-    os.chdir(tempfile.mkdtemp(prefix='job-hunt-demo-'))
+    os.chdir(tempfile.mkdtemp(prefix='jobbuffet-demo-'))
     build(datetime.now(timezone.utc))
     print('[demo] on in', Path.cwd())
 

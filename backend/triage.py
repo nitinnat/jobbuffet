@@ -5,7 +5,6 @@ from uuid import uuid4
 import eligibility
 import immigration
 import importer
-import judge
 import llm
 from jev_client import choice, noul, score as level
 import pipeline

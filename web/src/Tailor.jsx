@@ -5,9 +5,8 @@ import Copy from './editor/Copy'
 import { post, useResource } from './api'
 import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
-import { Failure, Initial, Pages, Segmented } from './ui'
+import { Failure, Initial, Pages, Segmented, heading } from './ui'
 
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 const lengths = [
   ['short', 'One page'],
   ['long', 'With projects'],

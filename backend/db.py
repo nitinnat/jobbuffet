@@ -1,5 +1,4 @@
-"""The app's one database, jobbasaur.db in the working directory. docs/data.md describes the tables and how a module moves
-onto them."""
+"""The app's one database, jobbasaur.db in the working directory. docs/data.md describes the tables and how to work with them."""
 import json
 import re
 import sqlite3
@@ -58,7 +57,7 @@ def opened(path):
 
 def connect():
     """This thread's connection to the working directory's database. The first use in a process migrates it and imports the
-    ported stores; until that succeeds every use tries again and raises importer.Refused."""
+    older JSON stores; until that succeeds every use tries again and raises importer.Refused."""
     path = file.absolute()
     if getattr(here, 'path', None) != path:
         here.db, here.path, here.reading = opened(path), path, False
@@ -68,7 +67,7 @@ def connect():
             here.preparing = True
             try:
                 migrate()
-                importer.run(name for name, found in importer.stores.items() if found.ported)
+                importer.run(importer.stores)
                 ready.add(path)
                 bump()
             finally:

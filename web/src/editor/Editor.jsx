@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, useAi } from '../api'
 import Modal, { Close, Notice, input } from '../Modal'
-import { Failure, NoAi } from '../ui'
+import { Failure, NoAi, heading } from '../ui'
 import Ask from './Ask'
 import { blank, changes, describe, keyAt, paragraph, plain, read, role, same, withIds, write } from './doc'
 import Field, { Issues } from './Field'
@@ -10,7 +10,6 @@ import { button } from '../ui/bento'
 
 const stored = 'resume-editor-draft'
 const leading = 14
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 const lines = (points) => `${points} ${points === 1 ? 'line' : 'lines'}`
 
 function groups(blocks) {

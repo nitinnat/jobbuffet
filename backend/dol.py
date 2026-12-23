@@ -128,7 +128,7 @@ def fetch(name):
     downloads.mkdir(parents=True, exist_ok=True)
     for mirror in mirrors:
         try:
-            request = urllib.request.Request(mirror.format(name), headers={'User-Agent': 'job-hunt-dol-build'})
+            request = urllib.request.Request(mirror.format(name), headers={'User-Agent': 'jobbuffet-dol-build'})
             with urllib.request.urlopen(request, timeout=900) as response, open(f'{target}.tmp', 'wb') as file:
                 shutil.copyfileobj(response, file)
             Path(f'{target}.tmp').replace(target)

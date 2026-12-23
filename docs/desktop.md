@@ -1,6 +1,6 @@
 # Desktop app
 
-A prototype that runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as the container. The shape follows [T3 Code](https://github.com/pingdotgg/t3code): one local server, the same web app everywhere, and a thin shell that starts the server and opens a window on it.
+Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as the container. The shape follows [T3 Code](https://github.com/pingdotgg/t3code): one local server, the same web app everywhere, and a thin shell that starts the server and opens a window on it.
 
 ## How it fits together
 

@@ -1,3 +1,6 @@
+export const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
+export const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
+
 export async function copyText(text, area) {
   try {
     await navigator.clipboard.writeText(text)
@@ -11,10 +14,6 @@ export async function copyText(text, area) {
 export const chip = (on) =>
   `flex flex-none items-baseline gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
     on ? 'bg-ink text-white' : 'bg-page text-muted hover:bg-pill hover:text-ink'
-  }`
-export const segment = (on) =>
-  `flex-1 rounded-full px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
-    on ? 'bg-white text-ink shadow-[0_1px_2px_#0002]' : 'text-muted hover:text-ink'
   }`
 
 export function JevPill({ screen }) {

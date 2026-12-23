@@ -1,7 +1,6 @@
 import { get } from '../api'
+import { heading, link } from '../ui'
 
-export const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
-export const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 export const pill = 'inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap'
 export const gradient =
   'warm-gradient rounded-[14px] px-5 py-3 text-[14px] font-semibold text-[#2b1d05] shadow-[0_10px_30px_-12px_#f0b03f] transition hover:brightness-110 active:scale-[0.98]'
@@ -108,3 +107,5 @@ export function Empty({ title, children }) {
     </div>
   )
 }
+
+export { heading, link }

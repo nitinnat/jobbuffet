@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
 import { post } from './api'
 import { Notice, input, primary, quiet } from './Modal'
-import { Gate } from './ui'
+import { Gate, heading } from './ui'
 
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 const count = (text) => text.trim().split(/\s+/).filter(Boolean).length
 
 async function writeClipboard(text) {

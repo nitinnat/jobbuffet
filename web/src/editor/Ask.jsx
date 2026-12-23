@@ -3,9 +3,8 @@ import { post, useAi } from '../api'
 import { input, primary, quiet } from '../Modal'
 import { describe, diff, keyAt, plain, read } from './doc'
 import { Issues } from './Field'
-import { NoAi } from '../ui'
+import { NoAi, heading } from '../ui'
 
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 const marks = { '-': 'rounded-[3px] bg-rose-100 text-rose-900 line-through decoration-rose-400', '+': 'rounded-[3px] bg-lime/30 text-ink' }
 
 function Runs({ runs, hide }) {

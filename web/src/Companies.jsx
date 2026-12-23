@@ -6,7 +6,7 @@ import { Notice, input } from './Modal'
 import { AddRole, addRole } from './Pipeline'
 import Toasts from './Toast'
 import Referrals, { Avatar, ReferralChip, warm } from './Referrals'
-import { Arrow, Card, chip, Failure, Initial } from './ui'
+import { Arrow, Card, Failure, Initial, chip, heading, link } from './ui'
 import { Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import { compact } from './vet/charts'
 import Dossier from './vet/Dossier'
@@ -26,8 +26,6 @@ const sorts = {
   filings: ['Filings', (company) => company.filings ?? -1],
 }
 const messages = { 409: 'This company changed elsewhere. The latest version is loaded, so check it and try again.' }
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
-const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 
 const count = (value) => value.toLocaleString('en-US')
 const sum = (values) => values.reduce((total, value) => total + value, 0)

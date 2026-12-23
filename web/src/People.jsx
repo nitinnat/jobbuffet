@@ -6,10 +6,8 @@ import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { Avatar, Drafts, statuses } from './Referrals'
 import { poll } from './prep/shared'
 import { short } from './stages'
-import { Arrow, Card, Failure } from './ui'
+import { Arrow, Card, Failure, heading, link } from './ui'
 
-const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
-const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 const pill = 'inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap'
 const remembered = 'people-role'
 const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '')

@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { post, useResource } from './api'
-import { input, Notice } from './Modal'
+import LinkedInImport from './LinkedInImport'
+import Modal, { Close, input, Notice } from './Modal'
 import { Answers, Routine, SecContact, WorkAuthorization } from './Preferences'
 import Profile from './Profile'
+import { closeSettings } from './routes'
+import { mayLeave } from './Saved'
 import Sources from './Sources'
 import Targets from './Targets'
 import { Failure, Segmented } from './ui'
@@ -10,18 +13,15 @@ import VoiceSettings from './voice/VoiceSettings'
 import { Tile, button } from './ui/bento'
 
 const sections = [
-  ['profile', 'Profile & targets'],
-  ['work', 'Work authorization'],
-  ['ai', 'AI'],
-  ['voice', 'Voice'],
-  ['data', 'Data & privacy'],
-  ['advanced', 'Advanced'],
+  ['profile', 'Profile & targets', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20.5a8 8 0 0 1 16 0'],
+  ['work', 'Work authorization', 'M4 8h16v12H4ZM9 8V5h6v3M4 13h16'],
+  ['ai', 'AI', 'm12 3 2 6.5L20.5 12 14 14.5 12 21l-2-6.5L3.5 12 10 9.5Z'],
+  ['voice', 'Voice', 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3'],
+  ['data', 'Data & privacy', 'M12 3 5 6v5.5c0 4.5 3 7.7 7 9.5 4-1.8 7-5 7-9.5V6Z'],
+  ['advanced', 'Advanced', 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5'],
 ]
 const aliases = { preferences: 'profile', sources: 'advanced' }
-const sectionOf = () => {
-  const name = location.hash.split(/[?/]/)[1]
-  return aliases[name] ?? (sections.some(([key]) => key === name) ? name : 'profile')
-}
+const sectionOf = (name) => aliases[name] ?? (sections.some(([key]) => key === name) ? name : 'profile')
 const about = {
   anthropic: [
     'Turns on every AI feature: the fit read, résumé import and edits, form-answer drafts, prep and Vet summaries.',
@@ -591,6 +591,11 @@ function Privacy() {
     <>
       <Outbound />
       <Tile>
+        <h2 className="text-heading font-black tracking-[-0.03em]">Your LinkedIn network</h2>
+        <p className="mt-1 max-w-[62ch] text-muted">Marks people you already know at each company. A newer file replaces the list and keeps the companies already known.</p>
+        <LinkedInImport />
+      </Tile>
+      <Tile>
         <h2 className="text-heading font-black tracking-[-0.03em]">Where your data lives</h2>
         <p className="mt-1 max-w-[62ch] text-muted">
           Your profile, preferences, résumés, keys and usage stay in files in your data folder on this computer and are never committed. Nothing is
@@ -624,43 +629,51 @@ const views = {
   ),
 }
 
-export default function Settings() {
-  const [section, setSection] = useState(sectionOf)
-  useEffect(() => {
-    const sync = () => {
-      if (!location.hash.startsWith('#settings')) return
-      setSection(sectionOf())
-      scrollTo({ top: 0 })
-    }
-    addEventListener('hashchange', sync)
-    return () => removeEventListener('hashchange', sync)
-  }, [])
-  const View = views[section]
+export default function Settings({ section }) {
+  const current = sectionOf(section)
+  const body = useRef(null)
+  useEffect(() => void body.current.scrollTo({ top: 0 }), [current])
+  const View = views[current]
   return (
-    <div className="mx-auto max-w-[1080px] animate-rise pt-2 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
-      <div className="max-lg:contents lg:sticky lg:top-4 lg:self-start">
-        <h1 className="px-1 text-[26px] leading-tight font-black tracking-[-0.03em]">Settings</h1>
-        <nav
-          aria-label="Settings sections"
-          className="sticky top-0 z-10 -mx-4 mt-3 flex gap-1 overflow-x-auto bg-page px-4 py-2 sm:-mx-10 sm:px-10 lg:static lg:mx-0 lg:flex-col lg:overflow-visible lg:bg-transparent lg:p-0"
-        >
-          {sections.map(([key, name]) => (
-            <a
-              key={key}
-              href={`#settings/${key}`}
-              aria-current={key === section ? 'page' : undefined}
-              className={`flex min-h-10 flex-none items-center rounded-[10px] px-3.5 font-semibold whitespace-nowrap transition-colors pointer-coarse:min-h-11 ${
-                key === section ? 'bg-decide text-progress' : 'text-muted hover:bg-neutral hover:text-ink'
-              }`}
-            >
-              {name}
-            </a>
-          ))}
-        </nav>
+    <Modal
+      label="Settings"
+      onClose={closeSettings}
+      mayClose={mayLeave}
+      size="m-auto h-dvh max-h-none w-full max-w-none sm:h-[min(860px,calc(100dvh-4rem))] sm:w-[calc(100%-4rem)] sm:max-w-[1080px]"
+    >
+      <div className="flex h-full flex-col overflow-hidden bg-page sm:rounded-[20px]">
+        <header className="flex flex-none items-center justify-between border-b border-tile-line py-3 pr-3 pl-5">
+          <h1 className="text-title font-black tracking-[-0.02em]">Settings</h1>
+          <Close onClick={(event) => mayLeave() && event.target.closest('dialog').close()} />
+        </header>
+        <div className="flex min-h-0 flex-1 max-md:flex-col">
+          <nav
+            aria-label="Settings sections"
+            className="flex flex-none gap-1 overflow-x-auto border-tile-line p-2 max-md:border-b md:w-[220px] md:flex-col md:overflow-y-auto md:border-r md:p-3"
+          >
+            {sections.map(([key, name, icon]) => (
+              <a
+                key={key}
+                href={`#settings/${key}`}
+                aria-current={key === current ? 'page' : undefined}
+                className={`flex min-h-10 flex-none items-center gap-2.5 rounded-[10px] px-3 font-semibold whitespace-nowrap transition-colors pointer-coarse:min-h-11 ${
+                  key === current ? 'bg-decide text-progress' : 'text-muted hover:bg-ink/[0.06] hover:text-ink'
+                }`}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none">
+                  <path d={icon} />
+                </svg>
+                {name}
+              </a>
+            ))}
+          </nav>
+          <div ref={body} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
+            <div className="grid min-w-0 gap-3">
+              <View />
+            </div>
+          </div>
+        </div>
       </div>
-      <div className="mt-2 grid min-w-0 gap-3 lg:mt-0">
-        <View />
-      </div>
-    </div>
+    </Modal>
   )
 }

@@ -12,7 +12,6 @@ const moved = { roles: 'find', pipeline: 'applications', insights: 'market' }
 const heads = {
   ...Object.fromEntries(destinations.flatMap(({ views }) => views.map(([view, href]) => [href.slice(1), view]))),
   capture: 'Pipeline',
-  settings: 'Settings',
   setup: 'Setup',
 }
 
@@ -23,7 +22,29 @@ const absorbed = {
   prep: (params) => (params.get('job') ? section(params.get('job'), 'prep') : params.get('view') === 'companies' && '#applications'),
 }
 
-export function redirect() {
+// Settings opens over the current view, so it lives in the history entry's state and the address stays the view's own. An
+// address naming it (#settings/ai) gives way to the view it was followed from, or to Today on a fresh load
+export const settingsOf = () => history.state?.settings
+const sectionIn = (hash) => hash.match(/^#settings(?:\/([^?]*))?/)?.[1] ?? ''
+export function openSettings(section = '') {
+  history[settingsOf() === undefined ? 'pushState' : 'replaceState']({ ...history.state, settings: section }, '')
+  dispatchEvent(new Event('settings'))
+}
+export function closeSettings() {
+  if (!history.state.landed) return history.back()
+  history.replaceState(null, '')
+  dispatchEvent(new Event('settings'))
+}
+addEventListener('click', (event) => {
+  const link = event.target.closest?.('a[href^="#settings"]')
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  openSettings(sectionIn(link.hash))
+})
+
+export function redirect(event) {
+  if (location.hash.startsWith('#settings'))
+    history.replaceState({ settings: sectionIn(location.hash), landed: !event }, '', event ? event.oldURL : '#today')
   const old = location.hash.match(/^#(roles|pipeline|insights)(?=$|[?/])/)
   if (old) history.replaceState(history.state, '', '#' + moved[old[1]] + location.hash.slice(old[0].length))
   const [, name, query] = location.hash.match(/^#(people|prep)(?:\?(.*))?$/) ?? []

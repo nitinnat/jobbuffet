@@ -22,6 +22,7 @@ const ties = {
 }
 const kinds = { engineer: 'Engineer', manager: 'Manager', recruiter: 'Recruiter', other: 'Other role' }
 const groups = [
+  ['known', 'Already connected'],
   ['team', 'On the team'],
   ['colleague', 'Former colleagues'],
   ['alumni', 'Alumni'],
@@ -332,8 +333,8 @@ function Plan({ role, onOutcome }) {
         <div className="mt-3 rounded-xl bg-page px-4 py-6 text-center">
           <p className="font-semibold">No one picked to ask at {role.company} yet</p>
           <p className="mx-auto mt-1 max-w-[46ch] text-[12.5px] text-muted">
-            {role.nearby.length ? 'Add people you know from the list above, or open' : 'Open'} a search in Find people, then send the results here with the bookmark, or
-            paste a profile link. Each person is ranked for this role.
+            {role.nearby.length ? 'Add people you know from the list above, or open' : 'Open'} a search in Find people, then paste
+            their profile links under Add people. Each person is ranked for this role.
           </p>
         </div>
       ) : winner ? (
@@ -447,29 +448,16 @@ function Capture({ role, onAdd }) {
   const picked = (found ?? []).filter((_, index) => chosen.has(index))
   return (
     <Card>
-      <h3 className="text-[14px] font-semibold">Send people here</h3>
-      <p className="mt-1 text-[12.5px] text-muted">
-        Drag this to your bookmarks bar. On a LinkedIn people search or a company’s People page, click it: the names, headlines and profile links you can see open here
-        to confirm.
-      </p>
-      <a
-        ref={(node) => node?.setAttribute('href', bookmarklet(location.origin))}
-        draggable
-        onClick={(event) => event.preventDefault()}
-        className="mt-2.5 inline-flex cursor-grab items-center gap-2 rounded-full bg-white px-3 py-1.5 font-semibold text-ink shadow-card active:cursor-grabbing"
-      >
-        <i className="size-2 rounded-full bg-ink" />
-        People to Jobbuffet
-      </a>
+      <h3 className="text-[14px] font-semibold">Add people</h3>
       <form
-        className="mt-4 border-t border-line pt-4"
+        className="mt-2"
         onSubmit={(event) => {
           event.preventDefault()
           onAdd(picked, 'paste').then((ok) => ok && setText(''))
         }}
       >
         <label className="block text-[12px] font-medium text-muted">
-          Or paste profiles
+          Paste names or profile links
           <textarea
             value={text}
             rows={3}
@@ -494,6 +482,29 @@ function Capture({ role, onAdd }) {
           </div>
         )}
       </form>
+      <details className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted">
+        <summary className="cursor-pointer font-medium hover:text-ink">Use a bookmark instead</summary>
+        <p className="mt-2">
+          Drag this to your bookmarks bar. On a LinkedIn people search or a company’s People page, click it: the names, headlines and profile links you can see open
+          here to confirm.
+        </p>
+        <a
+          ref={(node) => node?.setAttribute('href', bookmarklet(location.origin))}
+          draggable
+          onClick={(event) => event.preventDefault()}
+          className="mt-2.5 inline-flex cursor-grab items-center gap-2 rounded-full bg-white px-3 py-1.5 font-semibold text-ink shadow-card active:cursor-grabbing"
+        >
+          <i className="size-2 rounded-full bg-ink" />
+          People to Jobbuffet
+        </a>
+        <p className="mt-2.5">
+          LinkedIn{' '}
+          <a href="https://www.linkedin.com/help/linkedin/answer/a1341387" target="_blank" rel="noopener noreferrer" className={link}>
+            doesn’t allow tools that copy its pages
+          </a>{' '}
+          and can restrict accounts that use them, so using this is your call.
+        </p>
+      </details>
       <p className="sr-only" role="status">
         {found && `${plural(found.length, 'person')} found in the pasted text`}
       </p>
@@ -524,7 +535,7 @@ function Network({ role, onImported }) {
       <p className="mt-1 text-[12.5px] text-muted">
         {network
           ? `${network.connections.toLocaleString('en-US')} connections and ${network.messages.toLocaleString('en-US')} conversations mark who you know and who you have messaged. Only names, profile links and dates are kept, on this computer.`
-          : 'Request your data on LinkedIn (Settings, Data privacy, Get a copy of your data), then choose the zip or its Connections.csv and messages.csv. Only names, profile links and dates are kept, on this computer.'}
+          : 'LinkedIn can send you a file of your connections (Settings & Privacy, Data privacy, Get a copy of your data). Pick Connections and Messages, and when the email comes, choose the zip here. Only names, profile links and dates are kept, on this computer.'}
       </p>
       <label className={`${quiet} mt-3 inline-flex cursor-pointer items-center gap-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink`}>
         {state?.busy ? 'Importing…' : network ? 'Import a newer export' : 'Choose the export'}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { get, post, useVoice } from '../api'
 import Modal, { Close, Notice } from '../Modal'
 import { Button, Chip, Label } from '../ui/bento'
+import { openSettings } from '../routes'
 import { context, send, slug } from './commands'
 import { useRecorder } from './recorder'
 
@@ -239,7 +240,7 @@ export default function Talk({ tab }) {
     const { handler, slots } = found
     if (handler === 'today.read') return today()
     if (handler === 'nav') return (close(), (location.hash = '#' + slug(slots.tab)))
-    if (handler === 'settings.open') return (close(), (location.hash = `#settings${slots.section ? '/' + slots.section : ''}`))
+    if (handler === 'settings.open') return (close(), openSettings(slots.section))
     if (handler === 'company.open') return (close(), (location.hash = `#companies/${encodeURIComponent(slots.company.key)}`))
     go(where[handler](slots, tab), found)
   }

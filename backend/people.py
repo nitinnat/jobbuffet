@@ -450,6 +450,7 @@ def searches(company, read, background_):
     url = lambda keywords, near=True: referrals.people + urlencode(dict(keywords=keywords, **(dict(network='["F","S"]') if near else {})))
     head = quoted(company)
     links = [
+        dict(group='known', label=f'Your connections at {company}', note='1st degree', url=referrals.people + urlencode(dict(keywords=head, network='["F"]'))),
         dict(group='team', label='Engineers on the team', note='1st and 2nd degree',
              url=url(f'{head}{topic} (engineer OR developer)')),
         dict(group='team', label='Tech leads and staff engineers', note='1st and 2nd degree',

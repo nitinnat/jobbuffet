@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { post, reloadVoice, useResource, useVoice } from '../api'
 import { input, Notice } from '../Modal'
+import { settingsOf } from '../routes'
 import { Segmented } from '../ui'
 import { combo, defaultKeys, keyName, saveVoiceKeys, voiceKeys } from './recorder'
 import { Tile, button } from '../ui/bento'
@@ -58,7 +59,7 @@ export default function VoiceSettings() {
   const loaded = Boolean(voice && data)
   // the cards above load at their own pace, so the link from a field keeps the card in view until they settle
   useEffect(() => {
-    if (!loaded || location.hash !== '#settings/voice') return
+    if (!loaded || settingsOf() !== 'voice') return
     const observer = new ResizeObserver(() => card.current.scrollIntoView({ block: 'start' }))
     observer.observe(document.body)
     const timer = setTimeout(() => observer.disconnect(), 3000)
@@ -89,12 +90,12 @@ export default function VoiceSettings() {
   }
 
   if (!voice || !data)
-    return settings.error ? null : <div ref={card} aria-busy="true" aria-label="Loading voice settings" className="skeleton h-56 rounded-[20px] lg:col-span-2" />
+    return settings.error ? null : <div ref={card} aria-busy="true" aria-label="Loading voice settings" className="skeleton h-56 rounded-[20px]" />
 
   const [status, dot] = states[voice.state]
   const installed = voice.state === 'ready' || voice.state === 'loaded'
   return (
-    <Tile className="scroll-mt-4 lg:col-span-2" aria-labelledby="voice-title" ref={card}>
+    <Tile className="scroll-mt-4" aria-labelledby="voice-title" ref={card}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
           <h2 id="voice-title" className="text-heading font-black tracking-[-0.03em]">

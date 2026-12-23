@@ -6,6 +6,10 @@ export async function get(path) {
   return response.json()
 }
 
+// how many writes this page has made; Settings compares it to tell whether the view underneath is out of date
+let writes = 0
+export const written = () => writes
+
 export async function post(path, body) {
   const response = await fetch(path, {
     method: 'POST',
@@ -18,6 +22,7 @@ export async function post(path, body) {
     if (body?.error === 'demo') dispatchEvent(new Event('demo-write'))
     throw Object.assign(Error(`${path} ${response.status}`), { status: response.status, body })
   }
+  writes += 1
   return response.status === 204 ? null : response.json()
 }
 
@@ -35,7 +40,11 @@ export function useResource(path) {
     setState({ loading: true })
     reload()
   }, [reload])
-  useEffect(() => void reload(), [reload])
+  useEffect(() => {
+    reload()
+    addEventListener('refresh', reload)
+    return () => removeEventListener('refresh', reload)
+  }, [reload])
   return { ...state, reload, retry }
 }
 
@@ -92,7 +101,7 @@ export async function importNetwork(files) {
       method: 'POST',
       headers: { 'Content-Type': file.name.toLowerCase().endsWith('.zip') ? 'application/zip' : 'text/csv' },
       body: file,
-    }).then((response) => (response.ok ? response.json() : response.json().then((body) => Promise.reject(body?.error ?? 'Couldn’t import that file.'))))
+    }).then((response) => (response.ok ? (writes++, response.json()) : response.json().then((body) => Promise.reject(body?.error ?? 'Couldn’t import that file.'))))
   return summary
 }
 

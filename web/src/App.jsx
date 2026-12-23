@@ -1,6 +1,7 @@
 import icon from './brand/icon.svg'
+import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { switchDemo, useProfile, useSetup } from './api'
+import { switchDemo, useProfile, useSetup, written } from './api'
 import Setup from './Setup'
 import Role from './Role'
 import { zone } from './stages'
@@ -9,7 +10,7 @@ import Today from './Today'
 import { Card } from './ui'
 import Dictation from './voice/Dictation'
 import useWide from './useWide'
-import { destinationOf, destinations, hrefOf, viewOf } from './routes'
+import { closeSettings, destinationOf, destinations, hrefOf, settingsOf, viewOf } from './routes'
 import { Segmented } from './ui/bento'
 
 const pages = {
@@ -82,14 +83,17 @@ function Demo({ leave }) {
         <span>A fictional person’s search. Read-only: nothing you change is saved.</span>
         {leave && exit('Leave the demo')}
       </div>
-      <div role="status" className="pointer-events-none fixed inset-x-0 top-3 z-30 flex justify-center px-4 print:hidden">
-        {refused > 0 && (
-          <p className="pointer-events-auto flex animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-ink px-5 py-2.5 text-white shadow-[0_16px_40px_-12px_#000a]">
-            Demo is read-only, so this wasn’t saved.
-            {leave && exit('Set up your own search')}
-          </p>
-        )}
-      </div>
+      {createPortal(
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-3 z-30 flex justify-center px-4 print:hidden">
+          {refused > 0 && (
+            <p className="pointer-events-auto flex animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-ink px-5 py-2.5 text-white shadow-[0_16px_40px_-12px_#000a]">
+              Demo is read-only, so this wasn’t saved.
+              {leave && exit('Set up your own search')}
+            </p>
+          )}
+        </div>,
+        [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body,
+      )}
     </>
   )
 }
@@ -150,8 +154,9 @@ export default function App() {
   useProfile()
   const [skipped, setSkipped] = useState(() => Boolean(sessionStorage.getItem('setup-skipped')))
   const wizard = view === 'Setup' || (view === 'Today' && setup?.needed && !skipped)
-  const View = views[view]
+  const { [view]: View, Settings } = views
   const place = destinationOf(view)
+  const [settings, setSettings] = useState(settingsOf)
   const main = useRef(null)
   // a role opens over the view it came from: a page from 640px and a sheet on a phone
   const closeRole = () => (opened ? history.back() : (location.hash = hrefOf(view)))
@@ -180,6 +185,21 @@ export default function App() {
     }
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
+  }, [])
+
+  useEffect(() => {
+    let before = settingsOf() === undefined ? null : written()
+    const sync = () => {
+      const section = settingsOf()
+      if (section !== undefined) before ??= written()
+      else if (before !== null) {
+        if (written() > before) dispatchEvent(new Event('refresh'))
+        before = null
+      }
+      setSettings(section)
+    }
+    for (const name of ['settings', 'popstate', 'hashchange']) addEventListener(name, sync)
+    return () => ['settings', 'popstate', 'hashchange'].forEach((name) => removeEventListener(name, sync))
   }, [])
 
   return (
@@ -215,8 +235,8 @@ export default function App() {
           <a
             href="#settings"
             aria-label="Settings"
-            aria-current={view === 'Settings' ? 'page' : undefined}
-            className={`flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-ink/[0.06] hover:text-ink ${view === 'Settings' ? 'bg-decide text-progress' : ''}`}
+            aria-haspopup="dialog"
+            className={`flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-ink/[0.06] hover:text-ink ${settings === undefined ? '' : 'bg-decide text-progress'}`}
           >
             <Gear />
           </a>
@@ -248,6 +268,11 @@ export default function App() {
         )}
       </main>
       {role && !wizard && !wide && <Role key={role} id={decodeURIComponent(role)} onClose={closeRole} />}
+      {settings !== undefined && (
+        <Suspense>
+          <Settings section={settings} />
+        </Suspense>
+      )}
       {!wizard && <Dock view={view} />}
       <Dictation />
     </div>

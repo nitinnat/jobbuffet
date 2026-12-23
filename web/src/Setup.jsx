@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { get, importNetwork, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
+import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
+import LinkedInImport from './LinkedInImport'
 import { input, Notice, primary, quiet } from './Modal'
 import { Card, chip, Segmented } from './ui'
 
@@ -294,7 +295,8 @@ function Ai({ back, next }) {
     <form onSubmit={save}>
       <h1 className={heading}>AI provider</h1>
       <p className="mt-2 max-w-[60ch] text-muted">
-        Optional. A provider you allow receives your résumé facts and postings when a feature asks it to. The AI fit read of new postings
+        Optional. Finding and ranking jobs works without AI: the app reads public company job boards and scores each role with set rules.
+        A provider you allow receives your résumé facts and postings when a feature asks it to. The AI fit read of new postings
         stays off until you turn it on in Settings.
       </p>
       <div role="radiogroup" aria-label="AI provider" className="mt-5 flex flex-col gap-2">
@@ -486,43 +488,16 @@ function Resume({ name, back, next }) {
 }
 
 function LinkedIn({ back, next }) {
-  const [state, setState] = useState(null)
-  async function upload(files) {
-    setState({ busy: true })
-    try {
-      setState({ done: await importNetwork(files) })
-    } catch (error) {
-      setState({ error: typeof error === 'string' ? error : 'Couldn’t import that file.' })
-    }
-  }
+  const [imported, setImported] = useState(false)
   return (
     <>
       <h1 className={heading}>Your LinkedIn network</h1>
       <p className="mt-2 max-w-[60ch] text-muted">
-        Optional. On LinkedIn: Settings, Data privacy, Get a copy of your data, then choose the zip or its Connections.csv and messages.csv. It
-        stays on this computer. Since December 20, 2026 LinkedIn leaves out where people work, so a newer export marks who you know and have
-        messaged but can’t list them by company. An older one can.
+        Optional. LinkedIn can send you a file of your connections, and the app uses it to mark people you already know. The file stays on this
+        computer.
       </p>
-      <label className={`${quiet} mt-5 inline-flex cursor-pointer items-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink`}>
-        {state?.busy ? 'Importing…' : state?.done ? 'Import another file' : 'Choose the export'}
-        <input
-          type="file"
-          multiple
-          accept=".zip,.csv"
-          disabled={state?.busy}
-          onChange={(event) => event.target.files.length && upload([...event.target.files])}
-          className="sr-only"
-        />
-      </label>
-      {state?.done && (
-        <p role="status" className="mt-3">
-          Imported {state.done.connections.toLocaleString('en-US')} connections and {state.done.messages.toLocaleString('en-US')} conversations.
-        </p>
-      )}
-      <div className="mt-3 empty:hidden">
-        <Notice>{state?.error}</Notice>
-      </div>
-      <Footer back={back} next={next} label={state?.done ? 'Continue' : 'Skip'} />
+      <LinkedInImport onImported={() => setImported(true)} />
+      <Footer back={back} next={next} label={imported ? 'Continue' : 'Skip'} />
     </>
   )
 }

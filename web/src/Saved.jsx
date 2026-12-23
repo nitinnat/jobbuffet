@@ -7,7 +7,10 @@ export function useQueue() {
   return (run) => (tail.current = tail.current.catch(() => {}).then(run))
 }
 
-// asks before leaving with changes that are not saved, by an in-app link or by closing the tab
+// whether a window may close: false when something in it is not saved and the user chose to stay
+export const mayLeave = () => dispatchEvent(new Event('leaving', { cancelable: true }))
+
+// asks before leaving with changes that are not saved, by an in-app link, by closing Settings or by closing the tab
 export function useLeaveGuard(dirty, message = 'You have changes that are not saved. Leave anyway?') {
   useEffect(() => {
     if (!dirty) return
@@ -19,10 +22,13 @@ export function useLeaveGuard(dirty, message = 'You have changes that are not sa
         event.stopPropagation()
       }
     }
+    const leaving = (event) => !confirm(message) && event.preventDefault()
     addEventListener('beforeunload', unload)
+    addEventListener('leaving', leaving)
     document.addEventListener('click', click, true)
     return () => {
       removeEventListener('beforeunload', unload)
+      removeEventListener('leaving', leaving)
       document.removeEventListener('click', click, true)
     }
   }, [dirty, message])

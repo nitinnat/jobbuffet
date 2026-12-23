@@ -56,7 +56,7 @@ export default function Sources() {
 
   if (feed.loading)
     return (
-      <Tile aria-busy="true" aria-label="Loading sources" className="lg:col-span-2">
+      <Tile aria-busy="true" aria-label="Loading sources">
         <div className="skeleton h-5 w-24" />
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           {[0, 1, 2].map((tile) => (
@@ -68,7 +68,7 @@ export default function Sources() {
     )
   if (feed.error)
     return (
-      <Tile className="lg:col-span-2">
+      <Tile>
         <Failure what="the sources" retry={feed.retry} />
       </Tile>
     )
@@ -80,7 +80,7 @@ export default function Sources() {
   const due = nextScan && minutes(now, nextScan)
 
   return (
-    <Tile className="lg:col-span-2" aria-labelledby="sources-title">
+    <Tile aria-labelledby="sources-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
           <h2 id="sources-title" className="text-heading font-black tracking-[-0.03em]">

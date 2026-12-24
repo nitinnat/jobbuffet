@@ -112,7 +112,7 @@ async function main() {
     await press('Continue')
     await step(name)
   }
-  await press('Start blank later')
+  await press('Skip for now')
   await step('Your LinkedIn network')
   await press('Skip')
   await press('Go to Today')

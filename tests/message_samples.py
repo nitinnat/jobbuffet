@@ -1,5 +1,5 @@
-"""Invented messages with the kind each should read as. `first` was written before the rules in backend/messages.py and
-`second` after them. A sample may also state what its action should hold: at and zone, or due (None: left for the user)."""
+"""Invented messages with the kind each should read as. `first` was written before the rules in backend/messages.py,
+`second` after them and `third` after they were tuned on the first two. A sample may also state what its action should hold: at and zone, or due (None: left for the user)."""
 
 received = '2026-12-16T15:00:00+00:00'  # a Wednesday
 
@@ -605,4 +605,142 @@ Hi Ada, we've decided to move forward with you. More soon!
 
 Priya
 """, sender='Priya Raman <priya@trey.example>', subject='Re: Trey Research'),
+]
+
+
+third = [
+    sample('t_rejection_timing', 'rejection', """
+Hi Ada,
+
+Thanks for your time on Thursday. Marcus and I talked it over and we don't think the timing is right, as we need someone who has already run a forecasting platform at this scale. I'm sorry I don't have better news.
+
+Elena
+""", sender='Elena Brooks <elena@litware.example>', subject='Re: Litware onsite'),
+    sample('t_rejection_lever', 'rejection', """
+Ada,
+
+Thank you for giving us the opportunity to learn about your skills and accomplishments. We have carefully reviewed your application for Senior ML Platform Engineer and will not be moving ahead at this time. We hope you will consider applying for future roles.
+
+Proseware
+""", sender='Proseware <no-reply@hire.lever.example>', subject='Your application to Proseware'),
+    sample('t_rejection_workday_requisition', 'rejection', """
+Dear Ada Example,
+
+Requisition R-22018, Software Engineer, Search Infrastructure
+
+After reviewing all applicants, the hiring team has selected a candidate whose qualifications more closely meet the requirements. Your profile will remain active in our system.
+
+Tailspin Toys
+""", sender='tailspin@myworkday.example', subject='Your application status'),
+    sample('t_rejection_agency', 'rejection', """
+Hi Ada, heard back from the client. They liked you but they're going ahead with an internal candidate. I'll keep looking for you.
+
+Rahul
+""", sender='Rahul Verma <rahul@brightpath.example>', subject='RE: Founding AI Engineer'),
+    sample('t_rejection_sponsorship', 'rejection', """
+Hello Ada, thank you for applying. Unfortunately this position does not offer visa sponsorship, so we cannot proceed with your application.
+
+Adatum Talent
+""", sender='no-reply@ashby.example', subject='Adatum application'),
+    sample('t_confirmation_ashby', 'confirmation', """
+Hi Ada,
+
+Thanks for your interest in Litware! This is a confirmation that we've got your application for Staff Machine Learning Engineer, Forecasting. We read each one and aim to reply within ten days. Unfortunately, because of the number of applicants, we can only contact people we'd like to interview.
+""", sender='Litware Hiring Team <no-reply@ashby.example>', subject='Thanks for applying to Litware!'),
+    sample('t_confirmation_referral', 'confirmation', """
+Dear Ada, you were referred by an employee and your application is now under review for Senior Software Engineer, Retrieval. No action is needed from you.
+""", sender='Coho Winery <no-reply@greenhouse.example>', subject='Coho Winery application'),
+    sample('t_interview_loop', 'interview', """
+Hi Ada,
+
+Your interview loop is all set for Tuesday, January 12:
+10:00 - 10:45 AM ET Coding with Priya Raman
+11:00 - 11:45 AM ET System design with Marcus Bell
+
+See you then!
+Grace
+""", sender='Grace Kim <grace@fabrikam.example>', subject='Fabrikam onsite schedule', at=None),
+    sample('t_interview_call_booked', 'interview', """
+You're booked with Kim Novak, Adatum.
+
+Intro call
+Thursday, December 17, 2026
+4:00pm - 4:30pm (Eastern Time)
+""", sender='Scheduling <notifications@calendly.example>', subject='Confirmed: Intro call with Kim Novak', at='2026-12-17T16:00', zone='America/New_York'),
+    sample('t_interview_works', 'interview', """
+Hey Ada, 11am PT on Friday works on our end for the system design round. Sending an invite now.
+
+Owen
+""", sender='Owen Clarke <owen@trey.example>', subject='Re: scheduling', at='2026-12-18T11:00', zone='America/Los_Angeles'),
+    sample('t_interview_running_late', 'interview', """
+Hi Ada, Marcus has a conflict. Any chance we could switch the interview to 4pm tomorrow, same link?
+
+Elena
+""", sender='Elena Brooks <elena@woodgrove.example>', subject='Re: Interview confirmation', at=None),
+    sample('t_interview_nonnative', 'interview', """
+Dear Ada, thank you for your application. We found your profile very interesting and we want to invite you for a talk in our office on 14.01.2027 at 10:00. Please confirm if the date is ok.
+
+Sabine Vogel
+Lucerne Publishing
+""", sender='Sabine Vogel <s.vogel@lucerne.example>', subject='Invitation'),
+    sample('t_assessment_portal', 'assessment', """
+Hello Ada, Contoso is moving you to the skills assessment stage. Log in to the portal to begin. The assessment closes on January 3 at 11:59 PM.
+""", sender='Contoso <no-reply@testgorilla.example>', subject='Action required', due='2027-01-03'),
+    sample('t_assessment_pairing', 'assessment', """
+Hi Ada! Before we schedule your onsite, we ask everyone to finish a short coding exercise. Here's the repo. No rush, but ideally have it back to us by Monday.
+
+Jo
+""", sender='Jo Park <jo@quillpoint.example>', subject='Next step', due='2026-12-21'),
+    sample('t_offer_plain', 'offer', """
+Hi Ada, great news. We'd like you to join us as a Senior Data Engineer. Compensation: $185,000 base, 15% bonus. Let us know by Tuesday, December 22 whether you accept.
+
+Lena
+""", sender='Lena Ortiz <lena@lucerne.example>', subject='Lucerne Publishing', due='2026-12-22'),
+    sample('t_offer_docusign', 'offer', """
+Dana Whitfield sent you a document to review and sign.
+
+Contoso Offer Letter - Ada Example.pdf
+""", sender='eSignature <notifications@esign.example>', subject='Please sign: Contoso Offer Letter'),
+    sample('t_reply_thanks', 'reply', """
+Thanks Ada, received. I'll share it with Marcus and come back to you.
+
+Elena
+""", sender='Elena Brooks <elena@litware.example>', subject='Re: References'),
+    sample('t_reply_question', 'reply', """
+Hi Ada, one more thing: are you able to relocate to Seattle, or would you need to stay remote?
+
+Kim
+""", sender='Kim Novak <kim@adatum.example>', subject='Re: Adatum'),
+    sample('t_pitch_no_company', 'pitch', """
+Hi Ada, would you consider a move? A well-funded AI company I'm working with needs a Staff Engineer to lead retrieval. Up to $300k. Happy to share details over the phone.
+
+Lena Ortiz, Summit Talent Partners
+"""),
+    sample('t_pitch_referral_event', 'pitch', """
+Hi Ada, we're hosting a small dinner for search engineers on January 14 and we also have a few open roles at Trey Research, including Senior Software Engineer, Search. Keen to join?
+
+Priya
+""", sender='Priya Raman <priya@trey.example>', subject='Dinner and open roles'),
+    sample('t_other_social', 'other', "Congrats on five years of building things! Hope all is well with you and the family.", sender='Ana Ruiz <ana@mail.example>'),
+    sample('t_other_marketing', 'other', """
+Ace your next interview! Our new course covers system design, behavioral questions and negotiating your offer. 40% off until Friday.
+
+Unsubscribe
+""", sender='Career Course <hello@course.example>', subject='Get the offer you deserve'),
+    sample('t_unsure_pause', 'unsure', """
+Hi Ada, hiring for this team is paused until the new year, so your interview won't be scheduled just yet. I'll let you know.
+
+Noor
+""", sender='Noor Haddad <noor@proseware.example>', subject='Re: next steps'),
+    sample('t_quoted_rejection_only_below', 'reply', """
+Hi Ada, thanks for your note, happy to give feedback. The panel wanted to see more depth on evaluation.
+
+Tom
+
+On Mon, Dec 14, 2026 at 3:02 PM Ada Example <ada@example.com> wrote:
+> Thanks for letting me know. Could you share any feedback?
+>
+> On Mon, Dec 14, 2026 at 1:10 PM Tom Becker <tom@alpine.example> wrote:
+>> We've decided to move forward with other candidates.
+""", sender='Tom Becker <tom@alpine.example>', subject='Re: Your application'),
 ]

@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { parseArgs } = require('node:util')
 const { chromium } = require('playwright-core')
+const forms = require('./smoke-forms')
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { voice: { type: 'string' }, sandbox: { type: 'string' } } })
 const executable = path.resolve(positionals[0])
@@ -66,7 +67,7 @@ function quit(pid) {
 
 async function launch(ready = own) {
   const began = Date.now()
-  const flags = ['--remote-debugging-port=9333', '--use-fake-device-for-media-stream', ...(values.sandbox === 'off' ? ['--no-sandbox'] : [])]
+  const flags = ['--remote-debugging-port=9333', '--use-fake-device-for-media-stream', ...forms.flags, ...(values.sandbox === 'off' ? ['--no-sandbox'] : [])]
   const app = mac ? spawn('open', ['-n', '-a', folder, '--args', ...flags], { stdio: 'inherit' }) : spawn(executable, flags, { stdio: 'inherit' })
   const browser = await until('the window', () => chromium.connectOverCDP('http://127.0.0.1:9333'))
   const page = await until('a page', () => browser.contexts()[0].pages()[0])
@@ -75,13 +76,13 @@ async function launch(ready = own) {
   await page.getByRole('link', { name: 'Jobbuffet' }).waitFor()
   report('page ready after', Date.now() - began, 'ms')
   const pid = mac ? Number.parseInt(processes().find((line) => line.includes(`${executable} --`))) : app.pid
-  return { pid, page, origin: new URL(page.url()).origin }
+  return { pid, page, browser, origin: new URL(page.url()).origin }
 }
 
 async function main() {
   if (await running()) throw Error('a Jobbuffet already runs at localhost:8741')
   fs.mkdirSync(shots, { recursive: true })
-  const { pid, page, origin } = await launch()
+  const { pid, page, browser, origin } = await launch()
   const get = (url) => fetch(origin + url).then((response) => response.json())
   const post = (url, item, type = 'application/json') =>
     fetch(origin + url, { method: 'POST', headers: { Origin: origin, 'Content-Type': type }, body: type === 'application/json' ? JSON.stringify(item) : item }).then((response) => response.json())
@@ -143,6 +144,8 @@ async function main() {
   await until('the wizard ending', async () => !(await get('/setup')).needed && (await get('/profile')).profile.name === 'Sam Example')
   await page.screenshot({ path: path.join(shots, 'wizard.png') })
   report('wizard finished')
+
+  await forms.check({ page, browser, origin, get, post, until, report, shots })
 
   const asked = Date.now()
   quit(pid)

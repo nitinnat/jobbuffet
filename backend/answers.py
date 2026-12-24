@@ -173,6 +173,19 @@ def current(job, number):
     return next(iter(db.rows('answer_drafts', 'WHERE _id = ? AND key = ?', job['id'], key(job, number))), dict(drafts={}, model=None, at=None))
 
 
+def edits(job):
+    return {row['kind']: row['text'] for row in db.rows('answer_edits', 'WHERE _id = ?', job['id'])}
+
+
+def written(job):
+    """Each answer this role has, and whether the user wrote or changed it."""
+    if not resume.versions():
+        return {}
+    mine = edits(job)
+    found = current(job, resume.latest())['drafts'] | mine
+    return {kind: (text, kind in mine) for kind, text in found.items() if text.strip()}
+
+
 def build(job, generate=False):
     number = resume.latest()
     doc = resume.read(number)['document']
@@ -183,12 +196,12 @@ def build(job, generate=False):
             work[job['id']] = dict(state='running')
             Thread(target=run, args=(job, doc, number), daemon=True, name='answers').start()
         task = work.get(job['id'], {})
-    edits = {row['kind']: row['text'] for row in db.rows('answer_edits', 'WHERE _id = ?', job['id'])}
+    mine = edits(job)
     items = []
     for kind, (question, hint, least, most) in questions.items():
-        value = edits.get(kind, stored['drafts'].get(kind, ''))
+        value = mine.get(kind, stored['drafts'].get(kind, ''))
         items.append(dict(kind=kind, question=question, hint=hint, least=least, limit=most, draft=stored['drafts'].get(kind),
-                          text=value, edited=kind in edits, gate=gate(kind, value, job, doc) if value.strip() else None))
+                          text=value, edited=kind in mine, gate=gate(kind, value, job, doc) if value.strip() else None))
     return dict(llm=llm.usable(), posting=text, drafting=task.get('state') == 'running', error=task.get('error'),
                 master=number, model=stored['model'], at=stored['at'], outline=outline(job, doc), answers=items)
 

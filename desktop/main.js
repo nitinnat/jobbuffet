@@ -1,9 +1,11 @@
 const { app, BrowserWindow, Menu, dialog, net: web, session, shell, systemPreferences } = require('electron')
 const { execFile, spawn } = require('node:child_process')
+const dns = require('node:dns')
 const fs = require('node:fs')
 const net = require('node:net')
 const path = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
+const browser = require('./browser')
 
 const mac = process.platform === 'darwin'
 const windows = process.platform === 'win32'
@@ -46,7 +48,8 @@ let leave = null
 const choice = { port: 8741, ...(fs.existsSync(choiceFile) && JSON.parse(fs.readFileSync(choiceFile, 'utf8'))) }
 
 // the page keeps the address the browser uses, and it can only lead to this computer's 127.0.0.1, where Docker publishes
-app.commandLine.appendSwitch('host-resolver-rules', 'MAP localhost 127.0.0.1')
+app.commandLine.appendSwitch('host-resolver-rules', [app.commandLine.getSwitchValue('host-resolver-rules'), 'MAP localhost 127.0.0.1'].filter(Boolean).join(','))
+dns.setDefaultResultOrder('ipv4first')
 
 // an app opened from Finder or a Linux menu gets a bare PATH, so Codex is looked for where the user's own terminal would find it
 const searchPath = new Promise((resolve) => {
@@ -118,6 +121,10 @@ function fail() {
   app.quit()
 }
 
+const unsaved = () =>
+  dialog.showMessageBoxSync(window, { message: 'Leave without saving?', detail: 'Your changes will be lost.', buttons: ['Leave', 'Stay'], cancelId: 1 }) === 0
+const applying = browser({ window: () => window, origin: () => origin, unsaved })
+
 // closing stdin asks the server to finish what it is writing and stop
 function stop() {
   const child = server
@@ -173,7 +180,12 @@ async function load() {
 }
 
 // false when the user stays on the page because of unsaved changes
-function show(name) {
+async function show(name) {
+  // leaving the page closes the application form that is open over it
+  if (applying.open() && !unsaved()) {
+    menu()
+    return false
+  }
   screen = name
   reloading = false
   window.loadURL(`${html(screens[name]())}#${name}`).catch(() => {})
@@ -210,7 +222,7 @@ async function join(port) {
         remember('shared', port)
         await load()
       } else if (!screen && !window.webContents.isLoadingMainFrame()) {
-        reloading = serving !== null && serving !== found.started
+        reloading = serving !== null && serving !== found.started && !applying.open()
         serving = found.started
         if (reloading) window.reload()
       }
@@ -286,7 +298,7 @@ function open() {
     backgroundColor: '#f1f1ee',
     autoHideMenuBar: true,
     // elsewhere Chromium downloads its spelling dictionaries from Google
-    webPreferences: { spellcheck: mac },
+    webPreferences: { spellcheck: mac, preload: path.join(__dirname, 'preload.js') },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
     outside(url)
@@ -314,12 +326,13 @@ function open() {
   window.webContents.on('will-prevent-unload', (event) => {
     // a server that came back never costs the user what they typed
     if (reloading) return (reloading = false)
-    const choice = dialog.showMessageBoxSync(window, { message: 'Leave without saving?', detail: 'Your changes will be lost.', buttons: ['Leave', 'Stay'], cancelId: 1 })
-    if (choice === 0) return event.preventDefault()
+    if (unsaved()) return event.preventDefault()
     screen = null
     menu()
     leave?.(false)
   })
+  window.on('closed', () => applying.close())
+  window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => isMainFrame && !isSameDocument && applying.close())
 }
 
 function permissions() {

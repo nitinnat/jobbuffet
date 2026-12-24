@@ -109,8 +109,11 @@ class Answers(Http):
     def test_follow_up_days_set_the_reminder_schedule(self):
         for days in [0, 31, 2.5, '7', True]:
             self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=days))[0], 422, days)
-        self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=4))[0], 204)
+        for names in ('goal', ['goal', 'other'], [1]):
+            self.assertEqual(self.call('POST', '/preferences', dict(version=0, extras=names))[0], 422, names)
+        self.assertEqual(self.call('POST', '/preferences', dict(version=0, followUpDays=4, extras=['goal']))[0], 204)
         self.assertEqual(db.document('preferences')['followUpDays'], 4)
+        self.assertEqual(db.document('preferences')['extras'], ['goal'])
         self.assertEqual(pipeline.spacing(), (4, 8))
 
 

@@ -14,6 +14,15 @@ export function upcoming(leads) {
     .sort((a, b) => a.round.at.localeCompare(b.round.at))
 }
 
+// rounds held in the last two weeks whose outcome nobody has logged
+export function unlogged(leads) {
+  const now = new Date()
+  const [from, to] = [local(new Date(now - 14 * 864e5)), local(new Date(new Date().setHours(0, 0, 0, 0)))]
+  return (leads ?? [])
+    .filter((lead) => lead.stage !== 'Closed')
+    .flatMap((lead) => (lead.interviews ?? []).filter((round) => round.at >= from && round.at < to && round.outcome === 'pending').map((round) => ({ lead, round })))
+}
+
 function RoundForm({ round, onSave, onCancel }) {
   return (
     <form

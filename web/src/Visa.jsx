@@ -117,9 +117,6 @@ export function AskTile({ className, onDone }) {
     <Card tone="bg-[#dcebf3]" className={`flex flex-col ${className}`}>
       <h2 className="text-[14px] font-medium text-muted">Work authorization</h2>
       <b className="mt-2 block text-[22px] leading-[1.25] font-bold tracking-[-0.02em]">Not set</b>
-      <p className="mt-2 text-[12px] text-[#2f4c5c]">
-        Roles rank as if you need no sponsorship: nothing is filtered or marked down for it. If you need sponsorship, choose your status in Settings.
-      </p>
       <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-muted">
         <a href="#settings" className="rounded-md transition-colors hover:text-ink">
           Choose in Settings

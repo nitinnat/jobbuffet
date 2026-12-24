@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react'
 import { undoWindow, useVerdicts, verbs } from './actions'
-import { useResource } from './api'
+import { useExtra, useResource } from './api'
 import FocusCard, { DeckFailure, DeckMessage, DeckSkeleton } from './FocusCard'
-import ComingUp from './ComingUp'
 import Flow from './Flow'
 import FollowUps from './FollowUps'
-import { upcoming } from './Interviews'
 import Plan, { Shortcuts, sprintList, usePlan } from './Plan'
 import Queue from './Queue'
 import Tailor from './Tailor'
 import Tiles from './Tiles'
 import Toasts from './Toast'
-import { rounds } from './stages'
 import { number } from './terms'
-import { BigNumber, Button, Label, Tile } from './ui/bento'
+import { Button, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
 const deckButton = 'mt-5 bg-white text-card-from hover:bg-white/90'
-const weekday = (at) => new Date(at).toLocaleDateString('en-US', { weekday: 'short' })
-const time = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
 export default function Today() {
   const today = useResource('/today')
@@ -26,6 +21,7 @@ export default function Today() {
   const followups = useResource('/followups')
   const metrics = useResource('/metrics')
   const plan = usePlan(leads, useResource('/preferences'))
+  const goal = useExtra('goal')
   const [sprint, setSprint] = useState(null)
   const [ended, setEnded] = useState(null)
   const [help, setHelp] = useState(false)
@@ -171,9 +167,6 @@ export default function Today() {
     .join(', ')
 
   const position = sprint ? `${sprint.index + 1}/${sprint.jobs.length}` : current && `${jobs.indexOf(current) + 1}/${jobs.length}`
-  const interviews = upcoming(leads.data)
-  const next = interviews[0]
-  const replies = (followups.data?.due ?? []).filter((row) => row.reply)
   const refresh = () => {
     leads.reload()
     metrics.reload()
@@ -184,15 +177,13 @@ export default function Today() {
       <h1 className="sr-only">Today</h1>
       {today.data?.resume === false && (
         <Tile className="mb-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-title font-black tracking-[-0.02em]">Add your résumé</h2>
-            <p className="mt-1 max-w-[62ch] text-muted">Tailoring a résumé for a role, form answers and the fit read all start from it.</p>
-          </div>
+          <h2 className="text-title font-black tracking-[-0.02em]">Add your résumé</h2>
           <Button as="a" href="#resume?start=blank" className="flex-none">
             Start a blank résumé
           </Button>
         </Tile>
       )}
+      <FollowUps followups={followups} leads={leads.data} title="Your move" className="mb-4" notify={notify} onChange={refresh} />
       <div className="grid gap-6 pt-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)]">
         <div className="min-w-0 pr-3 sm:pr-6">
           {today.loading ? (
@@ -236,61 +227,21 @@ export default function Today() {
           )}
         </div>
         <div className="flex flex-col gap-3">
-          <Plan
-            plan={plan}
-            sprint={sprint}
-            ended={ended}
-            onStart={list.length ? start : null}
-            onStop={() => finish(sprint)}
-            onDismiss={() => setEnded(null)}
-          />
-          <ComingUp interviews={interviews} followups={followups} />
+          {(goal || sprint || ended) && (
+            <Plan
+              plan={plan}
+              sprint={sprint}
+              ended={ended}
+              onStart={list.length ? start : null}
+              onStop={() => finish(sprint)}
+              onDismiss={() => setEnded(null)}
+            />
+          )}
+          {today.data?.scanned !== 0 && <Queue today={today} done={done} current={current} onSelect={select} onTailor={tailor} />}
         </div>
       </div>
-      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Tile as="a" href="#find" className="flex flex-col transition-colors hover:bg-page">
-          <Label as="h2">New since yesterday</Label>
-          {today.loading ? <div className="skeleton mt-2 h-10 w-16" /> : <BigNumber value={number(today.data?.fresh)} size="md" className="mt-2" />}
-        </Tile>
-        <Tile tone={next ? 'interview' : 'neutral'} className="flex flex-col">
-          <Label as="h2">Next interview</Label>
-          {next ? (
-            <>
-              <p className="mt-2 text-title leading-tight font-black tracking-[-0.02em]">
-                {next.lead.company} · {weekday(next.round.at)}
-              </p>
-              <p className="mt-0.5 text-meta">
-                {rounds[next.round.kind]} · {time(next.round.at)}
-              </p>
-              <a href={`#prep?job=${encodeURIComponent(next.lead.id)}`} className="tap mt-auto pt-2 text-meta font-bold underline underline-offset-2">
-                Prep for it
-              </a>
-            </>
-          ) : (
-            <p className="mt-2 text-muted">None scheduled</p>
-          )}
-        </Tile>
-        <Tile tone={replies.length ? 'people' : 'neutral'} className="flex flex-col max-sm:col-span-2">
-          <Label as="h2">Replies waiting</Label>
-          <BigNumber value={followups.loading ? '–' : replies.length} size="md" className="mt-2" />
-          {replies.length > 0 && (
-            <a href={`#applications?lead=${encodeURIComponent(replies[0].lead.id)}`} className="tap mt-auto truncate pt-2 text-meta font-bold underline underline-offset-2">
-              {replies[0].lead.company} recruiter
-              {replies.length > 1 && ` +${replies.length - 1}`}
-            </a>
-          )}
-        </Tile>
-      </div>
-      <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
-        <Queue today={today} done={done} current={current} onSelect={select} onTailor={tailor} />
-        <div className="grid gap-3">
-          <FollowUps followups={followups} interviews={interviews} title="Due" notify={notify} onChange={refresh} />
-          <Flow metrics={metrics} />
-        </div>
-      </div>
-      <div className="mt-3">
-        <Tiles today={today} />
-      </div>
+      <Flow metrics={metrics} className="mt-6 mb-3" />
+      <Tiles today={today} />
       {panel && (
         <Tailor
           key={panel.id}

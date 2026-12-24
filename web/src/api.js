@@ -82,6 +82,10 @@ export function useMarkets() {
   return useMemo(() => (profile ? [...(profile.remote ? ['Remote'] : []), ...profile.markets.map((market) => market.name)] : []), [profile])
 }
 
+// parts of the app that are off until switched on in Settings: the daily goal with its sprint, and Market
+export const [reloadExtras, usePreferred] = shared('/preferences')
+export const useExtra = (name) => usePreferred()?.extras?.includes(name) ?? false
+
 // whether a provider is set up and allowed to receive your data; Settings changes it, so each view asks on mount
 export const useAi = () => useResource('/health').data?.llm.ready
 

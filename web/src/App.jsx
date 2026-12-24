@@ -1,7 +1,7 @@
 import icon from './brand/icon.svg'
 import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { switchDemo, useProfile, useSetup, written } from './api'
+import { switchDemo, useExtra, useProfile, useSetup, written } from './api'
 import Setup from './Setup'
 import Role from './Role'
 import { mayLeave } from './Saved'
@@ -99,8 +99,7 @@ function Demo({ leave }) {
   )
 }
 
-const docked = destinations.slice(0, 4)
-const more = [...destinations.slice(4), { name: 'Settings', href: '#settings', views: [['Settings']] }]
+const settingsPlace = { name: 'Settings', href: '#settings', views: [['Settings']] }
 
 function Gear() {
   return (
@@ -111,7 +110,9 @@ function Gear() {
   )
 }
 
-function Dock({ view }) {
+function Dock({ view, places }) {
+  const docked = places.slice(0, 4)
+  const more = [...places.slice(4), settingsPlace]
   const item = (on) => `flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-1 text-[12px] font-semibold ${on ? 'bg-decide text-progress' : 'text-muted'}`
   const close = () => document.getElementById('more-sections').hidePopover()
   const here = (place) => place.views.some(([name]) => name === view)
@@ -124,9 +125,15 @@ function Dock({ view }) {
             {place.short ?? place.name}
           </a>
         ))}
-        <button popoverTarget="more-sections" aria-current={moreHere ? 'page' : undefined} className={item(moreHere)}>
-          {moreHere?.name ?? 'More'}
-        </button>
+        {more.length === 1 ? (
+          <a href="#settings" className={item(false)}>
+            Settings
+          </a>
+        ) : (
+          <button popoverTarget="more-sections" aria-current={moreHere ? 'page' : undefined} className={item(moreHere)}>
+            {moreHere?.name ?? 'More'}
+          </button>
+        )}
       </div>
       <div
         id="more-sections"
@@ -157,6 +164,9 @@ export default function App() {
   const wizard = view === 'Setup' || (view === 'Today' && setup?.needed && !skipped)
   const { [view]: View, Settings } = views
   const place = destinationOf(view)
+  const market = useExtra('market')
+  // Market is a destination while it is switched on or open
+  const places = destinations.filter((item) => item.name !== 'Market' || market || item === place)
   const [settings, setSettings] = useState(settingsOf)
   const main = useRef(null)
   // a role opens over the view it came from: a page from 640px and a sheet on a phone
@@ -219,7 +229,7 @@ export default function App() {
         </a>
         {!wizard && (
           <nav aria-label="Sections" className="mr-auto hidden gap-1 overflow-x-auto sm:flex">
-            {destinations.map((item) => (
+            {places.map((item) => (
               <a
                 key={item.name}
                 href={item.href}
@@ -277,7 +287,7 @@ export default function App() {
           <Settings section={settings} />
         </Suspense>
       )}
-      {!wizard && <Dock view={view} />}
+      {!wizard && <Dock view={view} places={places} />}
       <Dictation />
     </div>
   )

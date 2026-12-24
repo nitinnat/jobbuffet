@@ -98,13 +98,15 @@ export default function Gmail() {
         <>
           <ol className="mt-4 grid list-decimal gap-2 pl-5">
             <li>
-              <Step href="/auth/overview/personal">Set up a personal Google project</Step>
+              <Step href="/auth/overview/personal">Set up a personal Google project</Step>, or use one you have
+              <Info label="using a project you have">If its publishing status is Testing, Google ends the sign-in every 7 days. A personal project has no such limit.</Info>
             </li>
             <li>
               <Step href="/apis/library/gmail.googleapis.com">Turn on the Gmail API</Step> in it
             </li>
             <li>
-              <Step href="/auth/clients/create">Create a client</Step> of the type Desktop app, and download its file
+              <Step href="/auth/clients/create">Create a new client</Step> of the type Desktop app, and download its file
+              <Info label="the client file">Google offers the file only when a client is created, so an older client’s can’t be downloaded again.</Info>
             </li>
           </ol>
           <button type="button" disabled={busy} onClick={() => picker.current.click()} className={`${button('primary')} mt-4 disabled:opacity-50`}>

@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import db
+import discover
 import dol
 import importer
 import paths
@@ -105,7 +106,7 @@ def build(sponsor_rows, jobs, decisions, leads, saved, careers=(), sources=(), s
 def get(now=None):
     found = scored.current(now)
     rows = build(read(sponsors.output()), found['feed']['jobs'], found['decisions'], found['leads'], load(), read(paths.config('careers.json')),
-                 read(paths.config('sources.json')), importer.document('preferences', {}).get('schools', ()), now, found['queue'])
+                 discover.listed(), importer.document('preferences', {}).get('schools', ()), now, found['queue'])
     network = people.colleagues(people.network())
     for row in rows:
         known = people.known(row['name'], found=network)

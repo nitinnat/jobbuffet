@@ -416,6 +416,9 @@ export default function Roles() {
                 ? `Updated ${short(feed.data.checked)}, ${new Date(feed.data.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
                 : feed.data && stillLooking(first.scan)}
               <ShowNew {...first} />
+              <a href="#settings/sources" className="tap font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink">
+                Job boards
+              </a>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

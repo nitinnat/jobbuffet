@@ -25,7 +25,7 @@ def rules():
 
 
 def stamp():
-    return importer.stamp('openings'), db.document('feed')
+    return importer.stamp('openings'), db.document('feed'), discover.off()
 
 
 building = Lock()
@@ -53,7 +53,7 @@ def latest():
     with db.reading():
         found = stamp()
         if parsed.get('stamp') != found:
-            feed = discover.load()
+            feed = discover.shown(discover.load())
             parsed.update(stamp=found, excluded=feed.pop('excluded'), feed=feed)
         # another thread may store the next scan from here on
         scan, researched, profile = parsed.copy(), research.stamp(), importer.stamp('profile')

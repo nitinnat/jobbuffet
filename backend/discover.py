@@ -1,7 +1,7 @@
 import html
 import json
 import re
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from hashlib import sha256
@@ -19,7 +19,6 @@ import sponsors
 import store
 import user
 
-boards = json.loads(paths.config('sources.json').read_text())
 platforms = {
     'Greenhouse': ('gh', 'https://boards-api.greenhouse.io/v1/boards/{}/jobs?content=true'),
     'Ashby': ('ashby', 'https://api.ashbyhq.com/posting-api/job-board/{}?includeCompensation=true'),
@@ -51,6 +50,55 @@ interval = timedelta(hours=1)
 # the first scan shows what it has after `soon` seconds, then every `step`
 soon, step = 5, 10
 tables = dict(jobs='openings', excluded='openings_excluded', sources='openings_sources')
+# the most one answer of a board may take
+most = dict(bytes=64 << 20, seconds=90)
+file = {}
+# boards just looked up (sources.find), by id prefix, with what they answered, so adding one does not ask it again
+offers, offered = {}, 600
+
+
+def base():
+    """The shipped list, or the data folder's own sources.json in its place, read again when the file changes. One
+    that is broken or half-written changes nothing until it is whole."""
+    path = paths.config('sources.json').absolute()
+    if file.get('stamp') != (stamp := (path, store.stamp(path))):
+        try:
+            file.update(boards=json.loads(path.read_text()), stamp=stamp)
+        except ValueError as error:
+            if file.get('stamp', [None])[0] != path:
+                raise
+            print('[sources] kept the list as it was:', path.name, error)
+            file['stamp'] = stamp
+    return file['boards']
+
+
+def listed():
+    """Every board on the list: the base and what the person added over it (document `sources`)."""
+    known = {site(source)[0].casefold() for source in base()}
+    return base() + [dict(source, added=True) for source in db.document('sources', {}).get('added', [])
+                     if site(source)[0].casefold() not in known]
+
+
+def off():
+    """The id prefixes of the boards turned off or removed. The feed keeps their postings, unseen (`shown`), so that one turned
+    on again is as it was; a removed board's go with the next scan."""
+    return db.document('sources', {}).get('off', [])
+
+
+def boards():
+    """The boards a scan asks."""
+    without = off()
+    return [source for source in listed() if site(source)[0] not in without]
+
+
+def named(source):
+    return source['platform'], source['slug']
+
+
+def shown(feed):
+    keys = off()
+    return dict(feed, jobs=[row for row in feed['jobs'] if not any(of(row, key) for key in keys)],
+                sources=[status for status in feed['sources'] if status.get('key') not in keys]) if keys else feed
 
 
 def load():
@@ -168,7 +216,12 @@ def tagged(title, source):
 
 def get(url):
     with urlopen(Request(url, headers={'User-Agent':'JobDiscovery/1.0', 'Accept':'application/json'}), timeout=16) as response:
-        return json.load(response)
+        body, deadline = bytearray(), monotonic() + most['seconds']
+        while chunk := response.read1(1 << 16):
+            body += chunk
+            if len(body) > most['bytes'] or monotonic() > deadline:
+                raise ValueError('The answer is too large or too slow')
+    return json.loads(body)
 
 
 def role(title):
@@ -341,7 +394,7 @@ def outdated(feed):
 
 
 def compiled(previous, seen, results, final=True, waiting=()):
-    """The feed these sources make. In one that is not final, the rows of `previous` that no source has answered for are `waiting`."""
+    """The feed these sources make. `waiting` are the rows of `previous` that none of them speaks for (`unanswered`)."""
     import cascade
 
     report = {'sources':[], 'jobs':[]}
@@ -378,15 +431,28 @@ def compiled(previous, seen, results, final=True, waiting=()):
     return report
 
 
+def of(row, key):
+    """Whether a posting is of the board with this id prefix. One board's prefix can start another's (acme, acme-labs)."""
+    return row['id'] == key + row['postingId'] if row.get('postingId') else row['id'].startswith(key)
+
+
 def owned(row, status):
-    return row['id'].startswith(status['key']) if 'key' in status else row['source'] == status['name']
+    return of(row, status['key']) if 'key' in status else row['source'] == status['name']
+
+
+def unanswered(previous, results, final):
+    """The rows of `previous` that no source in `results` speaks for. A final feed keeps those of boards on the list: one turned
+    off, or turned on too late for this scan."""
+    statuses, keys = [status for status, _ in results], [site(source)[0] for source in listed()]
+    return [row for row in previous['jobs'] if not any(owned(row, status) for status in statuses)
+            and (any(of(row, key) for key in keys) if on_board(row) else not final)]
 
 
 def refitted(rows, sources):
     """Board postings sifted again by the profile as it is now, from what the feed holds of them."""
     fit = []
     for row in rows:
-        source = next((source for key, source in sources.items() if row['id'].startswith(key)), None)
+        source = next((source for key, source in sources.items() if of(row, key)), None)
         if not source:
             fit.append(row)
         elif found := labels(row['title'], row['location'], row.get('description') or '', source):
@@ -394,34 +460,91 @@ def refitted(rows, sources):
     return fit
 
 
+def first_seen(feed):
+    return {item['id']: row.get('firstSeen', feed['checked']) for row in feed['jobs'] for item in [row, *row.get('alternates', [])]}
+
+
 def refresh():
     import setup
     from community_boards import sources
 
-    print('[refresh] checking boards', len(boards))
     previous = load()
-    seen = {item['id']:row.get('firstSeen', previous['checked']) for row in previous['jobs']
-            for item in [row, *row.get('alternates', [])]}
-    details = careers.Store(kept=True)
-    reading.update(total=len(boards), done=[])
+    seen, details = first_seen(previous), careers.Store(kept=True)
     if not (previous['checked'] and previous['jobs']) or outdated(previous):
         return first_scan(previous, seen, details)
     kept = keeps()
     draft = dict(draft=keeps()) if setup.needed() else {}
-
-    def read(source):
-        found = scan(source, details, seen)
-        reading['done'].append(len(found[1]))
-        return found
-
+    begun, work, found = {}, {}, {}
+    reading.update(total=0, done=[])
     with ThreadPoolExecutor(10) as pool:
         community = pool.submit(sources)
-        results = list(pool.map(read, boards)) + community.result()
-    report = compiled(previous, seen, results)
+        while (joining := [source for source in boards() if named(source) not in begun]) or work:
+            # a board added or turned on while the scan runs joins it, and its roles do not wait for the end
+            late = bool(begun)
+            if joining:
+                print('[refresh] checking boards', len(joining))
+                details.catch_up()
+            for source in joining:
+                begun[named(source)] = source
+                work[pool.submit(ask, source, details, seen)] = named(source), late
+            reading['total'] = len(begun)
+            for future in wait(work, timeout=1, return_when=FIRST_COMPLETED)[0]:
+                name, late = work.pop(future)
+                used, found[name] = future.result()
+                reading['done'].append(len(found[name][1]))
+                if late:
+                    join(used, *found[name], seen)
+        results = [found[name] for name in begun] + community.result()
+    report = compiled(previous, seen, results, waiting=unanswered(previous, results, True))
     # when the first scan ended, or the first one under other targets: only a role first seen after it is new
     if previous.get('kept', kept) == kept == keeps():
         report['first'] = previous.get('first') or min(filter(None, (row.get('firstSeen') for row in previous['jobs'])), default=report['checked'])
     save(report | draft | dict(kept=kept))
+
+
+def ask(source, details, seen):
+    """The profile a board is read under and its answer: the one it gave when it was looked up a moment ago, or a new one."""
+    used, offer = keeps(), offers.pop(site(source)[0], {})
+    if 'answer' in offer and offer['keeps'] == used and monotonic() - offer['at'] < offered:
+        return used, offer['answer']
+    return used, scan(source, details, seen)
+
+
+def unread():
+    """The boards the finished feed has no answer from: added or turned on since its scan."""
+    feed = db.document('feed', {})
+    if not feed.get('checked') or outdated(feed):
+        return []
+    answered = {status.get('key') for status in db.rows('openings_sources')}
+    return [source for source in boards() if site(source)[0] not in answered]
+
+
+def catch_up():
+    """Reads the `unread` boards on their own, adding each to the feed as it answers. Returns how many."""
+    joining = unread()
+    if joining:
+        seen, details = first_seen(load()), careers.Store(kept=True)
+        reading.update(total=len(joining), done=[])
+        with ThreadPoolExecutor(10) as pool:
+            for future in as_completed([pool.submit(ask, source, details, seen) for source in joining]):
+                used, answer = future.result()
+                reading['done'].append(len(answer[1]))
+                join(used, *answer, seen)
+    return len(joining)
+
+
+def join(used, status, rows, seen):
+    """Puts the answer of a board just added or turned on, read under the profile `used`, into the feed. None of its roles is
+    new; only what later scans add to them is. Only the running scan writes the feed."""
+    feed = load()
+    for row in rows:
+        seen.setdefault(row['id'], feed.get('first') or feed['checked'])
+    if feed.get('draft', used) != used:
+        return
+    report, others = compiled(feed, seen, [(status, rows)]), {}
+    for field in tables:
+        others[field] = [row for row in feed[field] if (row.get('key') != status['key'] if field == 'sources' else not of(row, status['key']))]
+    save(dict(feed, **{field: others[field] + report[field] for field in tables}))
 
 
 def first_scan(previous, seen, details):
@@ -431,8 +554,9 @@ def first_scan(previous, seen, details):
     import setup
     from community_boards import sources
 
-    order = [None, *sorted(boards, key=lambda source: source['platform'] in careers.readers)]
-    keyed = {site(source)[0]: source for source in boards}
+    order = [None, *sorted(boards(), key=lambda source: source['platform'] in careers.readers)]
+    reading.update(total=len(order) - 1, done=[])
+    print('[refresh] first scan of boards', reading['total'])
     raw, found = {}, {}
 
     def read(n):
@@ -456,6 +580,13 @@ def first_scan(previous, seen, details):
         work = {pool.submit(read, n): n for n in range(len(order))}
         latest, due, unsaved = previous.get('draft', keeps()), monotonic() + soon, False
         while True:
+            begun = {named(source) for source in order[1:]}
+            for source in [source for source in boards() if named(source) not in begun]:
+                details.catch_up()
+                order.append(source)
+                reading['total'] += 1
+                work[pool.submit(read, len(order) - 1)] = len(order) - 1
+            keyed = {site(source)[0]: source for source in listed()}
             done, _ = wait(work, timeout=1, return_when=FIRST_COMPLETED)
             unsaved = unsaved or bool(done)
             for future in done:
@@ -477,10 +608,10 @@ def first_scan(previous, seen, details):
             if work and key == latest and not (unsaved and monotonic() >= due):
                 continue
             results = [(status, rows if used == key else refitted(rows, keyed)) for n, (used, result) in sorted(found.items()) for status, rows in result]
-            waiting = [row for row in previous['jobs'] if not any(owned(row, status) for status, _ in results)]
+            waiting = unanswered(previous, results, not work)
             if key != previous.get('draft'):
                 waiting = eligibility.screen(refitted(waiting, keyed))[0]
-            report = compiled(previous, seen, results, not work, waiting if work else ())
+            report = compiled(previous, seen, results, not work, waiting)
             with store.lock:
                 if keeps() != key:
                     continue

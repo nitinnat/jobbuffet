@@ -1,5 +1,5 @@
 """Invented messages with the kind each should read as. `first` was written before the rules in backend/messages.py,
-`second` after them and `third` after they were tuned on the first two. A sample may also state what its action should hold: at and zone, or due (None: left for the user)."""
+`second` after them, `third` after they were tuned on the first two and `fourth` after the last tuning, so it was never tuned for. A sample may also state what its action should hold: at and zone, or due (None: left for the user)."""
 
 received = '2026-12-16T15:00:00+00:00'  # a Wednesday
 
@@ -743,4 +743,98 @@ On Mon, Dec 14, 2026 at 3:02 PM Ada Example <ada@example.com> wrote:
 > On Mon, Dec 14, 2026 at 1:10 PM Tom Becker <tom@alpine.example> wrote:
 >> We've decided to move forward with other candidates.
 """, sender='Tom Becker <tom@alpine.example>', subject='Re: Your application'),
+]
+
+
+fourth = [
+    sample('f_rejection_icims', 'rejection', """
+Dear Ada,
+
+We appreciate your interest in the Senior Software Engineer, Search Relevance opportunity with Contoso. At this time, we have elected to continue the process with applicants whose background is more aligned with what we are looking for.
+
+Contoso Talent Acquisition
+""", sender='Contoso <no-reply@icims.example>', subject='Contoso - Application status'),
+    sample('f_rejection_call', 'rejection', """
+Hi Ada, thanks again for all the energy you put into the process. After the debrief we concluded that we won't be making an offer. The bar on distributed systems was the deciding point. You're welcome to try again in twelve months.
+
+Priya
+""", sender='Priya Raman <priya@trey.example>', subject='Re: Trey Research onsite'),
+    sample('f_rejection_generic', 'rejection', """
+Thank you for applying to Wingtip Toys. Your application was not successful on this occasion. We receive hundreds of applications and competition is strong.
+""", sender='no-reply@smartrecruiters.example', subject='Your application to Wingtip Toys'),
+    sample('f_rejection_nonnative', 'rejection', """
+Hello Ada, we discussed with the team and finally we will not continue with you. The profile of other person was more near to our need. Thank you for your understanding.
+
+Luc
+""", sender='Luc Moreau <luc@alpineski.example>', subject='Re: Interview'),
+    sample('f_rejection_dear_applicant', 'rejection', """
+Dear applicant, the vacancy Data Engineer has been closed without a hire. All applications for it have been withdrawn automatically.
+""", sender='jobs@coho.example', subject='Vacancy closed'),
+    sample('f_confirmation_smart', 'confirmation', """
+Hi Ada, this is to let you know we have your application for Machine Learning Engineer, Ranking. Hang tight while we take a look!
+""", sender='Humongous Insurance <no-reply@workable.example>', subject='Application submitted'),
+    sample('f_confirmation_long', 'confirmation', """
+Dear Ada Example,
+
+Thank you for your interest in a career at Woodgrove Bank. Your job application for Senior ML Platform Engineer (Job ID 55120) has been submitted. Should your qualifications match the requirements, a recruiter will contact you to schedule an interview. Please note that Woodgrove Bank never asks for payment or makes an offer without an interview.
+""", sender='Woodgrove Bank <careers@woodgrove.example>', subject='Woodgrove Bank: application submitted'),
+    sample('f_interview_choose', 'interview', """
+Hi Ada, congratulations, you've passed the first stage! For round two you'll speak with two engineers for an hour. Which of these suits you: Mon 11 Jan 3pm, Tue 12 Jan 10am (both CET)?
+
+Jonas
+""", sender='Jonas Weber <jonas@trey.example>', subject='Round two'),
+    sample('f_interview_confirm', 'interview', """
+Great, we're confirmed for Monday at 9:00 AM PT. You'll meet Marcus Bell for the hiring manager interview.
+
+Kim
+""", sender='Kim Novak <kim@adatum.example>', subject='Re: Interview times'),
+    sample('f_interview_postponed', 'interview', """
+Hello Ada, due to a company holiday we have to postpone the technical interview planned for December 24. Would January 5 at 10:30 AM CT suit you?
+
+Owen
+""", sender='Owen Clarke <owen@coho.example>', subject='Interview'),
+    sample('f_interview_visit', 'interview', """
+Hi Ada, the partners would like to have you in for a half day of conversations with the team. What dates in January could you travel to New York?
+
+Maya
+""", sender='Maya Okafor <maya@fourthcoffee.example>', subject='Re: Fourth Coffee'),
+    sample('f_assessment_link', 'assessment', """
+Hello Ada, your Codility test is ready. Click the button below to start. You will have 120 minutes once you begin, and the link is valid until 20 December 2026.
+""", sender='Litware via Codility <no-reply@codility.example>', subject='Litware - online test'),
+    sample('f_assessment_casual', 'assessment', """
+Hey Ada, as a next step could you build a tiny ranking service for us and send over the repo by Sunday? Brief attached.
+
+Sam
+""", sender='Sam Lin <sam@quillpoint.example>', subject='small exercise'),
+    sample('f_offer_short', 'offer', """
+Ada, it's official: you got the job! $210k base, start date is up to you. Formal letter tomorrow.
+
+Elena
+""", sender='Elena Brooks <elena@litware.example>', subject='!!!'),
+    sample('f_offer_extension', 'offer', """
+Hi Ada, no problem at all, we can hold the offer open until January 11. Let me know if you have any questions on the equity.
+
+Grace
+""", sender='Grace Kim <grace@fabrikam.example>', subject='Re: Your offer'),
+    sample('f_reply_visa', 'reply', """
+Hi Ada, quick one before I pass your details along: what is your current visa status, and when could you start?
+
+Rahul
+""", sender='Rahul Verma <rahul@brightpath.example>', subject='Re: Senior Data Engineer'),
+    sample('f_reply_moving_slowly', 'reply', """
+Hi Ada, sorry for the silence. We're a bit behind because of the holidays, but you're still very much in the running and I'll write again in the new year.
+
+Lena
+""", sender='Lena Ortiz <lena@lucerne.example>', subject='Re: Any news?'),
+    sample('f_pitch_sourcer', 'pitch', """
+Hello Ada! I lead talent at Proseware. Your open source work on retrieval is exactly what our search group needs. The role is Senior Software Engineer, Retrieval, fully remote, $180k-$215k. Could I tell you more on Thursday?
+
+Noor Haddad
+""", sender='Noor Haddad <noor@proseware.example>', subject='Senior Software Engineer, Retrieval'),
+    sample('f_pitch_c2c', 'pitch', """
+Hi, Role: Senior Java Engineer. Location: Phoenix, AZ (onsite from day 1). Duration: 12 months. Rate: $62/hr on C2C. Interview mode: video. Share resume and best time to call.
+""", sender='Vikram Shah <vikram@corelight.example>', subject='Senior Java Engineer - Phoenix'),
+    sample('f_other_event', 'other', """
+Your ticket for the Search Meetup on January 14 is confirmed. Doors open at 6pm.
+""", sender='Tickets <tickets@events.example>', subject='Your ticket'),
 ]

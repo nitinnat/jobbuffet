@@ -75,6 +75,9 @@ class Searches(test_integrity.Http):
 
 
 class Pay(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+
     def test_the_top_of_a_posted_range_is_on_every_row(self):
         with mock.patch.object(score, 'score', return_value=(50, [])):
             rows = score.rate([dict(pay=pay) for pay in ('$180K - $210K', '$150,000 – $192,500', '£180K - £200K', '$120 / hour', 'See posting')])

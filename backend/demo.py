@@ -73,7 +73,9 @@ community = (
     (24, 'Example Engineering Blog', 'Short take-homes are back', 'A hiring manager describes replacing a long take-home with a one-hour review of existing code.',
      'Practise explaining code you did not write.'),
     (200, 'Example Forum', 'Referrals sent before applying', 'Commenters report faster replies when the referral came first.', 'Ask a contact before you submit the form.'))
-moved = (('Interview', 'Final round on Friday', 4), ('Offer', 'Answer by next Wednesday', 6), ('Closed', '', 12))
+# stage, next step, and the events after `applied` with the days back each happened
+moved = (('Interview', 'Final round on Friday', dict(interview=4)), ('Offer', 'Answer by next Wednesday', dict(interview=9, offer=6)),
+         ('Closed', '', dict(rejected=12)))
 # DEMO=1 runs the demo for good; DEMO=try is a demo started from the app, which can go back to the user's data
 mode = os.environ.get('DEMO', '')
 home = Path.cwd()
@@ -120,11 +122,11 @@ def build(now):
     research.notes_file.write_text(json.dumps([dict(source=source, date=day(back)[:10], title=title, insight=insight, action=action, url='https://forum.example.com/notes')
                                                for back, source, title, insight, action in community], indent=2))
     leads = fixtures.load('leads.json')
-    for job, (stage, step, back) in zip(jobs[-len(moved):], moved):
+    for job, (stage, step, steps) in zip(jobs[-len(moved):], moved):
         leads.append(dict(id=job['id'], company=job['company'], title=job['title'], location=job['location'], pay=job['pay'], visa='Unknown',
                           url=job['url'], next=step, notes='', draft='', stage=stage, source='Employer site', due='', version=1, interviews=[],
-                          events=[dict(at=day(back + 7), type='stage', note='Applied', stage='Applied'),
-                                  dict(at=day(back), type='stage', note=stage, stage=stage)]))
+                          events=[dict(at=day(max(steps.values()) + 7), type='applied', note=''),
+                                  *(dict(at=day(back), type=kind, note='') for kind, back in steps.items())]))
     fixtures.install(Path.cwd(), openings=feed, leads=leads)
     kit.reload()
     sent = jobs[-len(moved) - 1]

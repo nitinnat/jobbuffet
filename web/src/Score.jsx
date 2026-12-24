@@ -11,7 +11,7 @@ const flagText = {
 }
 export const why = (read) =>
   [`${read.fit} fit`, !read.handsOn && 'outside agent and LLM engineering', ...read.flags.map((flag) => flagText[flag])].filter(Boolean).join(', ')
-export const explained = 'Match is 0 to 100: the six factors below, adjusted by the AI read when there is one.'
+export const explained = 'Match is 0 to 100: the factors below, adjusted by the AI read when there is one.'
 
 export function Badge({ read, dark }) {
   return (

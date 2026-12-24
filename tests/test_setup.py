@@ -75,6 +75,45 @@ class Wizard(Folder):
         db.put_document('profile', fixtures.load('profile.json'))
         self.assertFalse(self.request('/setup')['needed'])
 
+    def test_setup_goes_on_after_a_reload_and_ends_only_when_finished(self):
+        values = dict(name='Riley Example', track='data')
+        self.assertIsNone(self.request('/setup')['progress'])
+        self.request('/setup/progress', dict(step=3, values=values))
+        self.request('/setup/profile', ANSWERS)
+        self.request('/setup/progress', dict(step=4, values=values))
+        found = self.request('/setup')
+        self.assertEqual((found['needed'], found['progress']['step'], found['progress']['values']), (True, 4, values))
+        self.request('/setup/finish', {})
+        self.assertEqual([self.request('/setup')[key] for key in ('needed', 'progress')], [False, None])
+        self.request('/setup/progress', dict(step=1, values=values))
+        self.assertFalse(self.request('/setup')['needed'])
+        with self.assertRaises(ValueError):
+            setup.post('/setup/progress', dict(step='1', values=values))
+
+    def test_dates_follow_the_browser_until_a_profile_names_a_zone(self):
+        self.request('/setup/timezone', dict(timezone='Asia/Tokyo'))
+        self.assertEqual((user.current()['timezone'], self.request('/setup')['needed']), ('Asia/Tokyo', True))
+        with self.assertRaises(ValueError):
+            setup.post('/setup/timezone', dict(timezone='Mars/Olympus'))
+        self.request('/setup/profile', dict(ANSWERS, timezone=None))
+        self.assertEqual(user.current()['timezone'], 'Asia/Tokyo')
+        self.request('/setup/profile', ANSWERS)
+        self.request('/setup/timezone', dict(timezone='Europe/Paris'))
+        self.assertEqual(user.current()['timezone'], 'America/Chicago')
+
+    def test_pay_is_optional(self):
+        self.assertEqual(user.current()['pay'], dict(target=None, floor=None))
+        job = dict(id='a', title='Senior Data Engineer', company='Contoso', location='Chicago', pay='$150,000 - $170,000', posted='')
+        for pay, points in [(dict(target=None, floor=None), None), (dict(target=200_000, floor=None), 2), (dict(target=None, floor=120_000), 2),
+                            (dict(target=None, floor=0), None), (dict(target=170_000, floor=150_000), 2)]:
+            self.request('/setup/profile', dict(ANSWERS, pay=pay))
+            self.assertEqual(user.current()['pay'], pay)
+            self.assertEqual({factor['name']: factor['points'] for factor in score.score(job)[1]}.get('Pay'), points, pay)
+        self.request('/setup/targets', dict(pay=dict(target=None)))
+        self.assertEqual(self.request('/setup/targets', dict(pay=dict(floor=300_000)))['profile']['pay'], dict(target=None, floor=300_000))
+        self.request('/setup/targets', dict(pay=dict(floor=None)))
+        self.assertIsNone(self.request('/insights')['pay']['floor'])
+
     def test_the_answers_write_a_profile_and_starter_targets_that_the_app_uses(self):
         self.assertEqual(self.request('/setup/profile', ANSWERS), dict(saved=True, targets=['data-engineering', 'analytics']))
         found = user.current()

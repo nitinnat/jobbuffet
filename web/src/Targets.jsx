@@ -9,6 +9,7 @@ import { Tile, button } from './ui/bento'
 const most = 10
 
 export function money(text) {
+  if (!text.trim()) return null
   const found = text.toLowerCase().replace(/[$,\s]|usd/g, '').match(/^(\d+(?:\.\d+)?)(k|m)?$/)
   if (!found) throw Error('Write a yearly amount, such as 180000, 180k or $180,000.')
   const amount = Math.round(Number(found[1]) * ({ k: 1e3, m: 1e6 }[found[2]] ?? 1))
@@ -195,7 +196,8 @@ export default function Targets() {
                   <AutoInput
                     label={`Pay ${name}`}
                     value={profile.pay[name]}
-                    format={(amount) => `$${amount.toLocaleString('en-US')}`}
+                    format={(amount) => (amount === null ? '' : `$${amount.toLocaleString('en-US')}`)}
+                    placeholder="Not set"
                     parse={money}
                     save={(amount) => save(name, { pay: { [name]: amount } })}
                     inputMode="numeric"

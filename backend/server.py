@@ -14,6 +14,7 @@ from datetime import date, datetime, timezone
 from threading import Thread, Lock
 from time import monotonic, sleep
 from urllib.parse import parse_qs, unquote, urlsplit
+import discover
 from discover import refresh, start_scheduler
 import sponsors
 import kit
@@ -197,7 +198,7 @@ def migrate_preferences():
         return
     floor = next(iter(triage.amounts(str(stored.get('floor') or ''))), None)
     with db.transaction():
-        if floor and importer.document('profile') is not None and floor < (found := user.current())['pay']['target']:
+        if floor and importer.document('profile') is not None and floor < ((found := user.current())['pay']['target'] or floor + 1):
             db.put_document('profile', dict(found, pay=dict(found['pay'], floor=floor)))
         db.put_document('preferences', {key: value for key, value in stored.items() if key not in ('floor', 'locations')})
     print('[preferences] moved markets and pay floor to the profile', floor)
@@ -415,7 +416,7 @@ class Dashboard(BaseHTTPRequestHandler):
             return self.send_json([item if item['key'] == 'master' else dict(item, roles=counts[item['key']]) for item in library()])
         if self.allowed() and self.path == '/health':
             return self.send_json(dict(ok=True, started=started, code=loaded_code, stale=code_hash()!=loaded_code,
-                                       checked=scored.openings()['checked'], running=scan_lock.locked(),
+                                       checked=scored.openings()['checked'], running=scan_lock.locked(), scan=discover.progress(), resume=bool(resume.versions()),
                                        llm=dict(enabled=llm.load()['enabled'], ready=llm.usable(dict(llm.load(), enabled=True)), judging=judge.running.locked(),
                                                 spentToday=round(llm.spent()['usd'], 4))))
         if self.allowed() and self.path == '/settings':
@@ -436,7 +437,7 @@ class Dashboard(BaseHTTPRequestHandler):
                                        jobs=list(score.rows(score.ordered(found['queue'], found['live']), decisions, leads)), **(dict(leftOut=left_out) if left_out else {})))
         if self.allowed() and self.path == '/today':
             found = scored.current()
-            today = score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc))
+            today = score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc), found['feed'].get('first'))
             companies.attach(today['jobs'], named=False)
             return self.send_json(dict(today, resume=bool(resume.versions())))
         if self.allowed() and self.path.startswith('/role/'):

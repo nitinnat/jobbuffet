@@ -14,7 +14,7 @@ import user
 
 config = dict(intervals=(7, 14), snooze_days=3, max_snooze_days=30, weeks=8, note_limit=8000,
               planned_snooze_days=3)
-stages = ('Saved', 'Recruiter', 'Applied', 'Interview', 'Offer', 'Closed')
+stages = ('Saved', 'Applied', 'Recruiter', 'Interview', 'Offer', 'Closed')
 stage_of = dict(saved='Saved', applied='Applied', recruiter_reply='Recruiter', interview='Interview',
                 offer='Offer', rejected='Closed', closed='Closed', ghosted='Closed', inbound='Recruiter')
 event_of = dict(Saved='saved', Applied='applied', Recruiter='recruiter_reply', Interview='interview',
@@ -24,6 +24,8 @@ clearing = ('recruiter_reply', 'interview', 'offer', 'rejected', 'closed', 'ghos
 owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews')
 timestamp = re.compile(r'\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:\d\d)?)?')
 clock = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d')
+# the next step a role is saved with (immigration.next_step), which an offer or a closed role has no use for
+starter = re.compile(r'Confirm location(?: and|,) salary band')
 route = re.compile(r'/leads/(.+)/(events|event|followup|apply|undo|interview)')
 actions = {None: ('snooze', 'dismiss'), 'planned': ('snooze', 'done')}
 scalar = (str, int, float, bool, type(None))
@@ -156,12 +158,14 @@ def migrated(lead):
     item = dict(lead, **({'version': int(lead['version'])} if isinstance(lead.get('version'), str) else {}))
     item.setdefault('events', [seed(lead)])
     item.setdefault('interviews', [])
+    if spent(item):
+        item['next'] = ''
     return validate(item)
 
 
 @store.locked
 def migrate():
-    """Adds event history, an empty interview log and numeric versions to leads without them. A lead that fails validation
+    """Adds event history, an empty interview log and numeric versions to leads without them, and clears a spent next step. A lead that fails validation
     is left exactly as it is."""
     try:
         leads = load()
@@ -170,7 +174,7 @@ def migrate():
         return 0
     moved = 0
     for index, lead in enumerate(leads):
-        if 'events' in lead and 'interviews' in lead and not isinstance(lead.get('version'), str):
+        if 'events' in lead and 'interviews' in lead and not isinstance(lead.get('version'), str) and not spent(lead):
             continue
         try:
             leads[index] = migrated(lead)
@@ -217,9 +221,15 @@ def replay(lead):
     return state
 
 
+def spent(lead):
+    return lead.get('stage') in ('Offer', 'Closed') and bool(starter.match(lead.get('next') or ''))
+
+
 def derive(lead):
     state = replay(lead)
     lead['stage'] = state['stage']
+    if spent(lead):
+        lead['next'] = ''
     lead.pop('appliedAt', None)
     if dated := [applied for applied in state['applications'] if applied]:
         lead['appliedAt'] = dated[0].isoformat()

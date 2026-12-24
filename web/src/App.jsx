@@ -1,7 +1,7 @@
 import icon from './brand/icon.svg'
 import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { switchDemo, useExtra, useProfile, useSetup, written } from './api'
+import { post, reloadProfile, switchDemo, useExtra, useProfile, useSetup, written } from './api'
 import Setup from './Setup'
 import Role from './Role'
 import { mayLeave } from './Saved'
@@ -101,6 +101,29 @@ function Demo({ leave }) {
 
 const settingsPlace = { name: 'Settings', href: '#settings', views: [['Settings']] }
 
+function Unfinished() {
+  const [opening, setOpening] = useState(false)
+  const action = 'rounded-full bg-white px-3 py-1 text-[12px] font-semibold disabled:opacity-50 pointer-coarse:min-h-11 flex items-center'
+  return (
+    <div className="-mx-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-progress px-4 py-2 sm:-mx-10 print:hidden">
+      <b className="font-semibold">Setup isn’t finished</b>
+      <a href="#setup" className={action}>
+        Finish setup
+      </a>
+      <button
+        disabled={opening}
+        onClick={() => {
+          setOpening(true)
+          switchDemo(true).catch(() => setOpening(false))
+        }}
+        className={action}
+      >
+        {opening ? 'Opening the demo…' : 'Try with demo data'}
+      </button>
+    </div>
+  )
+}
+
 function Gear() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -159,7 +182,15 @@ export default function App() {
   const [opened, setOpened] = useState(false)
   const wide = useWide()
   const setup = useSetup()
-  useProfile()
+  const profile = useProfile()
+  // until a profile is saved, dates follow this browser's time zone
+  useEffect(() => {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (!profile || profile.saved || profile.profile.timezone === timezone) return
+    post('/setup/timezone', { timezone })
+      .then(reloadProfile)
+      .then(() => dispatchEvent(new Event('refresh')), () => {})
+  }, [profile])
   const [skipped, setSkipped] = useState(() => Boolean(sessionStorage.getItem('setup-skipped')))
   const wizard = view === 'Setup' || (view === 'Today' && setup?.needed && !skipped)
   const { [view]: View, Settings } = views
@@ -222,6 +253,7 @@ export default function App() {
         Skip to content
       </a>
       {setup?.demo.on && <Demo leave={setup.demo.leave} />}
+      {setup?.needed && !wizard && <Unfinished />}
       <header className="flex items-center gap-3 py-3 sm:py-4 lg:h-[72px] lg:py-0 print:hidden">
         <a href="#today" className="mr-auto flex items-center gap-2 rounded-md text-[20px] font-black tracking-[-0.04em] lg:mr-4">
           <img src={icon} alt="" className="size-8" />

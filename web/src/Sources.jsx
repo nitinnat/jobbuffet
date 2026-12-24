@@ -3,6 +3,7 @@ import Info from './Info'
 import { get, post, useResource } from './api'
 import { Notice } from './Modal'
 import { short } from './stages'
+import { plural } from './terms'
 import { Failure } from './ui'
 import { Tile, button } from './ui/bento'
 
@@ -19,6 +20,18 @@ function Fact({ label, value, note }) {
         <span className="text-muted">{note}</span>
       </p>
     </div>
+  )
+}
+
+export function ScanProgress({ scan }) {
+  const share = scan?.total ? scan.done / scan.total : 0
+  return (
+    <>
+      <p className="font-medium tabular-nums">{scan?.total ? `Read ${scan.done} of ${scan.total} job boards · ${plural(scan.matches, 'match', 'matches')}` : 'Starting the scan…'}</p>
+      <div role="progressbar" aria-label="Job boards read" aria-valuemin={0} aria-valuemax={scan?.total || 1} aria-valuenow={scan?.done ?? 0} className="mt-2 h-1 overflow-hidden rounded-full bg-pill">
+        <i className="block h-1 rounded-full bg-ink transition-[width] duration-500" style={{ width: `${100 * share}%` }} />
+      </div>
+    </>
   )
 }
 
@@ -95,11 +108,8 @@ export default function Sources() {
       </div>
       {running && (
         <div role="status" className="mt-4 rounded-[14px] bg-page px-4 py-3">
-          <p className="flex justify-between text-[12px]">
-            <span className="font-medium">Reading {sources.length} sources</span>
-            {started.current && <span className="text-muted tabular-nums">{elapsed(Math.max(0, Math.round((now - started.current) / 1000)))}</span>}
-          </p>
-          <div className="skeleton mt-2 h-1 rounded-full" />
+          {started.current && <span className="float-right text-[12px] text-muted tabular-nums">{elapsed(Math.max(0, Math.round((now - started.current) / 1000)))}</span>}
+          <ScanProgress scan={scan?.scan} />
         </div>
       )}
       {error && (
@@ -114,42 +124,46 @@ export default function Sources() {
           value={nextScan ? clock(nextScan) : '–'}
           note={!nextScan ? 'hourly' : due > 0 ? `in ${due} min` : 'due now'}
         />
-        <Fact label="Boards reached" value={`${reached.length} of ${sources.length}`} note={`${read.toLocaleString('en-US')} postings read`} />
+        <Fact label="Boards reached" value={checked ? `${reached.length} of ${sources.length}` : '–'} note={checked && `${read.toLocaleString('en-US')} postings read`} />
       </div>
 
-      <h3 className="mt-6 text-meta font-bold tracking-[0.08em] text-muted uppercase">Failing at the last scan</h3>
-      {failing.length ? (
-        <ul className="mt-2">
-          {failing.map((source) => (
-            <li key={source.name} className="flex flex-col gap-0.5 border-t border-line py-2.5 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
-              <span className="flex flex-none items-center gap-2 font-medium sm:w-64">
-                <i className="size-1.5 flex-none rounded-full bg-amber-500" />
-                <span className="truncate">{source.name}</span>
-              </span>
-              <span className="min-w-0 text-[12px] break-words text-[#b45309]">{source.result}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-2 text-muted">Every source answered.</p>
-      )}
+      {checked && (
+        <>
+          <h3 className="mt-6 text-meta font-bold tracking-[0.08em] text-muted uppercase">Failing at the last scan</h3>
+          {failing.length ? (
+            <ul className="mt-2">
+              {failing.map((source) => (
+                <li key={source.name} className="flex flex-col gap-0.5 border-t border-line py-2.5 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
+                  <span className="flex flex-none items-center gap-2 font-medium sm:w-64">
+                    <i className="size-1.5 flex-none rounded-full bg-amber-500" />
+                    <span className="truncate">{source.name}</span>
+                  </span>
+                  <span className="min-w-0 text-[12px] break-words text-[#b45309]">{source.result}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-muted">Every source answered.</p>
+          )}
 
-      <details className="group mt-4 border-t border-line pt-3">
-        <summary className="cursor-pointer list-none text-[12px] font-semibold select-none">
-          <span className="underline decoration-pill underline-offset-2 group-hover:decoration-ink">Reached ({reached.length})</span>
-        </summary>
-        <ul className="mt-2 grid gap-x-8 sm:grid-cols-2">
-          {reached.map((source) => (
-            <li key={source.name} className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line py-2 text-[12px]">
-              <span className="flex min-w-0 items-center gap-2">
-                <i className="size-1.5 flex-none rounded-full bg-lime" />
-                <span className="truncate">{source.name}</span>
-              </span>
-              <span className="flex-none text-muted tabular-nums">{source.result}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
+          <details className="group mt-4 border-t border-line pt-3">
+            <summary className="cursor-pointer list-none text-[12px] font-semibold select-none">
+              <span className="underline decoration-pill underline-offset-2 group-hover:decoration-ink">Reached ({reached.length})</span>
+            </summary>
+            <ul className="mt-2 grid gap-x-8 sm:grid-cols-2">
+              {reached.map((source) => (
+                <li key={source.name} className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line py-2 text-[12px]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <i className="size-1.5 flex-none rounded-full bg-lime" />
+                    <span className="truncate">{source.name}</span>
+                  </span>
+                  <span className="flex-none text-muted tabular-nums">{source.result}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
     </Tile>
   )
 }

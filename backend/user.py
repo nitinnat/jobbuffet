@@ -16,11 +16,12 @@ catalogue = json.loads(paths.config('markets.json').read_text())
 
 
 def current():
-    """The profile in the database, else the shipped generic one. Read again after any write to the database, since a read
+    """The profile in the database, else the shipped generic one in the browser's time zone. Read again after any write to the database, since a read
     of the database costs far more than the many calls scoring makes."""
     key = db.file.absolute(), db.generation
     if cache.get('key') != key:
-        found = importer.document('profile') or json.loads((paths.defaults / 'profile.json').read_text())
+        shipped = json.loads((paths.defaults / 'profile.json').read_text())
+        found = importer.document('profile') or dict(shipped, timezone=importer.document('timezone', shipped['timezone']))
         cache.update(key=key, value=validate(found))
     return cache['value']
 
@@ -127,8 +128,11 @@ def validate(value):
     need(len({item['name'] for item in value['markets']}) == len(value['markets']), 'market names must be unique')
     number(value['elsewhere'], 'elsewhere', 0, most)
     fields(value['pay'], ('target', 'floor'), 'pay')
-    number(value['pay']['floor'], 'pay.floor', 0, 10_000_000)
-    number(value['pay']['target'], 'pay.target', value['pay']['floor'] + 1, 10_000_000)
+    floor, target = value['pay']['floor'], value['pay']['target']
+    if floor is not None:
+        number(floor, 'pay.floor', 0, 10_000_000)
+    if target is not None:
+        number(target, 'pay.target', (floor or 0) + 1, 10_000_000)
     fields(value['level'], ('label', 'senior', 'stretch', 'junior'), 'level')
     text(value['level']['label'], 'level.label')
     for name in ('senior', 'stretch', 'junior'):

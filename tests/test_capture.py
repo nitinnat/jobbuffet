@@ -76,6 +76,18 @@ class Extract(Store):
         self.assertEqual(board['company'], dict(value='Northwind Robotics', source='Posting URL: https://job-boards.greenhouse.io/northwind/jobs/1'))
         self.assertEqual(capture.extract('Hello there.'), {})
 
+    def test_a_head_line_gives_the_company_and_the_place(self):
+        for line, company, location in [
+            ('Northwind Systems - Remote (US)', 'Northwind Systems', 'Remote (US)'),
+            ('Northwind Systems | Portland, OR | Full-time', 'Northwind Systems', 'Portland, OR'),
+            ('Northwind Systems · New York', 'Northwind Systems', 'New York'),
+            ('New York, NY', None, 'New York, NY'), ('Portland, OR (hybrid)', None, 'Portland, OR (hybrid)'), ('Hybrid - 3 days a week', None, 'Hybrid - 3 days a week'),
+            ('Location - Remote', None, 'Remote'), ('Staff Engineer - Remote', None, 'Remote'),
+            ('Northwind Systems - Remote sensing for farms', None, None),
+        ]:
+            found = capture.extract(f'Senior Platform Engineer\n{line}\nBuild the tools other teams use.')
+            self.assertEqual([found.get(key, {}).get('value') for key in ('title', 'company', 'location')], ['Senior Platform Engineer', company, location], line)
+
     def test_breadcrumbs_are_not_titles(self):
         found = capture.extract('Careers / Engineering\nJoin our engineering team.\nStaff Machine Learning Engineer\nRemote (US)')
         self.assertEqual(found['title'], dict(value='Staff Machine Learning Engineer', source='Staff Machine Learning Engineer'))

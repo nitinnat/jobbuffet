@@ -18,7 +18,7 @@ export function Issues({ id, issues }) {
   )
 }
 
-export default function Field({ name, value, label, onChange, bold, issues, changed, marked, onEnter, onKeyDown, placeholder, className = '', inline }) {
+export default function Field({ name, value, label, onChange, bold, issues, changed, marked, unsure, onSeen, onEnter, onKeyDown, placeholder, className = '', inline }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     if (toMarkup(ref.current) !== value) ref.current.innerHTML = toHtml(value)
@@ -34,11 +34,12 @@ export default function Field({ name, value, label, onChange, bold, issues, chan
       tabIndex={0}
       aria-label={label}
       aria-invalid={issues?.length > 0 || undefined}
-      aria-describedby={issues?.length ? `issues-${name}` : undefined}
+      aria-describedby={issues?.length ? `issues-${name}` : unsure ? 'unsure-help' : undefined}
       data-bold={bold || undefined}
       data-placeholder={placeholder}
       spellCheck
       onInput={() => onChange(toMarkup(ref.current))}
+      onBlur={unsure ? onSeen : undefined}
       onPaste={(event) => {
         event.preventDefault()
         document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\s+/g, ' '))
@@ -55,7 +56,7 @@ export default function Field({ name, value, label, onChange, bold, issues, chan
         onKeyDown?.(event)
       }}
       className={`relative -mx-1.5 rounded-md px-1.5 py-0.5 break-words whitespace-pre-wrap transition-[background-color,box-shadow] outline-none empty:before:text-muted/60 empty:before:content-[attr(data-placeholder)] hover:bg-page focus:bg-white focus:shadow-[inset_0_0_0_1.5px_#111318] [&_b]:font-semibold ${
-        issues?.length ? 'bg-amber-50 shadow-[inset_0_0_0_1px_#fcd34d]' : marked ? 'bg-lime/25 shadow-[inset_0_0_0_1px_#00696299]' : changed ? 'bg-lime/10 shadow-[inset_2px_0_0_#006962]' : ''
+        issues?.length ? 'bg-amber-50 shadow-[inset_0_0_0_1px_#fcd34d]' : unsure ? 'bg-urgent/15 shadow-[inset_3px_0_0_var(--color-urgent)]' : marked ? 'bg-lime/25 shadow-[inset_0_0_0_1px_#00696299]' : changed ? 'bg-lime/10 shadow-[inset_2px_0_0_#006962]' : ''
       } ${inline ? 'inline-block min-w-[2ch]' : 'block'} ${className}`}
     />
   )

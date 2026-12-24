@@ -13,6 +13,7 @@ from xml.sax.saxutils import escape
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
@@ -194,6 +195,10 @@ logos = {p.stem:p for p in paths.config('skill-logos').glob('*.png')}
 def skill_logo(match):
     name = match.group()
     return f'<img src="{logos[name]}" width="9" height="9" valign="-1"/> {name}' if name in logos else name
+
+
+def contact_width(contact):
+    return sum(stringWidth(label, 'Helvetica', 10.2) for label, _ in contact) + 16*(len(contact)-1)
 
 
 def draw(doc, boxes=None):

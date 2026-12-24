@@ -164,7 +164,7 @@ To run the demo on its own: `DEMO=1 docker compose up -d`.
 
 ## AI providers
 
-**Without AI**, fixed rules do the work: they read over 200 job boards, score every role and show why, and tailor your résumé by reordering lines you wrote.
+**Without AI**, fixed rules do the work: they read over 200 job boards, score every role and show why, read your résumé file into the editor, and tailor your résumé by reordering lines you wrote.
 
 **With AI**, a model also reads your top matches against your résumé, drafts answers and edits, and can search the web for more jobs. Turn it on in Settings, under AI.
 

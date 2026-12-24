@@ -113,7 +113,7 @@ async function main() {
     await step(name)
     if (name === 'The roles you want') await press('Entry')
   }
-  await press('Start blank later')
+  await press('Skip for now')
   await step('Your LinkedIn network')
   await press('Skip')
   await press('Go to Today')

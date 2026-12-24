@@ -14,6 +14,8 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from PIL import Image
+
 import db
 import demo
 import fixtures
@@ -227,6 +229,24 @@ class Import(Folder):
         self.assertEqual(self.extract('Resume.DOCX', docx(('Senior Engineer, Contoso', 'Mar 2021 – Present')))['text'],
                          'Senior Engineer, Contoso\tMar 2021 – Present')
 
+    def test_a_file_fills_the_form_without_ai(self):
+        found = self.extract('resume.pdf', resume.render(fixtures.load('original.json')))
+        self.assertEqual((found['document']['name'], found['check'], found['cut']), ('Jordan Sample', [], False))
+        self.assertEqual(resume.clean(found['document']), found['document'])
+
+    def test_a_scan_says_so_and_offers_paste(self):
+        page = BytesIO()
+        Image.new('RGB', (200, 200), 'white').save(page, 'PDF')
+        status, body = self.refused('/setup/extract', dict(name='scan.pdf', data=base64.b64encode(page.getvalue()).decode()))
+        self.assertEqual((status, body['paste']), (422, True))
+        self.assertIn('scan', body['error'])
+
+    def test_a_contact_row_too_wide_for_the_page_names_the_site_and_keeps_its_link(self):
+        text = 'Riley Example\nLakeview Heights, IL | (555) 010-0123 | riley.example@example.com | linkedin.com/in/riley-example-of-lakeview | github.com/riley-example-of-lakeview'
+        contact = setup.ruled('text', text.encode())['document']['contact']
+        self.assertLessEqual(resume.contact_width(contact), 534)
+        self.assertEqual(contact[3], ['LinkedIn', 'https://linkedin.com/in/riley-example-of-lakeview'])
+
     def test_other_files_are_refused(self):
         for name, content, status in [('resume.docx', b'not a zip', 422), ('notes.txt', b'plain text', 422),
                                       ('resume.pdf', b'%PDF-1.4 broken', 422), ('big.pdf', b'%PDF' + b'0' * 1_500_000, 413)]:
@@ -246,9 +266,14 @@ class Import(Folder):
         self.assertEqual(found['sections'][0]['title'], 'EXPERIENCE')
         self.assertEqual(resume.clean(found), found)
 
-    def test_with_no_ai_the_reason_comes_back_for_the_manual_form(self):
-        status, body = self.refused('/setup/parse', dict(text='Jordan Sample'))
+    def test_when_ai_cannot_answer_the_rules_do(self):
+        text = dict(text='Jordan Sample\n\nEXPERIENCE\nEngineer, Northwind Labs, 2020 – 2023')
+        status, body = self.refused('/setup/parse', text)
         self.assertEqual((status, body['error']), (503, 'no_ai'))
+        self.assertEqual(body['document']['sections'][0]['blocks'][0]['text'], 'Engineer, Northwind Labs')
+        with mock.patch.object(llm, 'ask', side_effect=llm.Rejected('cut off')):
+            status, rejected = self.refused('/setup/parse', text)
+        self.assertEqual((status, rejected['document']), (502, body['document']))
 
 
 class Demo(Folder):

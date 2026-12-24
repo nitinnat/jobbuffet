@@ -181,7 +181,7 @@ function Contact({ doc, base, issues, problem, update }) {
               placeholder={['City, State', 'Email', 'LinkedIn'][index] ?? 'Contact'}
               onChange={(text) => update(`contact.${index}`, text)}
               issues={issues[`contact.${index}`]}
-              changed={base.contact[index]?.[0] !== item[0]}
+              changed={base && base.contact[index]?.[0] !== item[0]}
               className={item[1] ? 'text-[#006962]' : ''}
             />
             <button
@@ -383,6 +383,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const [confirming, setConfirming] = useState(false)
   const [round, setRound] = useState(0)
   const [undo, setUndo] = useState(null)
+  // the fields an import was unsure of, until the person has been to each
+  const [unsure, setUnsure] = useState([])
   const [view, setView] = useState('edit')
   const focus = useRef(null)
   const root = useRef(null)
@@ -443,6 +445,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         if (saved && saved.base <= fresh.number) {
           setBase({ number: saved.base, doc: saved.original })
           setDoc(saved.doc)
+          setUnsure(saved.unsure ?? [])
           setNotice({ text: saved.base ? `Restored your unpublished edits to v${saved.base}.` : 'Restored your unpublished draft.' })
         } else {
           setBase(fresh)
@@ -459,15 +462,18 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     const fresh = { number: 0, doc: blank(name) }
     setFailed(false)
     setBase(fresh)
-    setDoc(start && start !== true ? withIds(start) : fresh.doc)
+    if (start === true) return setDoc(fresh.doc)
+    const found = withIds(start.document)
+    setDoc(found)
+    setUnsure(start.check.map((at) => keyAt(at, found)))
   }
 
   const dirty = base && doc && (!same(base.doc, doc) || settled > 0)
   useEffect(() => {
     if (!base) return
-    if (dirty) localStorage.setItem(saving, JSON.stringify({ base: base.number, original: base.doc, doc }))
+    if (dirty) localStorage.setItem(saving, JSON.stringify({ base: base.number, original: base.doc, doc, unsure }))
     else localStorage.removeItem(saving)
-  }, [doc, base])
+  }, [doc, base, unsure])
 
   useEffect(() => {
     if (!doc) return
@@ -510,12 +516,10 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     return (
       <section className="rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-[22px] py-12 text-center">
         <h2 className="text-[15px] font-semibold">Add your résumé</h2>
-        <p className="mx-auto mt-1 max-w-[52ch] text-muted">
-          Tailoring, form answers and the fit read all start from it. Fill in a blank one here, then publish it as version 1.
-        </p>
-        <button onClick={begin} className={`${button('primary')} mt-5`}>
-          Start a blank résumé
-        </button>
+        <p className="mx-auto mt-1 max-w-[52ch] text-muted">Tailoring, form answers and the fit read all start from it.</p>
+        <a href="#resume?start=add" className={`${button('primary')} mt-5`}>
+          Upload or write it
+        </a>
       </section>
     )
   if (failed)
@@ -551,6 +555,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     const block = source.generated.sections.flatMap((section) => section.blocks).find((item) => item.key === (date ? at.slice(0, -5) : at))
     return block && (date ? block.date : block.text)
   }
+  const left = unsure.filter((key) => read(doc, key) !== undefined)
   const conflictAt = (key) => conflicts.find((conflict) => conflict.key === line(key))
   function settle(conflict, take) {
     const id = doc.sections.flatMap((section) => section.blocks).find((block) => block.key === conflict.key)?.id
@@ -573,8 +578,10 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
           value={read(doc, key)}
           onChange={(text) => update(key, text)}
           issues={issues[key]}
-          changed={read(base.doc, key) !== read(doc, key)}
+          changed={base.number > 0 && read(base.doc, key) !== read(doc, key)}
           marked={studio.targets.includes(key)}
+          unsure={left.includes(key)}
+          onSeen={() => setUnsure((previous) => previous.filter((other) => other !== key))}
           {...options}
         />
         <Issues id={`issues-${key}`} issues={issues[key]} />
@@ -719,6 +726,9 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       <p id="reorder-help" className="sr-only">
         Press Up or Down to move this line. While typing, Alt with Up or Down moves it too.
       </p>
+      <p id="unsure-help" className="sr-only">
+        Check this against your file
+      </p>
       <p role="status" className="sr-only">
         {said}
       </p>
@@ -734,6 +744,23 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
                 <i className="size-1.5 rounded-full bg-amber-500" />
                 {conflicts.length} {conflicts.length === 1 ? 'line' : 'lines'} to review
               </span>
+            )}
+            {left.length > 0 && (
+              <button
+                onClick={() => {
+                  setView('edit')
+                  requestAnimationFrame(() => {
+                    const element = root.current.querySelector(`[id="field-${left[0]}"]`)
+                    element?.scrollIntoView({ block: 'center' })
+                    element?.focus({ preventScroll: true })
+                  })
+                }}
+                title="Go to the next one"
+                className="inline-flex items-center gap-1.5 rounded-full bg-urgent/20 px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap ring-1 ring-urgent hover:bg-urgent/30"
+              >
+                <i className="size-1.5 rounded-full bg-urgent" />
+                {left.length} to check
+              </button>
             )}
             {!dirty ? (
               <span className="text-[12px] whitespace-nowrap text-muted max-sm:sr-only">No changes</span>
@@ -870,7 +897,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
                 <span className="ml-2 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap">From the master</span>
               </p>
             ) : (
-              <Contact doc={doc} base={base.doc} issues={issues} problem={current ? check.problem : null} update={update} />
+              <Contact doc={doc} base={base.number > 0 && base.doc} issues={issues} problem={current ? check.problem : null} update={update} />
             )}
             <div className="mt-4">{field('summary', 'Summary', { bold: true, placeholder: 'Two or three sentences on what you build and for whom', className: 'text-[13.5px] leading-[1.55]' })}</div>
           </header>

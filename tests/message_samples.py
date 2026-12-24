@@ -676,7 +676,7 @@ Owen
 Hi Ada, Marcus has a conflict. Any chance we could switch the interview to 4pm tomorrow, same link?
 
 Elena
-""", sender='Elena Brooks <elena@woodgrove.example>', subject='Re: Interview confirmation', at=None),
+""", sender='Elena Brooks <elena@woodgrove.example>', subject='Re: Interview confirmation', at='2026-12-17T16:00', zone=''),
     sample('t_interview_nonnative', 'interview', """
 Dear Ada, thank you for your application. We found your profile very interesting and we want to invite you for a talk in our office on 14.01.2027 at 10:00. Please confirm if the date is ok.
 

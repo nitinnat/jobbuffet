@@ -86,23 +86,27 @@ signs = dict(
         (weak, r"\bon hold\b|hiring freeze|\bpaus(?:e|ed|ing)\b[^.!?]{0,40}\b(?:hiring|search|role|position|process)|(?:hiring|search|role|position|process)\b[^.!?]{0,40}\bpaused"),
         (weak, r"keep your (?:\w+ )?(?:resume|résumé|cv|details|profile|application|information)[^.!?]{0,20} on file|(?:success|best|luck)[^.!?]{0,20} (?:in|with) your (?:\w+ )?(?:search|future|endeavou?rs)"),
         (strong, rf"(?:decid\w+|opt\w+|settled|chos\w+) (?:for|on|to hire|to go with|in favou?r of)(?: \w+){{0,2}}? {someone}"),
+        (strong, r"\b(?:selected|chosen|hired|gone with|went with) an? candidate\b|(?:don't|do not|didn't|did not) (?:think|feel|believe)\b[^.!?]{0,50}\b(?:right|fit|match)\b"),
         (strong, r"\b(?:decid\w+|chos\w+|going|had|have) to pass\b|\bpass(?:ing|ed)? on (?:you\b|your (?:application|profile|candida\w+))|closing out your application"),
-        (soft, r"\b(?:regret|unfortunately|(?:sorry|afraid) (?:to|that)|not the news|bad news|(?:tough|difficult|hard) (?:call|decision|choice))\b")],
+        (soft, r"\b(?:regret|unfortunately|(?:sorry|afraid) (?:to|that)|not the news|bad news|better news|(?:tough|difficult|hard) (?:call|decision|choice))\b")],
     offer=[
         (strong, r"(?:extend\w*|mak(?:e|ing)|present\w*|send\w*) (?:to )?you (?:an?|the|your|our|this)(?: [\w-]+){0,3} offer\b|extend\w* an? (?:[\w-]+ )?offer|offer of employment"),
         (strong, r"(?:to|we're|are|can|will) offer(?:ing)? you (?!(?:an?|the) (?:interview|chance|opportunity|slot|time|call))(?:(?!interview)\S+ ){0,14}?(?:position|role|job|employment|contract)\b"),
-        (strong, r"(?:attach\w*|sign\w*|review\w*|accept\w*|enclosed|find|here is|here's)\b[^.!?]{0,40}\b(?:offer(?: letter)?|your offer)\b|(?:revised|updated|formal|written|verbal|official) offer\b|offer letter"),
-        (strong, r"\b(?:contract|agreement)\b[^.!?]{0,60}\bsigned|\bsign\w* (?:and return )?(?:the |your )?(?:employment )?(?:contract|agreement)|attached\b[^.!?]{0,30}\bcontract\b|want to hire you|\bwelcome (?:aboard|(?:you )?to the team)"),
+        (strong, r"\b(?:attach\w*|sign\w*|review\w*|accept\w*|enclosed|find|here is|here's)\b[^.!?]{0,40}\b(?:offer(?: letter)?|your offer)\b|(?:revised|updated|formal|written|verbal|official) offer\b|offer letter"),
+        (strong, r"\b(?:contract|agreement)\b[^.!?]{0,60}\bsigned|\bsign\w* (?:and return )?(?:the |your )?(?:employment )?(?:contract|agreement)|attached\b[^.!?]{0,30}\bcontract\b|want to hire you|(?:like|love|want) you to join|\bjoin (?:us|our team|the team) as an?\b|\bwelcome (?:aboard|(?:you )?to the team)"),
         (strong, r"\byour offer (?:from|letter|for|at)\b|^offer (?:letter|from|of)\b"),
         (weak, r"\bjob offer\b|\bthe offer\b")],
     assessment=[
         (strong, rf"\b(?:complet\w+|submit|tak(?:e|ing)|start|return|solv\w+|attach\w*|invit\w+|shar(?:e|ing)|send\w*|sent|finish|work on|here(?:'s| is)|do)\b[^.!?]{{0,60}}?\b{test}"),
-        (strong, rf"\b{test}\b[^.!?]{{0,80}}\b(?:due|deadline|within|below|link|attached|expires?|submit\w*|complete[ds]?|by (?:{someday}))\b"),
+        (strong, rf"\b{test}\b[^.!?]{{0,80}}\b(?:due|deadline|within|below|link|attached|expires?|submit\w*|complete[ds]?|closes|by (?:{someday}))\b"),
+        (strong, rf"\b(?:mov\w+|advanc\w+) you (?:on )?to\b[^.!?]{{0,30}}\b{test}"),
         (weak, rf"\b{test}")],
     interview=[
         (strong, rf"\b(?:invit\w+|(?:re)?schedul\w+|arrang\w+|set(?:ting)? up|book\w*|organi[sz]\w+|confirm\w*|mov(?:e|ing)|postpon\w+|push\w*|to (?:have|do|make|conduct)|(?:bring|have|host|get|fly) you|proceed\w*|advanc\w+|like (?:you )?to|like you|love to|free|available|availability|ready)\b[^.!?]{{0,80}}?\b{meeting}\b"),
         (strong, rf"\b{meeting}\b[^.!?]{{0,60}}\b(?:scheduled|confirmed|confirmation|booked|moved|rescheduled|postponed|cancel?led|(?:on|for|at|is) (?:the )?(?:{someday}|\d)|availab\w+)"),
         (strong, rf"\b(?:push\w*|mov\w+|shift\w*|postpon\w+|reschedul\w+|delay\w*)\b[^.!?]{{0,30}}\b(?:our|the|your) (?:\w+ )?(?:call|chat|meeting|conversation|{meeting})|\b(?:call|chat|meeting|{meeting})\b[^.!?]{{0,40}}\b(?:(?:an? ?)?other|different|new) (?:date|day|time|slot)"),
+        (strong, r"\binvit\w+ you (?:to|for|in for) (?:an? |our )?(?:\w+ ){0,2}?(?:talk|meeting|call|chat|conversation|visit)\b"),
+        (strong, rf"\b{someday}\b[^.!?]{{0,30}}\bworks (?:great |well |fine |perfectly )?(?:on|for (?!you))"),
         (strong, rf"\bcancel\w*\b[^.!?]{{0,40}}\b(?:{meeting}|call|chat|meeting)\b"),
         (strong, rf"\b(?:can|could|would) you (?:do|make|join|come)\b[^.!?]{{0,40}}\b{someday}"),
         (strong, rf"\bnext (?:step|stage|up|round)s?\b[^.!?]{{0,50}}\b(?:{meeting}|(?:call|conversation|chat|meeting) with)\b"),
@@ -120,7 +124,7 @@ signs = dict(
         (strong, r"\b(?:we're|we are|is|are|i'm|i am|currently|and) (?:\w+ ){0,2}(?:hiring|looking for|seeking|recruiting|searching for)\b|\b(?:my|our|the) (?:\w+ ){0,2}client\b|client is"),
         (strong, r"\b(?:have|has|with) an? (?:[\w,/$-]+ ){0,8}(?:role|position|opening|opportunity|requirement|requisition)\b|urgent (?:requirement|need|opening)|(?:share|send)(?: me| us)? (?:your|an) (?:updated |latest |current )?(?:resume|cv)"),
         (strong, r"open to (?:new|exploring|hearing|discussing|learning)|interested in (?:learning|hearing|exploring|discussing)|worth a (?:quick |short )?(?:chat|call)"),
-        (weak, r"\bi'?a?m (?:an? |the )?(?:[\w-]+ ){0,4}(?:recruiter|sourcer|talent partner|co-?founder|founder|cto|ceo)\b|\bneed an? (?:[\w-]+ ){0,4}(?:engineer|developer|scientist)|open to (?:a|connecting)|exciting (?:role|opportunity)")],
+        (weak, r"\bi'?a?m (?:an? |the )?(?:[\w-]+ ){0,4}(?:recruiter|sourcer|talent partner|co-?founder|founder|cto|ceo)\b|\bneed an? (?:[\w-]+ ){0,4}(?:engineer|developer|scientist)|open to (?:a|connecting)|exciting (?:role|opportunity)|consider a move|open (?:roles|positions) at\b")],
     reply=[
         (strong, r"thank\w*[^.!?]{0,20} (?:for )?(?:getting back|your (?:\w+ )?(?:reply|response|answer|patience)|the (?:quick |fast )?(?:reply|response)|letting (?:me|us) know|sending)"),
         (strong, r"\bas (?:discussed|promised|we discussed)\b|\bper our\b|(?:good|great|nice|lovely) (?:to (?:talk|speak|meet|chat|hear)|(?:talk|speak|meet|chat)ing)|still (?:reviewing|waiting|deciding|interested)|haven't forgotten|(?:have|share|send you) an update"),
@@ -130,11 +134,11 @@ signs = dict(
         (weak, r"(?:salary|compensation|pay|rate) (?:expectations?|requirements?|range)|expected (?:salary|compensation|rate)|notice period|(?:need|require)\w* (?:\w+ )?sponsorship|work authori[sz]ation|visa status|earliest start|(?:your|two|three) references")],
     other=[
         (strong, r"(?:security|verification|one[- ]time|confirmation) code|verify your (?:e-?mail|account)|reset your password|job alert|\b\d+\+? new (?:\w+ )?jobs?\b|jobs? (?:you may like|recommended for you|matching)"),
-        (strong, r"\b(?:survey|rate your|how was your|feedback on your (?:\w+ )?(?:experience|interview))\b|webinar|newsletter|(?:finish|continue|incomplete|complete) your application")])
+        (strong, r"\b(?:survey|rate your|how was your|feedback on your (?:\w+ )?(?:experience|interview))\b|webinar|newsletter|\d% off\b|\bour (?:new )?course\b|(?:finish|continue|incomplete|complete) your application")])
 signs = {kind: [(weight, re.compile(pattern, re.I)) for weight, pattern in rows] for kind, rows in signs.items()}
 times = signs['reply'][-2][1]
 facts = signs['reply'][-1][1]
-condition = re.compile(r"\b(?:if|should (?:you|your|we|there)|in case|in the event|unless|whether|once|when we|before (?:we|making|extending)|until)\b", re.I)
+condition = re.compile(r"\b(?:if|should (?:you|your|we|there)|in case|in the event|unless|whether|once|when we|before (?:we|making|extending)\b(?!.*,)|until)\b", re.I)
 willing = re.compile(r"\b(?:mind|okay|wonder\w*|see|check\w*) if\b|\bif (?:(?:you(?:'re| are)?|that|this|it)\b[^,.!?]{0,30}(?:interested|open|available|free|works|sounds|suits)|so|possible|ok)", re.I)
 usual = re.compile(r"\b(?:usually|typically|normally|generally|process (?:is|includes|consists|has|looks))\b", re.I)
 theirs = re.compile(r"\byou(?:'ve|'d| have| had| are|'re)?(?: \w+)? (?:decid\w+|chos\w+|prefer\w*|want\w*|wish\w*|withdr\w+|(?:do not|don't) want)\b", re.I)
@@ -142,7 +146,7 @@ done = re.compile(r"\b(?:thank\w*|after|following|review\w*|received|passed|love
 applied = re.compile(r"\byour (?:\w+ )?(?:application|interview|candida\w+)\b|\b(?:applying|you applied|interviewing with|you interviewed)\b", re.I)
 elsewhere = re.compile(r"\b(?:other|another|different|new|separate|open) (?:\w+ ){0,3}(?:role|position|opening|team|opportunity)|\bopening\b|instead", re.I)
 asks = re.compile(r"\?|\b(?:interested|open to|consider|let me know)\b", re.I)
-hiring = re.compile(r"\b(?:roles?|positions?|interview\w*|applications?|applied|offer|salary|candidates?|contract|hiring|recruit\w*|resume|cv|jobs?|openings?)\b", re.I)
+hiring = re.compile(r"\b(?:roles?|positions?|interview\w*|applications?|applied|offer|salary|candidates?|contract|hiring|recruit\w*|resume|cv|jobs?|openings?|on-?site|coding|compensation|base|equity|join us|engineers?|panel|relocat\w+|references|feedback)\b", re.I)
 common = re.compile(r"\b(?:the|and|you|your|to|is|for|we|a|of|i|with|in|that|it|this)\b", re.I)
 moved = re.compile(r"reschedul|\b(?:move|moving|push|shift|postpone|change)\b[^.!?]{0,60}\b(?:interview|call|meeting|onsite|on-site|round|screen|to)\b|\bcan we (?:do|move|make it|push|shift|switch|try)\b|\binstead\b|\b(?:push|mov|shift|postpon)\w*\b[^.!?]{0,30}\b(?:our|the|your) (?:\w+ )?(?:call|chat|meeting|conversation|interview)|(?:an? ?)?\b(?:other|different|new) (?:date|day|time|slot)", re.I)
 dropped = re.compile(r"\bcancel", re.I)
@@ -173,7 +177,7 @@ def counts(kind, line, match):
     if kind == 'assessment':
         return not usual.search(line) and not done.search(before + match[0].split()[0]) and not done.search(before)
     if kind == 'interview':
-        return not usual.search(line) and not done.search(before) and not re.search(rf"{no}(?: \w+){{0,4}}\s*$", before, re.I)
+        return not re.search(r'\b(?:only|those|people|applicants)\b[^.]*$', before, re.I) and not usual.search(line) and not done.search(before) and not re.search(rf"{no}(?: \w+){{0,4}}\s*$", before, re.I)
     return True
 
 
@@ -202,7 +206,8 @@ def classify(text, subject='', sender='', pitched=False):
     if level['rejection'] == weak:
         return result(None, *clear)
     if 'offer' in clear:
-        return result('offer') if len(clear) == 1 else result(None, *clear)
+        doubt = level['pitch'] == strong and not context
+        return result('offer') if len(clear) == 1 and not doubt else result(None, *clear, *(['pitch'] if doubt else []))
     if 'assessment' in clear:
         return result('assessment')
     if 'interview' in clear:
@@ -222,6 +227,8 @@ def classify(text, subject='', sender='', pitched=False):
         return result('confirmation')
     if (pitched or level['pitch']) and not context and not level['confirmation']:
         return result('pitch')
+    if answering and not any(level.values()) and not robot.search(sender) and re.search(r"\?|\bthank|\bI(?:'ll| will)\b", text, re.I):
+        return result('reply')
     english = len(common.findall(text)) >= len(text.split()) / 12
     return result(None) if any(level.values()) or context or not english or hiring.search(text) else result('other')
 
@@ -236,6 +243,7 @@ dates = re.compile(
     rf"|\b(?P<mon>{months})\.? (?P<dom>\d{{1,2}})(?:st|nd|rd|th)?\b(?!:|\s*[ap]m\b)(?:,? (?P<year>20\d\d)\b)?"
     rf"|\b(?P<dom2>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<mon2>{months})\b\.?(?:,? (?P<year2>20\d\d)\b)?"
     r"|(?<![\d/.])(?!24/7)(?P<a>\d{1,2})/(?P<b>\d{1,2})(?:/(?P<year3>20\d\d|\d\d))?(?![\d/])"
+    r"|(?<![\d.])(?P<dom4>\d{1,2})\.(?P<mon4>\d{1,2})\.(?P<year4>20\d\d)\b"
     r"|\b(?P<rel>(?:the )?day after tomorrow|tomorrow|today)\b"
     rf"|\b(?:(?P<lead>last|this(?: coming)?|coming|next week(?: on)?|next)\s+)?(?P<wd>{weekdays})\b(?P<tail>,? (?:of )?next week)?"
     r"|\bthe (?P<dom3>\d{1,2})(?:st|nd|rd|th)\b(?! (?:floor|round|street|grade))", re.I)
@@ -251,7 +259,7 @@ named = dict(eastern='ET', central='CT', mountain='MT', pacific='PT', **{'new yo
 zone = re.compile(rf"\b(?P<iana>(?:America|Europe|Asia|Australia|Africa|Pacific)/[A-Z]\w+)|\b(?P<code>{'|'.join(sorted(zones, key=len, reverse=True))})\b(?P<offset>\s?[+-]\d{{1,2}}(?::?00)?\b)?"
                   rf"|\b(?P<name>{'|'.join(named)})(?:(?: standard| daylight)? time\b)", re.I)
 numbers = dict(one=1, two=2, three=3, four=4, five=5, six=6, seven=7, ten=10, **{'a': 1})
-until = re.compile(r"\b(?:by|before|due|until|till|deadline|no later than|not later than|expir\w+|on or before|latest|ends?)\b"
+until = re.compile(r"\b(?:by|before|due|until|till|deadline|no later than|not later than|expir\w+|closes?|on or before|latest|ends?)\b"
                    r"(?:\W+(?:is|on|of|by|the|this|end|day|business|eod|cob|close|at|midnight|noon|[\d:]+\s*(?:[ap]m)?|[A-Z]{2,4}|a|response|decision)\b)*\W*$", re.I)
 lasting = re.compile(r"\b(?:within|in|have|has|valid for|expires? in|next)\s+(?:the (?:next|following) |another )?(\d{1,3}|a|one|two|three|four|five|six|seven|ten)[ -](?:(business|working) )?(hour|day|week)s?\b", re.I)
 allowed = re.compile(r"\b(\d{1,2}|two|three|five|seven|ten)[ -](?:(business|working) )?(day|week)s?(?: \w+)? to (?:complete|finish|submit|return|send|decide|respond|do)", re.I)
@@ -305,10 +313,12 @@ def resolve(match, today, weekday=None, american=False):
     if match['dom3']:
         found = [day for ahead in range(31) if (day := today + timedelta(days=ahead)).day == int(match['dom3'])]
         return found[0] if found and weekday in (None, found[0].weekday()) else None
-    year = match['year'] or match['year2'] or match['year3']
+    year = match['year'] or match['year2'] or match['year3'] or match['year4']
     if match['a']:
         a, b = int(match['a']), int(match['b'])
         pairs = {(a, b)} if american else {(a, b), (b, a)}
+    elif match['dom4']:
+        pairs = {(int(match['mon4']), int(match['dom4']))}
     else:
         pairs = {(order.index((match['mon'] or match['mon2'])[:3].lower()) + 1, int(match['dom'] or match['dom2']))}
     found = set()

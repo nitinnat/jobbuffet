@@ -463,6 +463,20 @@ def apply(leads, lead, lead_id, item, now, posting, sent):
     return lead, (pdf, content)
 
 
+def restore(lead, event):
+    """Puts back what an event from a message changed beside the history: fields, and the round it added or moved."""
+    for name, value in event.get('before', {}).items():
+        if value is None:
+            lead.pop(name, None)
+        else:
+            lead[name] = value
+    if row := event.get('round'):
+        lead['interviews'] = sorted([*(found for found in lead.get('interviews', []) if found['id'] != row['id']), *([row['was']] if row['was'] else [])],
+                                    key=lambda found: found['at'])
+        if not row['was']:
+            lead['events'] = [found for found in lead['events'] if found.get('request') != 'round-' + row['id']]
+
+
 def undo(leads, lead, item):
     """Withdraws exactly what one apply request recorded, and deletes the lead when that request created it. The
     stored résumés it returns are deleted by the caller once the change is saved."""
@@ -476,6 +490,8 @@ def undo(leads, lead, item):
         leads.remove(lead)
         return dict(id=lead['id'], deleted=True), dropped
     lead['events'] = [event for event in lead['events'] if event not in events]
+    for event in events:
+        restore(lead, event)
     return derive(lead), dropped
 
 

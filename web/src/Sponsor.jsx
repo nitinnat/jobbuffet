@@ -1,4 +1,5 @@
 import Tip from './Tip'
+import { tierOf } from './search'
 import { number } from './terms'
 
 // one sponsor signal everywhere: a likelihood from the sponsor record, and one count, the employer's own H-1B LCAs in the DOL
@@ -11,7 +12,7 @@ export const tiers = {
 }
 const unknown = ['No sponsor record', 'ring-1 ring-[#b6bbc6] ring-inset', 'Not found in the DOL disclosures under this name. A gap in the data, not a no.']
 export const tierChips = { strong: 'Likely', some: 'Sometimes', thin: 'Rarely', none: 'No transfers', unknown: 'No record' }
-export const tierOf = (record) => (record?.tier in tiers ? record.tier : 'unknown')
+export { tierOf }
 export const lcas = (dol) => `${number(dol.h1b)} H-1B LCAs`
 export const disclosed = (dol) => `${lcas(dol)} · ${number(dol.perm)} PERM · DOL ${dol.year}`
 

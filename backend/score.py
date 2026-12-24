@@ -47,7 +47,7 @@ read_stances = dict(offers='offered', transfer='transfer', none='denied', citize
 read_notes = dict(offers='offers sponsorship', transfer='takes H-1B transfers but files no new sponsorship',
                   none='does not sponsor visas', citizenship='requires citizenship or a clearance')
 derived = ('score', 'factors', 'sponsor', 'dol', 'similar', 'similarTo', 'referral', 'ruleScore', 'judge', 'screen', 'rank', 'requisition',
-           'connections', 'boost', 'posting')
+           'connections', 'boost', 'posting', 'payTop')
 levels = (r'(?i:senior staff|sr\.? staff|principal|distinguished|fellow|staff|senior|sr|lead|founding|junior|associate)'
           r'|\b(?:I{1,3}|IV|V|L?[1-9])\b')
 salary = re.compile(r'(?:\$\s*)?([1-9]\d{2})(?:,(\d{3})|(\.\d+)?\s*[kK]\b|(?=\s*[–—-]\s*\$?\d{3}(?:\.\d+)?[kK]))')
@@ -311,15 +311,20 @@ def market_pay(job):
     return job.get('pay') or '', None
 
 
+def posted_pay(job):
+    """The yearly dollars the posting gives, and the market they are for when it lists several."""
+    text, city = market_pay(job)
+    return [] if re.search(r'[£€]|CAD|CA\$|/\s*h|hour', text) else amounts(text), city
+
+
 def pay(job):
     points, wanted = config['pay'], user.current()['pay']
     if not (wanted['target'] or wanted['floor']):
         return None
     target = wanted['target'] or wanted['floor'] / points['ratio']
     floor = points['ratio'] * target if wanted['floor'] is None else wanted['floor']
-    text, city = market_pay(job)
-    listed = amounts(text)
-    if not listed or re.search(r'[£€]|CAD|CA\$|/\s*h|hour', text):
+    listed, city = posted_pay(job)
+    if not listed:
         return points['unknown'], 'Base pay not posted'
     low, high = min(listed), max(listed)
     share = ((low + high) / 2 - floor) / (target - floor)
@@ -345,6 +350,7 @@ def rate(jobs, today=None):
     status = immigration.current()
     for job in jobs:
         job['score'], job['factors'] = score(job, today, status)
+        job['payTop'] = max(posted_pay(job)[0], default=None)
     return jobs
 
 
@@ -524,7 +530,7 @@ def rows(jobs, decisions, leads):
         known = [job['id'], key(job), *copies(job)]
         decided = next((name for name in known if name in passed), None)
         yield dict({name: job.get(name) for name in ('id', 'company', 'title', 'location', 'cities', 'url', 'posted', 'firstSeen',
-                                                     'score', 'similar', 'similarTo')},
+                                                     'score', 'similar', 'similarTo', 'payTop')},
                    key=key(job), connections=job.get('connections', 0), families=family(job.get('title') or '', named),
                    sponsor=job.get('sponsor') and {name: job['sponsor'][name] for name in ('name', 'tier', 'filings', 'aiFilings', 'period', 'approvals')},
                    dol=job.get('dol') and {name: job['dol'][name] for name in ('year', 'h1b', 'perm', 'entities')},

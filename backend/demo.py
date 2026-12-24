@@ -9,6 +9,7 @@ from threading import Thread
 from time import sleep
 
 import application
+import db
 import desktop
 import fixtures
 import kit
@@ -73,6 +74,8 @@ community = (
     (24, 'Example Engineering Blog', 'Short take-homes are back', 'A hiring manager describes replacing a long take-home with a one-hour review of existing code.',
      'Practise explaining code you did not write.'),
     (200, 'Example Forum', 'Referrals sent before applying', 'Commenters report faster replies when the referral came first.', 'Ask a contact before you submit the form.'))
+# name, the days since it was last looked at, and the filters
+saved = (('Remote over $180K', 2.5, dict(market='Remote', pay=180)), ('Search in New York', 2.5, dict(q='search', market='NYC')))
 # stage, next step, and the events after `applied` with the days back each happened
 moved = (('Interview', 'Final round on Friday', dict(interview=4)), ('Offer', 'Answer by next Wednesday', dict(interview=9, offer=6)),
          ('Closed', '', dict(rejected=12)))
@@ -128,6 +131,7 @@ def build(now):
                           events=[dict(at=day(max(steps.values()) + 7), type='applied', note=''),
                                   *(dict(at=day(back), type=kind, note='') for kind, back in steps.items())]))
     fixtures.install(Path.cwd(), openings=feed, leads=leads)
+    db.put_document('searches', [dict(id=f'{n:016x}', name=name, filters=filters, seen=day(back)) for n, (name, back, filters) in enumerate(saved)])
     kit.reload()
     sent = jobs[-len(moved) - 1]
     pipeline.post(f'/leads/{sent["id"]}/apply', dict(requestId='demo', job=sent, at=day(2)[:10], resume='auto'), now, sent=application)

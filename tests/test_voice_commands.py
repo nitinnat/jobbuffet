@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import db
 import discover
 import fixtures
 import llm
@@ -38,6 +39,7 @@ PHRASES = [
     ('open the Woodgrove Bank search engineer job', {}, 'open_role', 'w1'),
     ('pull up Tailspin Toys', {}, 'open_company', 'Tailspin Toys'),
     ('open Fabrikam', {}, 'open_company', 'Fabrikam'),
+    ('open my saved search for data roles', {}, 'open_search', None),
     ('save this one', today, 'save_role', 'c1'),
     ('save the Litware backend role for later', {}, 'save_role', 'l1'),
     ('pass on this', today, 'pass_role', 'c1'),
@@ -75,6 +77,23 @@ class Store(test_prep.Server):
 
 
 class Rules(Store):
+    def test_a_saved_search_opens_by_its_name(self):
+        rows = [dict(id=f'{n:016x}', name=name, filters=dict(q='x'), seen=None) for n, name in enumerate(('Remote data', 'Contoso', 'Austin search'))]
+        self.assertIn('no saved searches', self.say('open my saved search')['summary'])
+        with db.transaction():
+            db.put_document('searches', rows)
+        for text, name in (('open remote data', 'Remote data'), ('show my remote data search', 'Remote data'), ('open the saved search Contoso', 'Contoso'),
+                           ('run Austin search', 'Austin search'), ('open my remote dada search', 'Remote data')):
+            with self.subTest(text=text):
+                found = self.say(text)
+                self.assertEqual((found['action'], found['handler'], found['slots']['search']['name'], found['confirm']), ('open_search', 'search.open', name, False))
+        asked = self.say('open my saved search')
+        self.assertEqual(asked['missing'], ['search'])
+        self.assertIn('Remote data, Contoso, Austin search', asked['summary'])
+        for text, action in (('find remote data roles', 'search_roles'), ('open the Woodgrove Bank search engineer job', 'open_role'), ('open Fabrikam', 'open_company'),
+                             ('save this one', 'save_role')):
+            self.assertEqual(self.say(text, today)['action'], action, text)
+
     def test_the_phrasings_map_to_their_actions(self):
         right = []
         for text, context, action, target in PHRASES:

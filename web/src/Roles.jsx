@@ -1,12 +1,15 @@
 import mascot from './brand/mascot.svg'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { undoWindow, useVerdicts } from './actions'
-import { useMarkets, useResource, useSponsored } from './api'
+import { reloadSearches, useMarkets, useProfile, useResource, useSearches, useSetup, useSponsored } from './api'
 import Connections from './Connections'
 import { ShowNew, stillLooking, useFirstScan } from './FirstScan'
+import Info from './Info'
 import { input } from './Modal'
 import Score from './Score'
-import Sponsor, { tierChips, tierOf } from './Sponsor'
+import { addressOf, arrange, closed, countNew, defaults, elsewhere, find, fitOf, fold, newSince, pack, passes, same, says, tierOf, unpack, views as found } from './search'
+import { Name, saveSearch } from './Searches'
+import Sponsor, { tierChips } from './Sponsor'
 import { ScanProgress } from './Sources'
 import { short } from './stages'
 import Tailor from './Tailor'
@@ -17,26 +20,18 @@ import { button, Segmented, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
 const page = 50
-const elsewhere = 'Elsewhere'
 const fits = { strong: 'Strong', good: 'Good', stretch: 'Stretch', poor: 'Poor', unread: 'Not read yet' }
-const fitOf = (job) => job.judge?.fit ?? 'unread'
-const marketsOf = (job, markets) => {
-  const named = (job.cities ?? []).filter((city) => markets.includes(city))
-  return named.length ? named : [elsewhere]
-}
 const days = (job) => (job.posted ? Math.max(0, Math.floor((Date.now() - Date.parse(job.posted)) / 864e5)) : null)
 const age = (value) => (value === null ? '–' : value === 0 ? 'Today' : `${value}d`)
-const plain = (text) => (text ?? '').toLowerCase()
 // the last visit is the scan time All roles last showed, read once per browser tab so reloads keep it; before a first one nothing is new
 const since = Number(sessionStorage.getItem('since')) || Date.parse(localStorage.getItem('visit')) || Infinity
 sessionStorage.setItem('since', since)
 const fresh = (job) => Date.parse(job.firstSeen) > since
-const leading = /\bfounding\b|\blead\b|\bhead of\b/i
 const views = {
-  open: ['Open', 'Open', (job, status) => status !== 'Passed'],
+  open: ['Open', 'Open', found.open],
   new: ['New since your last visit', 'New', (job, status) => status !== 'Passed' && fresh(job)],
-  lead: ['Founding and lead', 'Lead', (job, status) => status !== 'Passed' && leading.test(job.title)],
-  passed: ['Passed', 'Passed', (job, status) => status === 'Passed'],
+  lead: ['Founding and lead', 'Lead', found.lead],
+  passed: ['Passed', 'Passed', found.passed],
 }
 if (since === Infinity) delete views.new
 const empty = {
@@ -48,21 +43,20 @@ const sorts = {
   age: ['Newest', (a, b) => (days(a) ?? Infinity) - (days(b) ?? Infinity) || b.score - a.score],
   fit: ['AI fit', (a, b) => (b.judge?.score ?? -1) - (a.judge?.score ?? -1) || b.score - a.score],
 }
-// a closed role stays in the list once saved or applied to, below every open one
-const closed = (job) => job.status === 'Closed' || Boolean(job.closed)
 const action =
   'rounded-[8px] px-3 py-1 text-meta font-bold transition-colors active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:px-4'
 const choice = (on) =>
   `flex flex-none items-baseline gap-1.5 rounded-[8px] px-3 py-1.5 text-meta font-semibold whitespace-nowrap transition-colors pointer-coarse:min-h-11 pointer-coarse:items-center ${
     on ? 'bg-decide text-progress' : 'bg-ink/[0.05] text-ink/75 hover:bg-ink/10 hover:text-ink'
   }`
-// one row per group of similar requisitions: a role whose best requisition is in the list folds under it
-const fold = (jobs) => {
-  const leaders = new Set(jobs.filter((job) => !job.similarTo).map((job) => job.id))
-  return jobs.filter((job) => !leaders.has(job.similarTo))
+const asked = () => {
+  const params = new URLSearchParams(location.hash.startsWith('#find?') ? location.hash.slice(6) : '')
+  const filters = unpack(params)
+  return { size: params.size, saved: params.get('saved'), filters: { ...filters, sort: filters.sort in sorts ? filters.sort : 'score', view: filters.view in views ? filters.view : 'open' } }
 }
-const keys = ['q', 'market', 'family', 'tier', 'fit', 'sort', 'view', 'research']
-const asked = () => new URLSearchParams(location.hash.startsWith('#find?') ? location.hash.slice(6) : '')
+// the scan each search was last looked at from when it was opened, so its new roles stay marked until this page is loaded again
+const marked = new Map()
+const quiet = 'flex-none font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink pointer-coarse:min-h-11'
 const columns = (sponsored) =>
   sponsored ? 'md:grid-cols-[28px_minmax(0,1fr)_140px_48px_44px_212px] xl:grid-cols-[28px_minmax(0,1fr)_196px_48px_44px_212px]' : 'md:grid-cols-[28px_minmax(0,1fr)_48px_44px_212px]'
 const sponsorOf = (job, count) => <Sponsor sponsor={job.sponsor} dol={job.dol} company={job.company} count={count} />
@@ -108,7 +102,7 @@ function Read({ read }) {
 }
 
 // a row re-renders only when its own props change, so showing 50 more or narrowing the list leaves the other rows alone
-const Row = memo(function Row({ job, status, reason, member, expanded, on }) {
+const Row = memo(function Row({ job, status, reason, member, expanded, fresh, on }) {
   const posted = days(job)
   const sponsored = useSponsored()
   return (
@@ -119,7 +113,7 @@ const Row = memo(function Row({ job, status, reason, member, expanded, on }) {
       <div className="min-w-0">
         <p className="relative flex min-w-0 items-baseline gap-2">
           <b className={`truncate font-semibold ${status ? 'text-muted' : ''}`}>{job.company}</b>
-          {fresh(job) && (
+          {fresh && (
             <span title={`First seen ${short(job.firstSeen)}`} className="flex-none rounded-full bg-[#fcf0d6] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#7f5200] uppercase">
               New
             </span>
@@ -244,29 +238,24 @@ export default function Roles() {
   const feed = useResource('/feed')
   const sponsored = useSponsored()
   const markets = useMarkets()
-  const [initial] = useState(asked)
-  const [query, setQuery] = useState(initial.get('q') ?? '')
-  const [market, setMarket] = useState(initial.get('market'))
-  const [family, setFamily] = useState(initial.get('family'))
-  const [tier, setTier] = useState(initial.get('tier'))
-  const [fit, setFit] = useState(initial.get('fit'))
-  const [sort, setSort] = useState(initial.get('sort') in sorts ? initial.get('sort') : 'score')
-  const [view, setView] = useState(initial.get('view') in views ? initial.get('view') : 'open')
-  const [research, setResearch] = useState(initial.has('research'))
-  const [filters, setFilters] = useState(false)
+  const searches = useSearches()
+  const setup = useSetup()
+  const profile = useProfile()
+  const [{ filters, saved }, setSearch] = useState(asked)
+  const { q: query, market, family, tier, fit, pay, research, sort, view } = filters
+  const set = (change) => setSearch((search) => ({ ...search, filters: { ...search.filters, ...change } }))
+  const [naming, setNaming] = useState(null)
+  const [shown, setShown] = useState(false)
   const [notes, setNotes] = useState({})
   const [open, setOpen] = useState({})
   const [limit, setLimit] = useState(page)
   const [panel, setPanel] = useState(null)
-  const { done, toasts, act, undo, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
-  useEffect(() => setLimit(page), [query, market, family, tier, fit, sort, view, research])
+  const { done, toasts, act, undo, offer, notify, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
+  useEffect(() => setLimit(page), [filters])
   // the filters live in the address, so a reload or a shared link keeps them
   useEffect(() => {
-    if (!location.hash.startsWith('#find')) return
-    const state = { q: query.trim(), market, family, tier, fit, sort: sort === 'score' ? null : sort, view: view === 'open' ? null : view, research: research ? 1 : null }
-    const search = new URLSearchParams(keys.filter((key) => state[key]).map((key) => [key, state[key]])).toString()
-    history.replaceState(history.state, '', '#find' + (search ? '?' + search : ''))
-  }, [query, market, family, tier, fit, sort, view, research])
+    if (location.hash.startsWith('#find')) history.replaceState(history.state, '', addressOf(filters, saved))
+  }, [filters, saved])
   useEffect(() => void (feed.data?.checked && localStorage.setItem('visit', feed.data.checked)), [feed.data])
   const on = useRef()
   on.current = {
@@ -284,30 +273,23 @@ export default function Roles() {
     act('pass', job)
   }
 
-  function filter({ query = null, city = null, remote = false, family = null, research = false }) {
-    setQuery(query ?? '')
-    setMarket(city ?? (remote && markets.includes('Remote') ? 'Remote' : null))
-    setFamily(family)
-    setTier(null)
-    setFit(null)
-    setResearch(research)
-    setView('open')
+  function filter({ query, city, remote, family }) {
+    setSearch({ saved: null, filters: { ...defaults, sort, q: query ?? '', market: city ?? (remote && markets.includes('Remote') ? 'Remote' : null), family } })
   }
 
-  // #find?market=…&family=…&q=… opens the list filtered, as Insights links it
+  // #find?market=…&family=…&q=… opens the list filtered, as Insights and Today link it
   useEffect(() => {
     const sync = () => {
-      const params = new URLSearchParams(location.hash.split('?')[1] ?? '')
-      if (params.size) filter({ query: params.get('q'), city: params.get('market'), family: params.get('family'), research: params.has('research') })
+      const next = asked()
+      if (next.size) setSearch(next)
     }
-    sync()
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
   }, [])
 
   useEffect(() => {
     const onKey = (event) => {
-      if (panel || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
+      if (panel || naming || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
       if (event.target.closest('input, textarea, select, [contenteditable], dialog')) return
       const key = event.key.toLowerCase()
       const row = event.target.closest?.('li')
@@ -351,20 +333,19 @@ export default function Roles() {
     { roleId: panel?.id },
   )
 
-  const words = plain(query).split(/\s+/).filter(Boolean)
-  const matched = useMemo(
-    () =>
-      jobs.filter((job) => {
-        const text = plain(`${job.company} ${job.title} ${job.location}`)
-        return words.every((word) => text.includes(word)) && (!market || marketsOf(job, markets).includes(market)) && (!family || job.families?.includes(family)) && (!research || job.research)
-      }),
-    [jobs, query, market, family, markets, research],
-  )
+  const matched = useMemo(() => jobs.filter((job) => passes(job, filters, markets, 'tier', 'fit')), [jobs, filters, markets])
   const viewed = useMemo(() => matched.filter((job) => views[view][2](job, statusOf(job))), [matched, view, done])
-  const byFit = useMemo(() => viewed.filter((job) => !fit || fitOf(job) === fit), [viewed, fit])
-  const byTier = useMemo(() => viewed.filter((job) => !tier || tierOf(job) === tier), [viewed, tier])
-  const filtered = useMemo(() => byFit.filter((job) => !tier || tierOf(job) === tier).sort((a, b) => closed(a) - closed(b) || sorts[sort][1](a, b)), [byFit, tier, sort])
-  const folded = useMemo(() => fold(filtered), [filtered])
+  const byFit = useMemo(() => viewed.filter((job) => passes(job, { fit })), [viewed, fit])
+  const byTier = useMemo(() => viewed.filter((job) => passes(job, { tier })), [viewed, tier])
+  const picking = searches?.find((search) => search.id === saved)
+  const current = picking && same(picking.filters, filters) ? picking : null
+  const seen = current && (marked.get(current.id) ?? current.seen)
+  const isNew = useMemo(() => (current && feed.data ? newSince(feed.data, seen, statusOf) : () => false), [current?.id, seen, feed.data, done])
+  const filtered = useMemo(
+    () => (view === 'new' ? byFit.filter((job) => passes(job, { tier })) : find(jobs, filters, markets, statusOf)).sort((a, b) => closed(a) - closed(b) || sorts[sort][1](a, b)),
+    [byFit, jobs, filters, markets, done],
+  )
+  const { rows: folded, fresh: added } = useMemo(() => arrange(filtered, isNew), [filtered, isNew])
   const rows = useMemo(() => {
     const leaders = new Set(folded)
     const members = Object.groupBy(filtered.filter((job) => !leaders.has(job)), (job) => job.similarTo)
@@ -374,9 +355,54 @@ export default function Roles() {
   const hidden = filtered.length - folded.length
   const read = jobs.some((job) => job.judge)
   const researched = jobs.some((job) => job.research) || Boolean(feed.data?.leftOut)
-  const leftOut = research ? (feed.data?.leftOut ?? []).filter((row) => words.every((word) => plain(`${row.company} ${row.title} ${row.location}`).includes(word))) : []
-  const narrowed = Boolean(words.length || market || family || tier || fit || research)
-  const picked = [market, tier, fit, research].filter(Boolean).length
+  const leftOut = research ? (feed.data?.leftOut ?? []).filter((row) => says(row, query)) : []
+  const narrowed = Boolean(query.trim() || market || family || tier || fit || pay || research)
+  const picked = [market, tier, fit, pay, research].filter(Boolean).length
+  const counts = useMemo(() => new Map(feed.data && profile ? searches?.map((search) => [search.id, countNew(feed.data, search, markets, statusOf)]) : []), [feed.data, profile, searches, markets, done])
+  // opening a search is looking at it: its roles stay marked here, and later scans count from this one
+  useEffect(() => {
+    if (!current || !feed.data?.checked || !profile || !setup || setup.demo.on) return
+    if (!marked.has(current.id) || counts.get(current.id)) marked.set(current.id, current.seen)
+    if (!(Date.parse(current.seen) >= Date.parse(feed.data.checked))) saveSearch({ seen: feed.data.checked }, current.id).catch(() => {})
+  }, [current, feed.data, profile, setup])
+  // on a phone the chips scroll sideways, and the open one is brought into view
+  useEffect(() => {
+    const chip = current && document.getElementById(`search-${current.id}`)
+    chip?.parentElement.scrollTo({ left: chip.offsetLeft - chip.parentElement.offsetLeft - 8 })
+  }, [current?.id, counts])
+  const now = { filters: pack(filters), seen: feed.data?.checked ?? null }
+  const savable = feed.data && searches && ['open', 'lead'].includes(view) && (narrowed || view === 'lead')
+  const suggested = [query.trim(), market, family, view === 'lead' && views.lead[0], tier && `${tierChips[tier]} sponsor`, fit && `${fits[fit]} fit`, pay && `$${pay}K+`, research && 'Found by research']
+    .filter(Boolean)
+    .join(' · ')
+    .slice(0, 60)
+  const focus = (id) => requestAnimationFrame(() => document.getElementById(`search-${id}`)?.focus())
+  const failed = (error) => {
+    if (error.status === 404) reloadSearches()
+    if (error.body?.error !== 'demo') notify('Couldn’t save that search. Try again.')
+  }
+
+  function save(name) {
+    return saveSearch({ name, ...now }).then((all) => {
+      const { id } = all.find((search) => search.name.toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase())
+      setSearch((search) => ({ ...search, saved: id }))
+      focus(id)
+    })
+  }
+
+  function update() {
+    marked.delete(picking.id)
+    saveSearch(now, picking.id).then(() => focus(picking.id), failed)
+  }
+
+  function remove() {
+    const gone = picking
+    saveSearch({ deleted: true }, gone.id).then(() => {
+      setSearch((search) => ({ ...search, saved: null }))
+      offer(`Deleted ${gone.name}`, () => saveSearch(gone).then(() => (setSearch({ saved: gone.id, filters: { ...defaults, ...gone.filters } }), focus(gone.id))))
+    }, failed)
+  }
+
   const [nothing, hint] = narrowed ? ['No roles match', 'Loosen the filters or check the spelling.'] : (empty[view] ?? ['No roles yet', 'New ones arrive with the next scan.'])
 
   return (
@@ -403,7 +429,7 @@ export default function Roles() {
                 id="role-search"
                 type="search"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => set({ q: event.target.value })}
                 placeholder="Company, title or location"
                 aria-keyshortcuts="/"
                 className={`${input} rounded-[10px] py-2 pl-9`}
@@ -412,7 +438,7 @@ export default function Roles() {
             <Segmented
               label="Sort"
               value={sort}
-              onChange={setSort}
+              onChange={(sort) => set({ sort })}
               className="flex-1 sm:flex-none"
               options={Object.entries(sorts)
                 .filter(([name]) => read || name !== 'fit')
@@ -420,10 +446,31 @@ export default function Roles() {
             />
           </div>
         </div>
+        {searches?.length > 0 && (
+          <div role="group" aria-label="Saved searches" className="-mx-1 mt-3 flex items-center gap-1.5 overflow-x-auto p-1">
+            <span className="mr-1 flex-none text-[11px] font-medium tracking-[0.06em] text-muted uppercase">Saved searches</span>
+            {searches.map((search) => {
+              const count = search.id === current?.id ? added : counts.get(search.id)
+              return (
+                <button
+                  key={search.id}
+                  id={`search-${search.id}`}
+                  aria-pressed={search.id === current?.id}
+                  title={search.name}
+                  onClick={() => setSearch(search.id === current?.id ? { saved: null, filters: defaults } : { saved: search.id, filters: { ...defaults, ...search.filters } })}
+                  className={choice(search.id === current?.id)}
+                >
+                  <span className="max-w-56 truncate">{search.name}</span>
+                  {count > 0 && <span className="text-[11px] tabular-nums opacity-70">{number(count)} new</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
         <Segmented
           label="Show"
           value={view}
-          onChange={setView}
+          onChange={(view) => set({ view })}
           className="mt-4 w-fit max-w-full"
           options={Object.entries(views).map(([value, [label, brief, keep]]) => ({
             value,
@@ -436,52 +483,68 @@ export default function Roles() {
             ),
           }))}
         />
-        <button onClick={() => setFilters(!filters)} aria-expanded={filters} className={`${choice(filters || picked > 0)} mt-3 sm:hidden`}>
+        <button onClick={() => setShown(!shown)} aria-expanded={shown} className={`${choice(shown || picked > 0)} mt-3 sm:hidden`}>
           Filters{picked > 0 && ` (${picked})`}
         </button>
-        <div className={`mt-3 flex-col gap-3 border-t border-line pt-3 xl:flex-row xl:items-center ${filters ? 'flex' : 'hidden sm:flex'}`}>
+        <div className={`mt-3 flex-col gap-3 border-t border-line pt-3 xl:flex-row xl:flex-wrap xl:items-center ${shown ? 'flex' : 'hidden sm:flex'}`}>
           <Group label="Market">
-            <button aria-pressed={!market} onClick={() => setMarket(null)} className={choice(!market)}>
+            <button aria-pressed={!market} onClick={() => set({ market: null })} className={choice(!market)}>
               Any
             </button>
-            {[...markets, elsewhere].map((name) => (
-              <button key={name} aria-pressed={market === name} onClick={() => setMarket(market === name ? null : name)} className={choice(market === name)}>
+            {[...new Set([...markets, elsewhere, ...(market && profile ? [market] : [])])].map((name) => (
+              <button key={name} aria-pressed={market === name} onClick={() => set({ market: market === name ? null : name })} className={choice(market === name)}>
                 {name}
               </button>
             ))}
           </Group>
-          {sponsored && (
+          {(sponsored || tier) && (
             <Group label="H-1B sponsor" divided>
-              <button aria-pressed={!tier} onClick={() => setTier(null)} className={choice(!tier)}>
+              <button aria-pressed={!tier} onClick={() => set({ tier: null })} className={choice(!tier)}>
                 Any
               </button>
               {Object.entries(tierChips).map(([name, label]) => (
-                <button key={name} aria-pressed={tier === name} onClick={() => setTier(tier === name ? null : name)} className={choice(tier === name)}>
+                <button key={name} aria-pressed={tier === name} onClick={() => set({ tier: tier === name ? null : name })} className={choice(tier === name)}>
                   {label}
                   <span className="text-[11px] tabular-nums opacity-70">{number(fold(byFit.filter((job) => tierOf(job.sponsor) === name)).length)}</span>
                 </button>
               ))}
             </Group>
           )}
-          {read && (
+          {(read || fit) && (
             <Group label="AI fit" divided>
-              <button aria-pressed={!fit} onClick={() => setFit(null)} className={choice(!fit)}>
+              <button aria-pressed={!fit} onClick={() => set({ fit: null })} className={choice(!fit)}>
                 Any
               </button>
               {Object.entries(fits).map(([name, label]) => (
-                <button key={name} aria-pressed={fit === name} onClick={() => setFit(fit === name ? null : name)} className={choice(fit === name)}>
+                <button key={name} aria-pressed={fit === name} onClick={() => set({ fit: fit === name ? null : name })} className={choice(fit === name)}>
                   {label}
                   <span className="text-[11px] tabular-nums opacity-70">{number(fold(byTier.filter((job) => fitOf(job) === name)).length)}</span>
                 </button>
               ))}
             </Group>
           )}
-          {researched && (
+          <Group label="Least pay" divided>
+            <label className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] px-3 text-meta font-semibold text-ink/75 focus-within:outline-2 focus-within:outline-ink">
+              <span className="sr-only">Least pay, in thousands of dollars</span>
+              <span aria-hidden="true">$</span>
+              <input
+                inputMode="numeric"
+                maxLength={4}
+                value={pay ?? ''}
+                onChange={(event) => set({ pay: Math.min(2000, event.target.value.replace(/\D/g, '')) || null })}
+                placeholder="0"
+                className="w-10 bg-transparent py-1.5 text-meta text-ink tabular-nums outline-none pointer-coarse:min-h-11"
+              />
+              <span aria-hidden="true">K</span>
+            </label>
+            <Info label="least pay">Compared with the top of the range a posting gives. Roles that give no pay are left out.</Info>
+          </Group>
+          {(researched || research) && (
             <Group label="Source" divided>
-              <button aria-pressed={!research} onClick={() => setResearch(false)} className={choice(!research)}>
+              <button aria-pressed={!research} onClick={() => set({ research: null })} className={choice(!research)}>
                 Any
               </button>
-              <button aria-pressed={research} onClick={() => setResearch(!research)} className={choice(research)}>
+              <button aria-pressed={Boolean(research)} onClick={() => set({ research: research ? null : 1 })} className={choice(research)}>
                 Found by research
               </button>
             </Group>
@@ -489,31 +552,44 @@ export default function Roles() {
         </div>
       </Tile>
 
-      <p role="status" className={narrowed || hidden > 0 ? 'mb-3 flex items-baseline gap-3 px-1 text-[12px] text-muted' : 'sr-only'}>
-        {feed.data && (
-          <span>
-            {plural(folded.length, 'role')}
-            {narrowed ? ' match' : ''}
-            {family ? ` in the ${family} family` : ''}
-            {hidden > 0 && ` · ${number(hidden)} similar grouped`}
-          </span>
-        )}
+      <div className={narrowed || hidden > 0 || savable || picking ? 'mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-[12px] text-muted' : 'sr-only'}>
+        <p role="status">
+          {feed.data && (
+            <>
+              {plural(folded.length, 'role')}
+              {narrowed ? ' match' : ''}
+              {added > 0 && ` · ${number(added)} new`}
+              {family ? ` in the ${family} family` : ''}
+              {hidden > 0 && ` · ${number(hidden)} similar grouped`}
+            </>
+          )}
+        </p>
         {narrowed && (
-          <button
-            onClick={() => {
-              setQuery('')
-              setMarket(null)
-              setFamily(null)
-              setTier(null)
-              setFit(null)
-              setResearch(false)
-            }}
-            className="flex-none font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink"
-          >
+          <button onClick={() => setSearch({ saved: null, filters: { ...defaults, sort, view } })} className={quiet}>
             Clear filters
           </button>
         )}
-      </p>
+        {savable && !current && picking && (
+          <button onClick={update} className={quiet}>
+            Update “{picking.name}”
+          </button>
+        )}
+        {savable && !current && (
+          <button onClick={() => setNaming('new')} className={quiet}>
+            {picking ? 'Save as new' : 'Save search'}
+          </button>
+        )}
+        {picking && (
+          <>
+            <button onClick={() => setNaming('rename')} className={quiet}>
+              Rename
+            </button>
+            <button onClick={remove} className={quiet}>
+              Delete
+            </button>
+          </>
+        )}
+      </div>
 
       {leftOut.length > 0 && <LeftOut rows={leftOut} />}
       <Tile className="py-2 sm:py-2">
@@ -538,6 +614,7 @@ export default function Roles() {
                 job={job}
                 member={member}
                 status={statusOf(job)}
+                fresh={current ? isNew(job) : fresh(job)}
                 reason={job.id in notes ? notes[job.id] : job.reason}
                 expanded={Boolean(open[job.id])}
                 on={on}
@@ -568,6 +645,14 @@ export default function Roles() {
         </div>
       )}
       <div aria-hidden="true" className="h-20" />
+      {naming && (
+        <Name
+          title={naming === 'new' ? 'Save search' : 'Rename search'}
+          start={naming === 'new' ? suggested : picking.name}
+          onSave={naming === 'new' ? save : (name) => saveSearch({ name }, picking.id)}
+          onClose={() => setNaming(null)}
+        />
+      )}
       {panel && (
         <Tailor
           id={panel.id}

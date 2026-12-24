@@ -95,6 +95,9 @@ export const useSponsored = () => useImmigration()?.sponsored ?? false
 // whether this data directory still needs the setup wizard, the demo state and the choices the wizard offers
 export const [reloadSetup, useSetup] = shared('/setup')
 
+// the searches saved in Find
+export const [reloadSearches, useSearches] = shared('/searches')
+
 // local speech-to-text: whether it is on and the state of its model; Settings reloads it while the model downloads
 export const [reloadVoice, useVoice] = shared('/voice/status')
 

@@ -173,9 +173,10 @@ def counts(kind, line, match):
         return False
     if kind == 'rejection':
         # "has not been filled" and "not moving forward with other candidates" turn a rejection's own words around
-        if not re.match(rf"\W*{no}", match[0], re.I) and re.search(rf"{no}\b", re.split(r'[,;:]', before)[-1][-30:] + match[0], re.I):
+        own = re.match(rf"\W*(?:do |did |\w*)?{no}", match[0], re.I)
+        if not own and re.search(rf"{no}\b", re.split(r'[,;:]', before)[-1][-30:] + match[0], re.I):
             return False
-        if re.search(r'\bother (?:role|position|opening|job)\b', match[0], re.I):
+        if own and re.match(r' with (?:any |the )?(?:other|another)\b', line[match.end():], re.I) or re.search(r'\b(?:the|that) other $', before, re.I):
             return False
         return not theirs.search(line[:match.start() + 12])
     if kind == 'offer':

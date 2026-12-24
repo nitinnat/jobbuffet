@@ -1,8 +1,9 @@
 import mascot from './brand/mascot.svg'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { undoWindow, useVerdicts } from './actions'
-import { get, useMarkets, useResource, useSponsored } from './api'
+import { useMarkets, useResource, useSponsored } from './api'
 import Connections from './Connections'
+import { ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import { input } from './Modal'
 import Score from './Score'
 import Sponsor, { tierChips, tierOf } from './Sponsor'
@@ -266,24 +267,7 @@ export default function Roles() {
     const search = new URLSearchParams(keys.filter((key) => state[key]).map((key) => [key, state[key]])).toString()
     history.replaceState(history.state, '', '#find' + (search ? '?' + search : ''))
   }, [query, market, family, tier, fit, sort, view, research])
-  useEffect(() => feed.data && localStorage.setItem('visit', feed.data.checked), [feed.data])
-  // before the first scan ends there is nothing to list, only how far it is
-  const searching = Boolean(feed.data) && !feed.data.checked
-  const [scan, setScan] = useState(null)
-  useEffect(() => {
-    if (!searching) return
-    const look = () =>
-      get('/health').then(
-        (health) => {
-          setScan(health.scan)
-          if (health.checked) feed.reload()
-        },
-        () => {},
-      )
-    look()
-    const timer = setInterval(look, 1500)
-    return () => clearInterval(timer)
-  }, [searching, feed.reload])
+  useEffect(() => void (feed.data?.checked && localStorage.setItem('visit', feed.data.checked)), [feed.data])
   const on = useRef()
   on.current = {
     expand: (job) => setOpen((all) => ({ ...all, [job.id]: !all[job.id] })),
@@ -386,6 +370,7 @@ export default function Roles() {
     const members = Object.groupBy(filtered.filter((job) => !leaders.has(job)), (job) => job.similarTo)
     return folded.flatMap((job) => [{ job }, ...(open[job.id] ? (members[job.id] ?? []).map((member) => ({ job: member, member: true })) : [])])
   }, [filtered, folded, open])
+  const first = useFirstScan('/feed', feed, rows.length > 0)
   const hidden = filtered.length - folded.length
   const read = jobs.some((job) => job.judge)
   const researched = jobs.some((job) => job.research) || Boolean(feed.data?.leftOut)
@@ -400,10 +385,11 @@ export default function Roles() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">All roles</h1>
-            <p className="mt-0.5 min-h-[1.45em] text-muted">
+            <p className="mt-0.5 flex min-h-[1.45em] items-baseline gap-3 text-muted tabular-nums">
               {feed.data?.checked
                 ? `Updated ${short(feed.data.checked)}, ${new Date(feed.data.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-                : feed.data && 'First scan running'}
+                : feed.data && stillLooking(first.scan)}
+              <ShowNew {...first} />
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -558,10 +544,10 @@ export default function Roles() {
               />
             ))}
           </ol>
-        ) : searching ? (
+        ) : first.running ? (
           <div role="status" className="mx-auto max-w-80 py-12 text-center">
             <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
-            <ScanProgress scan={scan} />
+            <ScanProgress scan={first.scan} />
           </div>
         ) : (
           <div className="py-12 text-center">

@@ -30,6 +30,8 @@ section = re.compile(r"(preferred qualifications?|nice[- ]to[- ]haves?|bonus poi
                      r"|you.ll thrive|you may be a good fit|what you.ll (?:need|bring)", re.I)
 export_boilerplate = re.compile(r"[^.;]{0,80}export.control.{0,160}?\bmay (?:need|require|be required)\b"
                                 r"|subject to (?:u\.?s\.? )?export.control|non-technical jobs\..{0,400}", re.I)
+# in every match of export_boilerplate, which is slow to search a whole posting
+export_talk = re.compile(r"export.control|non-technical jobs", re.I)
 sponsorship_doubt = re.compile(r"may not be able to.{0,200}?sponsorship", re.I)
 visa_talk = re.compile(r"visas?\b|h-?1b|immigration|green card|(?:work|employment) authori[sz]ation"
                        r"|sponsor\w* (?:\w+ ){0,3}(?:applicants?|candidates?|talent|employees)\b", re.I)
@@ -168,9 +170,13 @@ def clearance_levels(text):
     return required, preferred
 
 
+def without_boilerplate(text):
+    return export_boilerplate.sub(' ', text) if export_talk.search(text) else text
+
+
 def check(company, title, location, body='', status=None):
     status = status or immigration.current()
-    text = export_boilerplate.sub(' ', ' | '.join([title, location, body]))
+    text = without_boilerplate(' | '.join([title, location, body]))
     reasons = []
     name = re.sub(r'[^a-z0-9]', '', company.lower())
     if any(name.startswith(entry) for entry in user.blocked()):
@@ -198,9 +204,10 @@ def caution(title, location, body='', status=None):
     status = status or immigration.current()
     text = ' | '.join([title, location, body])
     notes = []
-    if export_boilerplate.search(text):
+    trimmed = without_boilerplate(text)
+    if trimmed != text:
         notes.append('Export-control eligibility may apply')
-    if clearance_levels(export_boilerplate.sub(' ', text))[1]:
+    if clearance_levels(trimmed)[1]:
         notes.append('Clearance preferred')
     found = status['sponsorship'] != 'ignore' and stance(text, status)
     if found in ('doubt', 'conditional') or found == 'denied' and status['sponsorship'] == 'caution':

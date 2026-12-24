@@ -1,11 +1,12 @@
 import html
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
+from hashlib import sha256
 from threading import Thread
-from time import sleep
+from time import monotonic, sleep
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 import careers
@@ -15,6 +16,7 @@ import immigration
 import paths
 import score
 import sponsors
+import store
 import user
 
 boards = json.loads(paths.config('sources.json').read_text())
@@ -27,6 +29,8 @@ platforms = {
     'Workday': ('wd', None),
     'Amazon': ('amzn', None),
 }
+# read with searches narrowed to the profile
+narrowed = ('SmartRecruiters', 'Workday')
 leadership = re.compile(r'\b(?:founding|lead|head of|director|vp of|engineering manager|manager,? (?:software |machine learning |ai |ml )?engineering)\b',re.I)
 
 def plain(raw):
@@ -44,6 +48,8 @@ def lines(raw):
 cap = 12000
 
 interval = timedelta(hours=1)
+# the first scan shows what it has after `soon` seconds, then every `step`
+soon, step = 5, 10
 tables = dict(jobs='openings', excluded='openings_excluded', sources='openings_sources')
 
 
@@ -72,12 +78,12 @@ def save(feed):
 def start_scheduler(callback):
     def schedule():
         checked = None
-        due = datetime.now(timezone.utc)
         while True:
-            latest = db.document('feed', {}).get('checked')
+            feed = db.document('feed', {})
+            latest = feed.get('checked')
+            due = datetime.fromisoformat(latest) + interval if latest and not outdated(feed) else datetime.now(timezone.utc)
             if latest != checked:
                 checked = latest
-                due = datetime.fromisoformat(checked) + interval
                 print('[schedule] next check', due.isoformat())
             remaining = (due - datetime.now(timezone.utc)).total_seconds()
             if remaining <= 0:
@@ -174,6 +180,20 @@ def wanted(title, location, source):
             and (leadership.search(title) or role(title)))
 
 
+def labels(title, location, body, source):
+    """The markets and tags of a posting the profile keeps, or None."""
+    if not wanted(title, location, source):
+        return None
+    cities, tags = [k for k,v in user.markets().items() if re.search(v,location,re.I)], tagged(title, source)
+    if leadership.search(title):
+        tags.append('Leadership')
+        if re.search(r'\bfounding\b',title,re.I) or re.search(r'\b(?:we are|we.re) (?:an? )?(?:early.stage |venture.backed |series [abc] )?startup\b',body,re.I):
+            tags.append('Startup leadership')
+    if re.search(r'staff|principal',title,re.I):
+        tags.append('Staff-level roles')
+    return dict(cities=cities, tags=tags)
+
+
 def smartrecruiters(source, url):
     # the listing has no descriptions, so only postings the scan would keep are read in full
     rows = []
@@ -199,41 +219,50 @@ def fetch(source, url):
             if not (platform == 'Ashby' and row.get('isListed') is False)]
 
 
-def scan(source, cache=None, stored=()):
-    platform, board, company = source['platform'], source['slug'], source['name']
-    prefix, endpoint = platforms[platform]
-    key, url = (f'{prefix}-{board}-', endpoint.format(board)) if endpoint else careers.site(source)
+def site(source):
+    prefix, endpoint = platforms[source['platform']]
+    return (f"{prefix}-{source['slug']}-", endpoint.format(source['slug'])) if endpoint else careers.site(source)
+
+
+def asked(source):
+    """Names a board's answer in `raw`: Amazon is asked other searches early in a career."""
+    return site(source)[0], user.band() if source['platform'] == 'Amazon' else None
+
+
+def scan(source, cache=None, stored=(), raw=None, halt=lambda: False):
+    """A board's status and the postings the profile keeps. `raw` holds what boards answered, to sift again under another
+    profile; the platforms in `narrowed` are asked only for what the profile keeps, so they are read again instead."""
+    platform, company = source['platform'], source['name']
+    key, url = site(source)
     status = dict(name=platform+' · '+company, key=key, url=url, checked=datetime.now(timezone.utc).isoformat())
-    print('[scan] checking', status['name'])
+    name = asked(source)
+    held = raw and raw.get(name)
+    if not held:
+        print('[scan] checking', status['name'])
     try:
-        if endpoint:
+        if held:
+            status, rows = dict(held[0]), held[1]
+        elif platforms[platform][1]:
             rows = fetch(source, url)
         else:
             found = careers.read(
-                source, status, places='|'.join(user.markets().values()), details=careers.Store() if cache is None else cache, stored=stored,
+                source, status, places='|'.join(user.markets().values()), details=careers.Store() if cache is None else cache, stored=stored, halt=halt,
                 wanted=lambda title: tagged(title, source) and (leadership.search(title) or role(title))
                 and not eligibility.off_family_title(title) and not eligibility.management_title(title))
             rows = [(id, title, location, link, lines(body), company, posted, None, pay) for id, title, location, link, body, posted, pay in found]
+        if raw is not None and platform not in narrowed:
+            raw[name] = dict(status), rows
         ids = [row[0] for row in rows]
-        jobs, markets = [], user.markets()
+        jobs = []
         for id, title, location, url, text, company, posted, updated, pay in rows:
-            body = ' '.join(text.split())
             title = plain(title)
-            cities = [k for k,v in markets.items() if re.search(v,location,re.I)]
-            tags = tagged(title, source)
-            leader = leadership.search(title)
-            if not cities or not tags or not (leader or role(title)):
+            if not wanted(title, location, source):
                 continue
-            if leader:
-                tags.append('Leadership')
-                if re.search(r'\bfounding\b',title,re.I) or re.search(r'\b(?:we are|we.re) (?:an? )?(?:early.stage |venture.backed |series [abc] )?startup\b',body,re.I):
-                    tags.append('Startup leadership')
-            if re.search(r'staff|principal',title,re.I):
-                tags.append('Staff-level roles')
+            body = ' '.join(text.split())
             salary = re.search(r'\$[1-9]\d{2}(?:,\d{3}|[kK])\s*(?:USD)?\s*[-–—]\s*\$[1-9]\d{2}(?:,\d{3}|[kK])',body)
             details, cut = trimmed(text)
             jobs.append(dict(id=key+id, postingId=id, company=company, title=title,
-                url=url, location=location, cities=cities, tags=tags, source=status['name'],
+                url=url, location=location, **labels(title, location, body, source), source=status['name'],
                 pay=pay or (salary.group() if salary else 'See posting'),
                 visa='Conditional' if re.search('we (?:do )?sponsor visas',body,re.I) else 'Unknown',
                 visaText=sponsors.visa_text(body),
@@ -296,40 +325,35 @@ def progress():
     return dict(total=reading['total'], done=len(reading['done']), matches=sum(reading['done']))
 
 
-def refresh():
+def keeps():
+    """What decides which postings a scan keeps."""
+    found = user.current()
+    early = [found['level'], found['roles']] if user.band() else None
+    return sha256(json.dumps([user.markets(), found['roles']['titles'], found['roles']['tags'], found['blockedCompanies'],
+                              immigration.current(), early]).encode()).hexdigest()[:16]
+
+
+def outdated(feed):
+    """Whether setup changed what a scan keeps since this feed was read. `draft` is on a feed read before setup was finished."""
+    return 'draft' in feed and feed['draft'] != keeps()
+
+
+def compiled(previous, seen, results, final=True, waiting=()):
+    """The feed these sources make. In one that is not final, the rows of `previous` that no source has answered for are `waiting`."""
     import cascade
-    from community_boards import sources
 
-    print('[refresh] checking boards', len(boards))
-    previous = load()
-    seen = {item['id']:row.get('firstSeen', previous['checked']) for row in previous['jobs']
-            for item in [row, *row.get('alternates', [])]}
     report = {'sources':[], 'jobs':[]}
-    details = careers.Store(kept=True)
-    reading.update(total=len(boards), done=[])
-
-    def read(source):
-        found = scan(source, details, seen)
-        reading['done'].append(len(found[1]))
-        return found
-
-    with ThreadPoolExecutor(10) as pool:
-        community = pool.submit(sources)
-        results = list(pool.map(read, boards)) + community.result()
     for status, rows in results:
         report['sources'].append(status)
         current = {row['id'] for row in rows}
         inventory = set(status.get('ids', []))
         for row in rows:
-            row['firstSeen'] = seen.get(row['id'], status['checked'])
-            row['lastSeen'] = status['checked']
-            report['jobs'].append(row)
+            report['jobs'].append(dict(row, firstSeen=seen.get(row['id'], status['checked']), lastSeen=status['checked']))
         # board rows are matched on the id prefix: display names in sources.json can change
         board = 'key' in status
         renamed = dict(source=status['name'], company=status['name'].partition(' · ')[2]) if board else {}
         for row in previous['jobs']:
-            owned = row['id'].startswith(status['key']) if board else row['source'] == status['name']
-            if not owned or row['id'] in current:
+            if not owned(row, status) or row['id'] in current:
                 continue
             posting_id = row.get('postingId') or row['id'].rsplit('-', 1)[-1]
             if not status['ok']:
@@ -339,20 +363,128 @@ def refresh():
                 aged = row.get('posted') and row['posted'] < status.get('since', '')
                 report['jobs'].append(dict(row, **renamed) if status.get('partial') else dict(
                     row, **renamed, stale=True, archiveReason='Older than the search window' if aged else 'No longer listed'))
-    cascade.review([job for job in report['jobs'] if not job.get('stale')])
+    if final:
+        cascade.review([job for job in report['jobs'] if not job.get('stale')])
     eligible, report['excluded'] = eligibility.screen(report['jobs'])
-    report['jobs'] = dedupe(eligible)
+    report['jobs'] = [*dedupe(eligible), *waiting]
     sponsors.attach(report['jobs'])
-    checked = datetime.now(timezone.utc)
-    report['checked'] = checked.isoformat()
-    # when the first scan ended: only a role first seen after it is new. One that found nothing does not count
-    report['first'] = (previous.get('first') or min(filter(None, (row.get('firstSeen') for row in previous['jobs'])), default=report['checked'])
-                       ) if previous['jobs'] else report['checked']
-    report['nextScan'] = (checked+interval).isoformat()
-    save(report)
-    print('[refresh] complete', len(report['jobs']), 'jobs', len(eligible)-len(report['jobs']), 'duplicates merged',
+    now = datetime.now(timezone.utc)
+    report.update(checked=now.isoformat() if final else None, first=now.isoformat(), nextScan=(now+interval).isoformat())
+    print('[refresh]', 'complete' if final else 'so far', len(report['jobs']), 'jobs', len(eligible)+len(waiting)-len(report['jobs']), 'duplicates merged',
           len(report['excluded']), 'excluded', sum(s['ok'] for s in report['sources']), 'reachable sources',
           sum(not s['ok'] for s in report['sources']), 'failed boards')
+    return report
+
+
+def owned(row, status):
+    return row['id'].startswith(status['key']) if 'key' in status else row['source'] == status['name']
+
+
+def refitted(rows, sources):
+    """Board postings sifted again by the profile as it is now, from what the feed holds of them."""
+    fit = []
+    for row in rows:
+        source = next((source for key, source in sources.items() if row['id'].startswith(key)), None)
+        if not source:
+            fit.append(row)
+        elif found := labels(row['title'], row['location'], row.get('description') or '', source):
+            fit.append(dict(row, **found))
+    return fit
+
+
+def refresh():
+    import setup
+    from community_boards import sources
+
+    print('[refresh] checking boards', len(boards))
+    previous = load()
+    seen = {item['id']:row.get('firstSeen', previous['checked']) for row in previous['jobs']
+            for item in [row, *row.get('alternates', [])]}
+    details = careers.Store(kept=True)
+    reading.update(total=len(boards), done=[])
+    if not (previous['checked'] and previous['jobs']) or outdated(previous):
+        return first_scan(previous, seen, details)
+    draft = dict(draft=keeps()) if setup.needed() else {}
+
+    def read(source):
+        found = scan(source, details, seen)
+        reading['done'].append(len(found[1]))
+        return found
+
+    with ThreadPoolExecutor(10) as pool:
+        community = pool.submit(sources)
+        results = list(pool.map(read, boards)) + community.result()
+    report = compiled(previous, seen, results)
+    # when the first scan ended: only a role first seen after it is new
+    report['first'] = previous.get('first') or min(filter(None, (row.get('firstSeen') for row in previous['jobs'])), default=report['checked'])
+    save(report | draft)
+
+
+def first_scan(previous, seen, details):
+    """The scan of a feed that is empty, was left unfinished or was read before setup changed the profile. It saves what it has
+    so far while it runs, reads the slow career sites last, and sifts again when the profile changes under it. Until it ends the
+    feed has no `checked`, so an app closed halfway starts it again. A role it finds is never new."""
+    import setup
+    from community_boards import sources
+
+    order = [None, *sorted(boards, key=lambda source: source['platform'] in careers.readers)]
+    keyed = {site(source)[0]: source for source in boards}
+    raw, found = {}, {}
+
+    def read(n):
+        used = keeps()
+        if order[n] is None:
+            return used, sources(raw)
+        stopped = []
+
+        def halt():
+            if order[n]['platform'] in narrowed and keeps() != used:
+                stopped.append(True)
+            return bool(stopped)
+
+        result = [scan(order[n], details, seen, raw, halt)]
+        return None if stopped else used, result
+
+    def answered(result):
+        return all(status['ok'] for status, _ in result)
+
+    with ThreadPoolExecutor(10) as pool:
+        work = {pool.submit(read, n): n for n in range(len(order))}
+        latest, due, unsaved = previous.get('draft', keeps()), monotonic() + soon, False
+        while True:
+            done, _ = wait(work, timeout=1, return_when=FIRST_COMPLETED)
+            unsaved = unsaved or bool(done)
+            for future in done:
+                n, (used, result) = work.pop(future), future.result()
+                if used is None:  # stopped halfway, which says nothing about the board
+                    work[pool.submit(read, n)] = n
+                    continue
+                # a source that answered once and now refuses keeps its first answer
+                if n in found and answered(found[n][1]) and not answered(result):
+                    result = [(status, refitted(rows, keyed)) for status, rows in found[n][1]]
+                found[n] = used, result
+            key = keeps()
+            for n in [n for n, (used, _) in found.items() if used != key and n not in work.values()]:
+                if order[n] and asked(order[n]) in raw:
+                    found[n] = read(n)
+                else:
+                    work[pool.submit(read, n)] = n
+            reading['done'] = [len(result[0][1]) for n, (used, result) in found.items() if order[n] and used == key]
+            if work and key == latest and not (unsaved and monotonic() >= due):
+                continue
+            results = [(status, rows if used == key else refitted(rows, keyed)) for n, (used, result) in sorted(found.items()) for status, rows in result]
+            waiting = [row for row in previous['jobs'] if not any(owned(row, status) for status, _ in results)]
+            if key != previous.get('draft'):
+                waiting = eligibility.screen(refitted(waiting, keyed))[0]
+            report = compiled(previous, seen, results, not work, waiting if work else ())
+            with store.lock:
+                if keeps() != key:
+                    continue
+                save(report | (dict(draft=key) if work or setup.needed() else {}))
+            if not work:
+                return
+            latest, due, unsaved = key, monotonic() + step, False
+
 
 if __name__=='__main__':
     refresh()

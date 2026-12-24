@@ -422,7 +422,7 @@ class Dashboard(BaseHTTPRequestHandler):
             return self.send_json([item if item['key'] == 'master' else dict(item, roles=counts[item['key']]) for item in library()])
         if self.allowed() and self.path == '/health':
             return self.send_json(dict(ok=True, started=started, code=loaded_code, stale=code_hash()!=loaded_code,
-                                       checked=scored.openings()['checked'], running=scan_lock.locked(), scan=discover.progress(), resume=bool(resume.versions()),
+                                       checked=(feed := scored.openings())['checked'], first=feed.get('first'), running=scan_lock.locked(), scan=discover.progress(), resume=bool(resume.versions()),
                                        llm=dict(enabled=llm.load()['enabled'], ready=llm.usable(dict(llm.load(), enabled=True)), judging=judge.running.locked(),
                                                 spentToday=round(llm.spent()['usd'], 4))))
         if self.allowed() and self.path == '/settings':
@@ -438,14 +438,14 @@ class Dashboard(BaseHTTPRequestHandler):
             feed, decisions, leads = found['feed'], found['decisions'], found['leads']
             shown = {job['id'] for job in found['live']}
             left_out = [row for row in feed.get('leftOut', []) if row['id'] not in shown]
-            return self.send_json(dict(checked=feed['checked'], nextScan=feed.get('nextScan'), running=scan_lock.locked(),
+            return self.send_json(dict(checked=feed['checked'], first=feed.get('first'), nextScan=feed.get('nextScan'), running=scan_lock.locked(),
                                        sources=[{key: value for key, value in source.items() if key != 'ids'} for source in feed['sources']],
                                        jobs=list(score.rows(score.ordered(found['queue'], found['live']), decisions, leads)), **(dict(leftOut=left_out) if left_out else {})))
         if self.allowed() and self.path == '/today':
             found = scored.current()
             today = score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc), found['feed'].get('first'))
             companies.attach(today['jobs'], named=False)
-            return self.send_json(dict(today, resume=bool(resume.versions())))
+            return self.send_json(dict(today, checked=found['feed']['checked'], first=found['feed'].get('first'), resume=bool(resume.versions())))
         if self.allowed() and self.path.startswith('/role/'):
             found = scored.current()
             wanted = unquote(self.path.removeprefix('/role/'))
@@ -564,8 +564,11 @@ class Dashboard(BaseHTTPRequestHandler):
             return self.send_error(error.args[0])
         if module:
             try:
-                return self.send_json(*(pipeline.post(self.path, item, posting=posting, sent=application) if module is pipeline
-                                        else module.post(self.path, item, stored) if module is editor else module.post(self.path, item)))
+                reply = (pipeline.post(self.path, item, posting=posting, sent=application) if module is pipeline
+                         else module.post(self.path, item, stored) if module is editor else module.post(self.path, item))
+                if module is setup and discover.outdated(db.document('feed', {})):
+                    start_scan()
+                return self.send_json(*reply)
             except resume.Missing:
                 return self.send_json(no_master, 422)
             except resume.Damaged as error:

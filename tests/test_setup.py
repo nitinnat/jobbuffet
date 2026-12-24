@@ -18,6 +18,7 @@ from PIL import Image
 
 import db
 import demo
+import discover
 import fixtures
 import kit
 import llm
@@ -76,6 +77,16 @@ class Wizard(Folder):
         db.connect().execute('DELETE FROM resume_versions')
         db.put_document('profile', fixtures.load('profile.json'))
         self.assertFalse(self.request('/setup')['needed'])
+
+    def test_a_profile_that_changes_what_a_scan_keeps_starts_one(self):
+        with mock.patch.object(server, 'start_scan') as start:
+            self.request('/setup/profile', ANSWERS)
+            start.assert_not_called()
+            discover.save(dict(checked='2026-12-01T10:00:00+00:00', jobs=[], draft=discover.keeps()))
+            self.request('/setup/profile', dict(ANSWERS, pay=dict(target=None, floor=None)))
+            start.assert_not_called()
+            self.request('/setup/profile', dict(ANSWERS, markets=['Seattle']))
+            start.assert_called_once()
 
     def test_setup_goes_on_after_a_reload_and_ends_only_when_finished(self):
         values = dict(name='Riley Example', track='data')

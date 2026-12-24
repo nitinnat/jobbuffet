@@ -647,8 +647,7 @@ export default function Setup({ setup, close }) {
             <>
               <h1 className={heading}>You’re set</h1>
               <p className="mt-2 max-w-[58ch] text-muted">
-                Your queue ranks roles for the profile you just made. The first scan of the job boards takes a few minutes; Today fills in as it
-                finishes. Everything here is in Settings, and this wizard opens again from there.
+                Today fills in while the job boards are read. Everything here is in Settings, and this wizard opens again from there.
               </p>
               <div className="mt-6 flex gap-3">
                 <button onClick={finish} className={primary}>

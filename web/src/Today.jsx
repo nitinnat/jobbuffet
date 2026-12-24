@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { undoWindow, useVerdicts, verbs } from './actions'
 import { useExtra, useResource } from './api'
+import { boardsRead, ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import FocusCard, { DeckFailure, DeckMessage, DeckSkeleton } from './FocusCard'
 import Flow from './Flow'
 import FollowUps from './FollowUps'
@@ -59,15 +60,16 @@ export default function Today() {
   })
 
   useEffect(() => {
-    if (today.data?.scanned !== 0) return
+    if (!today.data?.checked || today.data.scanned) return
     const timer = setInterval(today.reload, 15000)
     return () => clearInterval(timer)
-  }, [today.data?.scanned])
+  }, [today.data?.checked, today.data?.scanned])
 
   const jobs = today.data?.jobs ?? []
   const pending = jobs.filter((job) => !done[job.id])
   const current = sprint ? sprint.jobs[sprint.index] : (pending.find((job) => job.id === selected) ?? pending[0])
   const shown = leaving?.job ?? current
+  const first = useFirstScan('/today', today, pending.length > 0 || Boolean(sprint))
   // with the tailoring panel open, a key acts on the role it shows and closes it
   const target = panel ?? current
   const tailor = (job = current) => job && !locked.current && setPanel(job)
@@ -187,7 +189,13 @@ export default function Today() {
         </Tile>
       )}
       <FollowUps followups={followups} leads={leads.data} mail={mail} title="Your move" className="mb-4" notify={notify} onChange={refresh} onMail={setOpened} />
-      <div className="grid gap-6 pt-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)]">
+      {first.scan && jobs.length > 0 && (
+        <p className="mb-3 flex min-h-[1.45em] items-baseline gap-3 px-1 text-meta text-muted tabular-nums">
+          <span role="status">{first.running ? stillLooking(first.scan) : 'First scan done'}</span>
+          <ShowNew {...first} />
+        </p>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 pt-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)]">
         <div className="min-w-0 pr-3 sm:pr-6">
           {today.loading ? (
             <DeckSkeleton />
@@ -206,9 +214,12 @@ export default function Today() {
               onOpen={() => open()}
               onHelp={() => setHelp(true)}
             />
+          ) : first.running ? (
+            <DeckMessage title="Looking for roles" icon="wait">
+              <p className="min-h-[1.45em] tabular-nums">{boardsRead(first.scan)}</p>
+            </DeckMessage>
           ) : !today.data.scanned ? (
-            <DeckMessage title="Your first roles are on the way" icon="wait">
-              <p>The first scan reads your job boards in the background and takes a few minutes. Today’s queue fills in here when it finishes.</p>
+            <DeckMessage title="No roles found yet" icon="wait">
               <Button as="a" href="#settings/sources" className={deckButton}>
                 See the job boards
               </Button>

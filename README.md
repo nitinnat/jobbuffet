@@ -163,7 +163,7 @@ Open http://localhost:8741 (or the `PORT` you set in `.env`). A setup wizard ask
 
 ![The setup wizard's first step](docs/screenshots/setup.png)
 
-The first scan of the job boards takes a few minutes. After that the app scans on a schedule.
+Your first roles show within a minute or so, while the first scan of the job boards goes on for a few minutes. After that the app scans on a schedule.
 
 To run the demo on its own: `DEMO=1 docker compose up -d`.
 

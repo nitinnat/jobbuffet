@@ -16,6 +16,7 @@ hn_search = hn_api + '/search_by_date?tags=story,author_whoishiring&hitsPerPage=
 hn_item = 'https://news.ycombinator.com/item?id='
 jobicy_name = 'Jobicy'
 jobicy_api = 'https://jobicy.com/api/jobs'
+failures = OSError, ValueError, IndexError, KeyError, TypeError
 jobicy_cache = None
 jobicy_retry = datetime.min.replace(tzinfo=timezone.utc)
 technical = re.compile(r'\b(?:engineer(?:ing)?|scientist|developer|technical staff|cto)\b', re.I)
@@ -64,15 +65,18 @@ def make_job(source, id, company, title, location, cities, tags, url, body, post
                 stage='Saved', next=immigration.next_step(), body=body)
 
 
-def hn_jobs(status):
-    from discover import plain
-
+def hn_rows(status):
     hits = read_json(hn_search)['hits']
     thread = next((hit for hit in hits if hit['title'].lower().startswith('ask hn: who is hiring?')), None)
     if thread is None:
         raise ValueError('No monthly Who Is Hiring thread found')
     status['url'] = hn_item + thread['objectID']
-    rows = read_json(hn_api + '/items/' + thread['objectID'])['children']
+    return read_json(hn_api + '/items/' + thread['objectID'])['children']
+
+
+def hn_jobs(rows, status):
+    from discover import plain
+
     jobs, markets = [], user.markets()
     for row in rows:
         raw = row.get('text') or ''
@@ -98,12 +102,27 @@ def hn_jobs(status):
             title, tags = match
             jobs.append(make_job(hn_name, f"hn-{row['id']}", company, title, location, cities, tags,
                                  f"{hn_item}{row['id']}", body, row['created_at']))
-    return rows, jobs
+    return jobs
 
 
-def jobicy_jobs(status):
-    from discover import plain
+def jobicy_rows(status):
+    """The listing, asked for again after three hours; a failure is kept as long."""
+    global jobicy_cache, jobicy_retry
 
+    now = datetime.now(timezone.utc)
+    if jobicy_cache is None or now >= jobicy_retry:
+        jobicy_retry = now + timedelta(hours=3)
+        try:
+            jobicy_cache = status['checked'], jobicy_listing()
+        except failures as exc:
+            jobicy_cache = status['checked'], exc
+    status['checked'], rows = jobicy_cache
+    if isinstance(rows, Exception):
+        raise rows
+    return rows
+
+
+def jobicy_listing():
     params = dict(count=100, geo='usa', industry='engineering,data-science')
     rows = {}
     while True:
@@ -112,9 +131,14 @@ def jobicy_jobs(status):
         if not page.get('nextCursor'):
             break
         params['cursor'] = page['nextCursor']
+    return list(rows.values())
+
+
+def jobicy_jobs(rows, status):
+    from discover import plain
 
     jobs = []
-    for row in rows.values():
+    for row in rows:
         if (row.get('expiryDate') or '9999') < status['checked'][:10]:
             continue
         title = plain(row['jobTitle'])
@@ -123,36 +147,32 @@ def jobicy_jobs(status):
         if tags:
             jobs.append(make_job(jobicy_name, f"jobicy-{row['id']}", plain(row['companyName']), title,
                                  'Remote · ' + row['jobGeo'], ['Remote'], tags, row['url'], body, row['pubDate']))
-    return list(rows.values()), jobs
+    return jobs
 
 
-def scan(name, url, load):
+def scan(name, url, load, sift, raw):
     status = dict(name=name, url=url, checked=datetime.now(timezone.utc).isoformat())
     print('[community_scan] checking', name)
     try:
-        rows, jobs = load(status)
+        if name in raw:
+            status, rows = dict(raw[name][0]), raw[name][1]
+        else:
+            rows = load(status)
+            raw[name] = dict(status), rows
+        jobs = sift(rows, status)
         status.update(total=len(rows), result=f'{len(jobs)} potential matches', ok=True,
                       ids=[str(row['id']) for row in rows])
-    except (OSError, ValueError, IndexError, KeyError, TypeError) as exc:
+    except failures as exc:
         status.update(result=str(exc), ok=False)
         jobs = []
     print('[community_scan]', name, status.get('total'), status['result'])
     return status, jobs
 
 
-def scan_jobicy():
-    global jobicy_cache, jobicy_retry
-
-    now = datetime.now(timezone.utc)
-    if jobicy_cache is None or now >= jobicy_retry:
-        jobicy_retry = now + timedelta(hours=3)
-        jobicy_cache = scan(jobicy_name, 'https://jobicy.com/jobs', jobicy_jobs)
-    status, jobs = jobicy_cache
-    return dict(status), [dict(job) for job in jobs]
-
-
-def sources():
+def sources(raw=None):
+    """Both boards' statuses and jobs. `raw` keeps what they answered, to sift again under another profile."""
+    raw = {} if raw is None else raw
     with ThreadPoolExecutor(2) as pool:
-        hn = pool.submit(scan, hn_name, 'https://news.ycombinator.com/submitted?id=whoishiring', hn_jobs)
-        jobicy = pool.submit(scan_jobicy)
+        hn = pool.submit(scan, hn_name, 'https://news.ycombinator.com/submitted?id=whoishiring', hn_rows, hn_jobs, raw)
+        jobicy = pool.submit(scan, jobicy_name, 'https://jobicy.com/jobs', jobicy_rows, jobicy_jobs, raw)
         return [hn.result(), jobicy.result()]

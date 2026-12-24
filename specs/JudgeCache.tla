@@ -17,7 +17,7 @@
    Every critical section of store.lock is one step: nothing holds store.lock while waiting on another lock. *)
 EXTENDS Integers, FiniteSets
 
-CONSTANTS Jobs, Cap, JevCap, Slice, Passes, MaxUpdates, MaxScans, MaxDrafts, MaxReads, Fixed, Reuse
+CONSTANTS Jobs, Cap, JevCap, Slice, Passes, MaxUpdates, MaxScans, MaxDrafts, MaxReads, Fixed, Reuse, Publish
 
 Slots == {1, 2}            \* judge threads; a second alive at once would be a double start
 NoRead == -1
@@ -116,9 +116,9 @@ SettingsStart ==
 Settings == SettingsWrite \/ SettingsMark \/ SettingsStart
 
 (* server.run_scan, server.py:94-100: the scan, which may change a posting, then judge.start. The first scan also saves what it
-   has while it runs (discover.first_scan), without starting the judge *)
+   has while it runs (discover.first_scan), without starting the judge: Publish = TRUE, in a small config of its own *)
 ScanPublish ==
-    /\ cpc = "idle" /\ scans < MaxScans /\ cpc' = "publishing"
+    /\ Publish /\ cpc = "idle" /\ scans < MaxScans /\ cpc' = "publishing"
     /\ \E j \in Jobs : post' = [post EXCEPT ![j] = @ + 1]
     /\ UNCHANGED <<settings, sver, judgments, jver, Screening, used, refreshed, flying, sent, running, again, building, cache,
                    judgeVars, spc, updates, scans, dpc, drafts, rpc, reads, rstart, rkey, rsnap>>

@@ -376,6 +376,16 @@ export default function Pipeline() {
     { leadId: open },
   )
 
+  useEffect(() => {
+    if (!notice?.undo) return
+    const onKey = (event) => {
+      if (event.key.toLowerCase() !== 'u' || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.target.closest('input, textarea, select, dialog')) return
+      run(notice.undo, 'Undone')
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [notice])
+
   function move(lead, stage) {
     if (stage === lead.stage) return
     if (stage === 'Closed') setClosedOpen(true)
@@ -622,7 +632,14 @@ export default function Pipeline() {
       )}
       {triaging && (
         <Triage
-          seed={triaging}
+          seed={triaging === true ? null : triaging}
+          leads={state.leads}
+          onDone={({ lead, requestId, text }) =>
+            load().then(() => {
+              setTriaging(false)
+              setNotice({ id: Date.now(), text, saved: true, undo: () => post(address(lead, 'undo'), { requestId, version: lead.version }) })
+            })
+          }
           onClose={() => setTriaging(false)}
           onSaved={(lead) =>
             load().then(() => {
@@ -634,7 +651,7 @@ export default function Pipeline() {
           }
         />
       )}
-      {!modal && notice && <Toasts toasts={[notice]} undoWindow={6000} onClose={() => setNotice(null)} />}
+      {!modal && notice && <Toasts toasts={[notice]} undoWindow={6000} onUndo={(toast) => run(toast.undo, 'Undone')} onClose={() => setNotice(null)} />}
     </>
   )
 }

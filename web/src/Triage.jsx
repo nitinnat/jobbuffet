@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { post, useSponsored } from './api'
+import MessageStep, { kinds as messageKinds } from './MessageStep'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { tiers } from './stages'
 import { Initial, Segmented, heading } from './ui'
@@ -184,7 +185,7 @@ function Record({ result, company, onUse }) {
 }
 
 // seed: a message the ⌘K box already read, as { text, result, reply }; reply puts the cursor in the reply
-export default function Triage({ seed, onClose, onSaved }) {
+export default function Triage({ seed, leads, onClose, onSaved, onDone }) {
   const sponsored = useSponsored()
   const [text, setText] = useState(seed?.text ?? '')
   const [read, setRead] = useState(null)
@@ -211,11 +212,12 @@ export default function Triage({ seed, onClose, onSaved }) {
     setTarget((current) => (next.leads.some((lead) => lead.id === current) ? current : (next.match ?? next.leads[0]?.id ?? '')))
   }
 
-  async function propose(body, overrides, fresh) {
+  // options: the kind, application and date the user picked, which the server reads the message with
+  async function propose(body, overrides, fresh, options = result?.message.kind === 'pitch' ? { kind: 'pitch' } : {}) {
     const id = ++request.current
     setState((previous) => ({ ...previous, loading: true, error: null }))
     try {
-      const next = await post('/triage', { text: body, fields: overrides })
+      const next = await post('/triage', { text: body, fields: overrides, ...options })
       if (id !== request.current) return
       show(body, next, fresh)
       setState((previous) => ({ ...previous, loading: false }))
@@ -232,16 +234,17 @@ export default function Triage({ seed, onClose, onSaved }) {
   function start() {
     chosen.current = false
     setEdits({})
-    propose(message, {}, true)
+    propose(message, {}, true, {})
   }
 
-  useEffect(() => (seed ? show(seed.text, seed.result, true) : box.current.focus()), [])
+  useEffect(() => void (seed && show(seed.text, seed.result, true)), [])
+  useEffect(() => void (!read && !seed && box.current?.focus()), [read])
   useEffect(() => {
-    if (!result) return
+    if (result?.message.kind !== 'pitch') return
     if (seed?.reply) return reply.current?.focus()
     const unsure = Object.entries(result.extracted).find(([, row]) => row.value && row.confidence < result.lowConfidence)
     document.getElementById(`triage-${unsure?.[0] ?? 'company'}`)?.focus()
-  }, [read?.text])
+  }, [read?.text, result?.message.kind])
   useEffect(() => {
     if (!read || !Object.keys(edits).length) return
     const timer = setTimeout(() => propose(read.text, edits, false), 450)
@@ -310,7 +313,7 @@ export default function Triage({ seed, onClose, onSaved }) {
             <Mark />
             <div className="min-w-0 flex-1">
               <h2 className="text-[16px] leading-tight font-semibold tracking-[-0.01em]">Add from recruiter message</h2>
-              <p className="mt-1 text-muted">Paste a LinkedIn or email message. You get the facts, a recommendation and a reply to edit.</p>
+              <p className="mt-1 text-muted">Paste a LinkedIn or email message. You get what it is, the next step and a reply to edit.</p>
             </div>
             <Close onClick={onClose} />
           </div>
@@ -346,6 +349,22 @@ export default function Triage({ seed, onClose, onSaved }) {
           </div>
         </form>
       </Modal>
+    )
+
+  if (result.message.kind !== 'pitch')
+    return (
+      <MessageStep
+        text={read.text}
+        result={result}
+        leads={leads}
+        loading={state.loading}
+        error={state.error}
+        onRead={(options) => propose(read.text, {}, true, options)}
+        onEdit={() => setRead(null)}
+        onOpen={onSaved}
+        onClose={onClose}
+        onDone={onDone}
+      />
     )
 
   const company = values.company.trim()
@@ -387,11 +406,26 @@ export default function Triage({ seed, onClose, onSaved }) {
                 <h3 id="message-title" className={heading}>
                   Message
                 </h3>
-                {message !== read.text && (
-                  <button type="button" disabled={!message || state.loading} onClick={start} className="rounded-full bg-ink px-3 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-ink/85 disabled:opacity-50">
-                    Read again
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Kind of message"
+                    value="pitch"
+                    disabled={state.loading || Boolean(state.saving)}
+                    onChange={(event) => propose(read.text, {}, true, { kind: event.target.value })}
+                    className="flex-none rounded-full bg-page px-3 py-1.5 text-[12px] font-medium"
+                  >
+                    {Object.entries(messageKinds).map(([kind, label]) => (
+                      <option key={kind} value={kind}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  {message !== read.text && (
+                    <button type="button" disabled={!message || state.loading} onClick={start} className="rounded-full bg-ink px-3 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-ink/85 disabled:opacity-50">
+                      Read again
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 aria-label="Recruiter message"

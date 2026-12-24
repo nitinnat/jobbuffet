@@ -32,6 +32,7 @@ contact = re.compile(r'[\w.+-]+@[\w-]+\.\w+|https?://|\bwww\.|(?<![\w-])\+?\d[\d
 visa_terms = re.compile(r'\b(?:H-1B|H-4|I-140|I-983|L-1|O-1|E-3|F-1)\b', re.I)
 kinds = dict(reply=dict(words=90, links=False, visa=True, extra=[r'!']),
              decline=dict(words=60, links=False, visa=False, extra=[r'!', r"[Ii](?:['’]m| am) open to"]),
+             note=dict(words=90, links=False, visa=False, extra=[r'!']),
              referral=dict(words=150, links=True, visa=False, extra=[]),
              answer=dict(words=120, links=False, visa=False, extra=[]),
              cover=dict(words=180, links=False, visa=False, extra=[]))

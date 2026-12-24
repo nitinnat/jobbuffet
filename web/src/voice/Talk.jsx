@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { get, post, useVoice } from '../api'
 import Modal, { Close, Notice } from '../Modal'
 import { Button, Chip } from '../ui/bento'
+import { kinds } from '../MessageStep'
 import { openSettings } from '../routes'
 import { context, send, slug } from './commands'
 import { useRecorder } from './recorder'
@@ -24,7 +25,7 @@ const where = {
 const keys = ['↵', '⌘↵', '⌥↵']
 const link = (text) => /^https?:\/\/\S+$/i.test(text) && URL.canParse(text)
 // a message pasted whole: a recruiter's email or LinkedIn note, as opposed to a command or a company's name
-const message = (text) => text.length > 160 || text.includes('\n') || /\S+@\S+\.[a-z]{2,}/i.test(text)
+const message = (text) => text.length > 160 || text.includes('\n') || /^(?:hi|hey|hello|dear)\b/i.test(text) || /\S+@\S+\.[a-z]{2,}/i.test(text)
 const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 // opens the box from anywhere, optionally with text in it
@@ -164,6 +165,11 @@ export default function Talk({ tab }) {
       const who = company.value || 'an unnamed company'
       const facts = [recruiterType.value, employment.value].filter(Boolean).join(', ').toLowerCase()
       const triage = (reply) => go('Pipeline', { handler: 'lead.triage', slots: { text: spoken, result: found, reply } })
+      if (found.message.kind !== 'pitch')
+        return {
+          summary: found.message.kind ? `${kinds[found.message.kind]}${found.message.company ? ` from ${found.message.company}` : ''}` : 'Not sure what this message is',
+          offers: [{ label: 'Review it', run: () => triage(false) }],
+        }
       return {
         summary: `Looks like a recruiter message from ${who}${facts ? ` (${facts})` : ''}`,
         verdict: found.verdict,
@@ -204,18 +210,25 @@ export default function Talk({ tab }) {
     setPhase('thinking')
     const failed = (failure) => ask === asked.current && setError(failure.body?.error ?? 'Couldn’t read that. Try again.')
     if (link(spoken)) return (setPhase(null), setRead(offersFor(spoken, 'link')))
+    const known = (found) => found.recognised || (!found.message.kind && found.message.guesses.length > 0)
     if (message(spoken)) {
       const found = await post('/triage', { text: spoken, fields: {} }).catch(failed)
       if (ask !== asked.current) return
       setPhase(null)
-      if (found?.recognised) return setRead(offersFor(spoken, 'message', found))
       if (!found) return
+      if (known(found)) return setRead(offersFor(spoken, 'message', found))
     }
     const found = await post('/voice/command', { text: spoken, context: { ...context, tab } }).catch(failed)
     if (ask !== asked.current) return
     setPhase(null)
     if (!found) return
-    if (found.action === 'none') return setRead(spoken.split(/\s+/).length <= 5 ? offersFor(spoken, 'company') : { command: found })
+    if (found.action === 'none') {
+      if (spoken.split(/\s+/).length <= 5) return setRead(offersFor(spoken, 'company'))
+      // no command says this, so it can be a short message
+      const note = message(spoken) ? null : await post('/triage', { text: spoken, fields: {} }).catch(() => null)
+      if (ask !== asked.current) return
+      return setRead(note && known(note) ? offersFor(spoken, 'message', note) : { command: found })
+    }
     setRead({ command: found })
     if (found.missing.length) return
     if (found.confirm) setText('')

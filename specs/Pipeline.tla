@@ -121,6 +121,17 @@ Apply(r) ==
                    ELSE LET es == <<Event("saved", None, r), Event("applied", None, r)>> IN
                           events' = es /\ followUp' = NoFollowUp /\ stage' = Replay(es).stage
 
+\* POST /triage/act: triage.act records what a message says, tagged with its request; a resend changes nothing. Undo also
+\* puts back the fields it filled in and the round it added (pipeline.restore), which are left out here as is that round's
+\* own event, the one AddRound draws
+Message(r, k) ==
+    /\ exists /\ Len(events) < MaxEvents
+    /\ ~\E i \in 1..Len(events) : events[i].req = r
+    /\ snap' = Obs
+    /\ last' = [act |-> "apply", kind |-> k, req |-> r, fresh |-> TRUE]
+    /\ Record(events, k, None, r)
+    /\ UNCHANGED <<exists, sent>>
+
 \* POST /leads/<id>/undo: pipeline.undo (450-463) withdraws that request's events and résumé copies, and deletes the
 \* lead when the request created it
 Undo(r) ==
@@ -162,6 +173,7 @@ Next ==
     \/ \E s \in Stages : Create(s) \/ SetStage(s)
     \/ \E k \in Kinds : AddEvent(k)
     \/ \E r \in Requests : Apply(r) \/ Undo(r)
+    \/ \E r \in Requests, k \in {"rejected", "offer", "recruiter_reply", "inbound"} : Message(r, k)
     \/ \E action \in {"dismiss", "snooze"} : Defer(action)
     \/ AddRound \/ DeleteRound \/ Delete
 

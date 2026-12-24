@@ -503,6 +503,16 @@ class Migration(Store):
         self.assertEqual([pipeline.derive(dict(now))['stage'] for now in leads], ['Saved', 'Recruiter'])
         self.assertEqual([(row['kind'], row['lead']['id']) for row in pipeline.followups(leads, after(400))['due']], [('planned', '1-2-3-4')])
 
+    def test_an_offer_or_a_closed_role_drops_the_first_next_step(self):
+        steps = ('Confirm location and salary band.', 'Confirm location, salary band and support for a visa transfer.', 'Call Casey back')
+        for stage, kept in (('Applied', steps), ('Offer', ('', '', steps[2])), ('Closed', ('', '', steps[2]))):
+            stored = [dict(id=str(n), company='Contoso', title='Engineer', next=step, version=1, stage=stage, interviews=[],
+                           events=[dict(at='2026-12-01', type=pipeline.event_of[stage], note='')]) for n, step in enumerate(steps)]
+            pipeline.save(stored)
+            pipeline.migrate()
+            self.assertEqual(tuple(lead['next'] for lead in pipeline.load()), kept, stage)
+            self.assertEqual(tuple(pipeline.derive(dict(lead))['next'] for lead in stored), kept, stage)
+
     def test_twice_changes_nothing(self):
         pipeline.migrate()
         leads, stamp = pipeline.load(), importer.stamp('leads')

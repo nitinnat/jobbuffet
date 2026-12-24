@@ -69,7 +69,7 @@ export default function Today() {
   const target = panel ?? current
   const tailor = (job = current) => job && !locked.current && setPanel(job)
   // a saved role may have no live posting for the workspace to show, so it opens its tailoring panel
-  const open = (job = current) => job && (job.events ? tailor(job) : (location.hash = `#role/${encodeURIComponent(job.id)}`))
+  const open = (job = current) => job && (job.events ? tailor(job) : (location.hash = `#role/${encodeURIComponent(job.id)}?tab=tailor`))
   const act = (kind, job = target, options) => {
     setPanel(null)
     record(kind, job, options)

@@ -1,7 +1,7 @@
 import { currentProfile } from './api'
 
-export const stages = ['Saved', 'Recruiter', 'Applied', 'Interview', 'Offer', 'Closed']
-export const eventOf = { Saved: 'saved', Recruiter: 'recruiter_reply', Applied: 'applied', Interview: 'interview', Offer: 'offer', Closed: 'closed' }
+export const stages = ['Saved', 'Applied', 'Recruiter', 'Interview', 'Offer', 'Closed']
+export const eventOf = { Saved: 'saved', Applied: 'applied', Recruiter: 'recruiter_reply', Interview: 'interview', Offer: 'offer', Closed: 'closed' }
 export const stageOf = { ...Object.fromEntries(Object.entries(eventOf).map(([stage, type]) => [type, stage])), rejected: 'Closed', ghosted: 'Closed', inbound: 'Recruiter' }
 export const labels = {
   applied: 'Applied',

@@ -91,8 +91,25 @@ class Summary(unittest.TestCase):
             lead('waiting', [('2026-12-03', 'applied')]),
         ]
         found = metrics.summary(leads, NOW)
-        self.assertEqual(found['interviews'], dict(reached=3, rounds=2, rate=0.5))
+        self.assertEqual(found['interviews'], dict(reached=3, rounds=2, applied=2, rate=0.5))
         self.assertEqual((found['markedGhosted'], found['stages']['Closed'], found['ghosted']), (1, 2, []))
+
+    def test_an_offer_without_an_interview_is_not_an_interview(self):
+        found = metrics.summary([lead('a', [('2026-12-01', 'applied'), ('2026-12-05', 'offer')]), lead('b', [('2026-12-01', 'saved'), ('2026-12-02', 'offer')])], NOW)
+        self.assertEqual((found['interviews']['reached'], found['reached']['Interview'], found['reached']['Offer']), (0, 0, 2))
+        self.assertEqual((found['applied'], found['responses']), (1, 1))
+
+    def test_every_view_counts_the_same_applications_and_replies(self):
+        leads = [
+            lead('undated', [(None, 'applied'), ('2026-12-03', 'interview')]),
+            lead('first', [('2026-12-02', 'recruiter_reply'), ('2026-12-05', 'applied')]),
+            lead('offer', [('2026-12-01', 'applied'), ('2026-12-09', 'offer')]),
+            lead('withdrawn', [('2026-12-01', 'applied'), ('2026-12-02', 'saved')]),
+        ]
+        found = metrics.summary(leads, NOW)
+        recent = found['recent']
+        self.assertEqual((found['applied'], found['reached']['Applied'], recent['applied'], sum(row['applied'] for row in found['sources'])), (3, 3, 3, 3))
+        self.assertEqual((found['responses'], recent['interview'] + recent['replied']), (2, 2))
 
     def test_recent_follows_roles_added_in_the_last_thirty_days(self):
         leads = [

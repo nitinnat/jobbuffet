@@ -187,7 +187,7 @@ class Routes(unittest.TestCase):
     def test_roles_are_scored_on_the_current_sponsor_record(self):
         stored = [dict(item, sponsor=dict(name='Initech', tier='unknown', filings=None, period='CY2025-2026')) for item in JOBS]
         Path('openings.json').write_text(json.dumps(dict(jobs=stored)))
-        fresh = score.score(dict(JOBS[0], sponsor=dict(SPONSORS[0])), NOW.date())[0]
+        fresh = score.score(dict(JOBS[0], sponsor=dict(SPONSORS[0])))[0]
         self.assertEqual(self.row('Initech')['openRoles']['roles'][0]['score'], fresh)
 
     def test_note_and_target_persist_under_the_canonical_key(self):

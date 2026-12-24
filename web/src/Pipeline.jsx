@@ -25,8 +25,7 @@ const messages = {
 }
 const address = (lead, action) => `/leads/${encodeURIComponent(lead.id)}/${action}`
 const linked = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('lead')
-const active = ['Recruiter', 'Applied', 'Interview', 'Offer']
-const board = ['Saved', 'Applied', 'Recruiter', 'Interview', 'Offer', 'Closed']
+const active = ['Applied', 'Recruiter', 'Interview', 'Offer']
 const columns = {
   Saved: 'bg-pill text-ink',
   Applied: 'bg-progress text-ink',
@@ -45,7 +44,8 @@ const deferred = {
 const postings = {
   live: ['Posting live', 'bg-lime'],
   closed: ['Posting closed', 'bg-red-500'],
-  unlinked: ['No posting link', 'ring-1 ring-[#b6bbc6] ring-inset'],
+  unchecked: ['Posting not checked', 'ring-1 ring-[#b6bbc6] ring-inset'],
+  none: ['No posting link', 'ring-1 ring-[#b6bbc6] ring-inset'],
 }
 
 function meta(lead) {
@@ -62,7 +62,7 @@ function meta(lead) {
 
 function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick, onTailor }) {
   const tier = useSponsored() && tiers[lead.sponsor?.tier]
-  const [posting, dot] = postings[lead.link ? (lead.link.live ? 'live' : 'closed') : 'unlinked']
+  const [posting, dot] = postings[lead.posting ?? 'none']
   return (
     <li
       draggable
@@ -278,7 +278,7 @@ function Skeleton() {
   return (
     <div aria-busy="true" aria-label="Loading applications" className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
       {[3, 1, 2, 1, 1].map((cards, column) => (
-        <div key={column} className={`rounded-tile p-2 ${columns[board[column]]}`}>
+        <div key={column} className={`rounded-tile p-2 ${columns[stages[column]]}`}>
           <div className="skeleton mx-2 mt-2 mb-3 h-4 w-20" />
           {[...Array(cards).keys()].map((card) => (
             <div key={card} className="mb-2 rounded-[12px] bg-neutral p-3">
@@ -492,7 +492,7 @@ export default function Pipeline() {
             setMobileStage(stage)
             if (stage === 'Closed') setClosedOpen(true)
           }}
-          options={board.map((stage) => ({
+          options={stages.map((stage) => ({
             value: stage,
             label: (
               <>
@@ -509,7 +509,7 @@ export default function Pipeline() {
           closedCollapsed ? 'xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]' : 'xl:grid-cols-6'
         }`}
       >
-        {board.map((stage) => {
+        {stages.map((stage) => {
           const cards = shown.filter((lead) => lead.stage === stage)
           const closed = stage === 'Closed'
           return (

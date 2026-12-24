@@ -71,7 +71,7 @@ export default function Funnel({ metrics, onOpen, open, onToggle }) {
               <p className="mt-2 text-[12.5px]">
                 <b className="font-semibold tabular-nums">{data.interviews.reached}</b> reached interview
                 <span className="text-muted">
-                  {data.interviews.rate !== null && ` · ${percent(data.interviews.rate)} of applications`} · {plural(data.interviews.rounds, 'round')} logged
+                  {data.applied > 0 && ` · ${data.interviews.applied} of ${data.applied} applications`} · {plural(data.interviews.rounds, 'round')} logged
                 </span>
               </p>
               <table className="mt-3 w-full text-[12.5px]">

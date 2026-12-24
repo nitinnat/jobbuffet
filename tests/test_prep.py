@@ -6,10 +6,12 @@ from http.server import HTTPServer
 from pathlib import Path
 from threading import Thread
 from urllib.error import HTTPError
+from unittest import mock
 from urllib.request import Request, urlopen
 
 import db
 import fixtures
+import kit
 import paths
 import prep
 import server
@@ -79,6 +81,11 @@ class Server(unittest.TestCase):
 
 
 class Routes(Server):
+    def test_a_role_opens_before_there_are_resume_targets(self):
+        with mock.patch.object(kit, 'profiles', {}):
+            found, status = prep.get('/prep/roles/i1')
+        self.assertEqual((status, found['target'], found['opener']), (200, None, None))
+
     def test_every_bullet_is_a_card_with_its_role_and_suggested_tags(self):
         found = self.overview()
         self.assertEqual((found['master'], found['llm'], len(found['stories'])), (1, False, 3))

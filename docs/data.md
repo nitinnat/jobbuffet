@@ -27,7 +27,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Preparation | `prep_stories`, `prep_companies`, `prep_practice`, `prep_questions` |
 | Company reports | `reports` |
 | Résumé | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
-| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings |
+| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved) |
 | Research (imported from its files) | `research_jobs`, `community_notes`; not shown yet: `research_sources`, `research_updates`, `feedback`, `opportunity_evidence` |
 
 ## Résumé PDFs

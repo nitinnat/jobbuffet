@@ -440,7 +440,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         setSource(copy && { name: found.name, generated: found.generated })
         setConflicts(found.conflicts ?? [])
         setSettled(0)
-        if (saved && saved.base <= found.number) {
+        if (saved && saved.base <= fresh.number) {
           setBase({ number: saved.base, doc: saved.original })
           setDoc(saved.doc)
           setNotice({ text: saved.base ? `Restored your unpublished edits to v${saved.base}.` : 'Restored your unpublished draft.' })

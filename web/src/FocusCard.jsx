@@ -89,8 +89,9 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
   const [breakdown, setBreakdown] = useState(false)
   const [drag, setDrag] = useState(0)
   const start = useRef(null)
-  const read = (name) => job.factors.find((item) => item.name === name).reason
-  const pay = read('Pay').match(/\$.*/)?.[0].replace('-', '–')
+  const read = (name) => job.factors.find((item) => item.name === name)?.reason
+  // with no pay target there is no pay factor, only what the posting lists
+  const pay = (read('Pay') ?? job.pay ?? '').match(/\$.*/)?.[0].replace('-', '–')
   const posted = age(job)
   const sponsored = useSponsored()
   const ai = job.judge

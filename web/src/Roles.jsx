@@ -1,11 +1,12 @@
 import mascot from './brand/mascot.svg'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { undoWindow, useVerdicts } from './actions'
-import { useMarkets, useResource, useSponsored } from './api'
+import { get, useMarkets, useResource, useSponsored } from './api'
 import Connections from './Connections'
 import { input } from './Modal'
 import Score from './Score'
 import Sponsor, { tierChips, tierOf } from './Sponsor'
+import { ScanProgress } from './Sources'
 import { short } from './stages'
 import Tailor from './Tailor'
 import { number, plural } from './terms'
@@ -46,6 +47,8 @@ const sorts = {
   age: ['Newest', (a, b) => (days(a) ?? Infinity) - (days(b) ?? Infinity) || b.score - a.score],
   fit: ['AI fit', (a, b) => (b.judge?.score ?? -1) - (a.judge?.score ?? -1) || b.score - a.score],
 }
+// a closed role stays in the list once saved or applied to, below every open one
+const closed = (job) => job.status === 'Closed' || Boolean(job.closed)
 const action =
   'rounded-[8px] px-3 py-1 text-meta font-bold transition-colors active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:px-4'
 const choice = (on) =>
@@ -120,6 +123,7 @@ const Row = memo(function Row({ job, status, reason, member, expanded, on }) {
               New
             </span>
           )}
+          {job.closed && !status && <span className="flex-none rounded-full bg-page px-1.5 py-px text-[10px] font-bold tracking-wide text-muted uppercase">Closed</span>}
           {job.judge && <Read read={job.judge} />}
           {!job.judge && job.screen && <JevPill screen={job.screen} />}
           {job.research && <Researched className="hidden md:inline" />}
@@ -263,6 +267,23 @@ export default function Roles() {
     history.replaceState(history.state, '', '#find' + (search ? '?' + search : ''))
   }, [query, market, family, tier, fit, sort, view, research])
   useEffect(() => feed.data && localStorage.setItem('visit', feed.data.checked), [feed.data])
+  // before the first scan ends there is nothing to list, only how far it is
+  const searching = Boolean(feed.data) && !feed.data.checked
+  const [scan, setScan] = useState(null)
+  useEffect(() => {
+    if (!searching) return
+    const look = () =>
+      get('/health').then(
+        (health) => {
+          setScan(health.scan)
+          if (health.checked) feed.reload()
+        },
+        () => {},
+      )
+    look()
+    const timer = setInterval(look, 1500)
+    return () => clearInterval(timer)
+  }, [searching, feed.reload])
   const on = useRef()
   on.current = {
     expand: (job) => setOpen((all) => ({ ...all, [job.id]: !all[job.id] })),
@@ -358,7 +379,7 @@ export default function Roles() {
   const viewed = useMemo(() => matched.filter((job) => views[view][2](job, statusOf(job))), [matched, view, done])
   const byFit = useMemo(() => viewed.filter((job) => !fit || fitOf(job) === fit), [viewed, fit])
   const byTier = useMemo(() => viewed.filter((job) => !tier || tierOf(job) === tier), [viewed, tier])
-  const filtered = useMemo(() => byFit.filter((job) => !tier || tierOf(job) === tier).sort(sorts[sort][1]), [byFit, tier, sort])
+  const filtered = useMemo(() => byFit.filter((job) => !tier || tierOf(job) === tier).sort((a, b) => closed(a) - closed(b) || sorts[sort][1](a, b)), [byFit, tier, sort])
   const folded = useMemo(() => fold(filtered), [filtered])
   const rows = useMemo(() => {
     const leaders = new Set(folded)
@@ -371,7 +392,7 @@ export default function Roles() {
   const leftOut = research ? (feed.data?.leftOut ?? []).filter((row) => words.every((word) => plain(`${row.company} ${row.title} ${row.location}`).includes(word))) : []
   const narrowed = Boolean(words.length || market || family || tier || fit || research)
   const picked = [market, tier, fit, research].filter(Boolean).length
-  const [nothing, hint] = (!narrowed && empty[view]) || ['No roles match', 'Loosen the filters or check the spelling.']
+  const [nothing, hint] = narrowed ? ['No roles match', 'Loosen the filters or check the spelling.'] : (empty[view] ?? ['No roles yet', 'New ones arrive with the next scan.'])
 
   return (
     <>
@@ -382,7 +403,7 @@ export default function Roles() {
             <p className="mt-0.5 min-h-[1.45em] text-muted">
               {feed.data?.checked
                 ? `Updated ${short(feed.data.checked)}, ${new Date(feed.data.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-                : feed.data && 'The first scan is running. Roles land here as soon as it finishes, in a few minutes.'}
+                : feed.data && 'First scan running'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -537,6 +558,11 @@ export default function Roles() {
               />
             ))}
           </ol>
+        ) : searching ? (
+          <div role="status" className="mx-auto max-w-80 py-12 text-center">
+            <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
+            <ScanProgress scan={scan} />
+          </div>
         ) : (
           <div className="py-12 text-center">
             <img src={mascot} alt="" className="mx-auto mb-3 w-36" />

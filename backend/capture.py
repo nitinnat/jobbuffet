@@ -32,6 +32,11 @@ pay_range = re.compile(rf'\$\s?({figure})\s*(?:-|–|—|to)\s*\$?\s?({figure})'
 title_word = re.compile(r'\b(?:engineer|scientist|developer|architect)s?\b|technical staff', re.I)
 boards = re.compile(r'(?:(?:job-)?boards\.greenhouse\.io|jobs\.lever\.co|jobs\.ashbyhq\.com|apply\.workable\.com)/([\w-]+)', re.I)
 about = re.compile(r'^(?i:about) ((?!(?i:the|this|you|us|our)\b)[A-Z][\w&.\'’ -]{1,40}?)\s*:?\s*$', re.M)
+states = 'A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]'
+# a whole line, or a part of one, that is only a place: "Portland, OR", "Remote (US)", "Hybrid"
+spot = re.compile(rf"(?:[A-Z][\w.'’ -]{{1,40}}, (?:{states})|(?i:fully remote|remote|hybrid|on-?site))"
+                   r"(?:\s*[(,/–-].{0,40}|\s+(?i:in|within|us|usa|united states)\b.{0,30})?")
+divided = re.compile(r'\s+[-–—|·•]\s+')
 page_titles = [
     re.compile(r'^(?P<title>.+?) \| (?P<company>[^|]+?) \| LinkedIn$'),
     re.compile(r'^Job Application for (?P<title>.+) at (?P<company>.+)$'),
@@ -87,6 +92,16 @@ def extract(posting, url='', page=''):
         result['title'] = found(head, head)
     if 'pay' not in result and (match := pay_range.search(posting)):
         result['pay'] = found(pay(match), line_of(posting, match.start()))
+    known = [pattern for name, pattern in user.markets().items() if name != 'Remote']
+    for head in heads:
+        first, *rest = [part.strip() for part in divided.split(head)]
+        where = next((part for part in rest if spot.fullmatch(part) or any(re.fullmatch(pattern, part, re.I) for pattern in known)), None)
+        if spot.fullmatch(first):
+            result.setdefault('location', found(head, head))
+        elif where and len(first) <= 60 and not any(re.fullmatch(label, first, re.I) for label in labelled.values()):
+            result.setdefault('location', found(where, head))
+            if not title_word.search(first) and first != result.get('title', {}).get('value'):
+                result.setdefault('company', found(first, head))
     if 'location' not in result:
         lines = (line for line in posting.splitlines() if len(line) <= 120)
         if place := next((line for line in lines if any(re.search(pattern, line, re.I) for pattern in user.markets().values())), None):

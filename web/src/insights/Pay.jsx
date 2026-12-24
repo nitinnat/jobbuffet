@@ -54,12 +54,12 @@ function FloorCard({ pay }) {
     <Tile className="flex flex-col">
       <Label as="h3">Where your floor sits</Label>
       <p className="mt-0.5 text-[12px] text-muted">
-        Your pay floor: {short(pay.floor)} base.{' '}
+        {pay.floor === null ? 'No pay floor set.' : `Your pay floor: ${short(pay.floor)} base.`}{' '}
         <a href="#settings/profile" className="font-semibold text-ink underline underline-offset-2">
-          Change it
+          {pay.floor === null ? 'Set one' : 'Change it'}
         </a>
       </p>
-      {all && (
+      {all && pay.floor !== null && (
         <>
           <b className="mt-3 block text-[40px] leading-[1.15] font-bold tracking-[-0.03em]">{Math.round((100 * all.above) / all.n)}%</b>
           <span className="text-[12px] text-muted">of {all.n} posted ranges start at or above it</span>

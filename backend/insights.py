@@ -140,6 +140,8 @@ def pay_view(jobs, line):
     family = [(job, found) for job in jobs if factor(job, 'Role family') >= config['family'] and (found := base(job))]
 
     def row(label, ranges):
+        if line is None:
+            return dict(label=label, **spread(ranges))
         return dict(label=label, **spread(ranges), below=sum(high < line for _, high in ranges),
                     straddle=sum(low < line <= high for low, high in ranges), above=sum(low >= line for low, _ in ranges))
 

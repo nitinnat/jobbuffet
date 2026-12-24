@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import AddResume from '../AddResume'
 import { post, useResource, useSponsored } from '../api'
 import Confirm from '../Confirm'
 import { moment, upcoming } from '../Interviews'
@@ -324,7 +325,7 @@ function Expected({ role, prep, reload }) {
       : draft?.state === 'failed' && <>Couldn’t draft questions from the posting: {draft.error} Check the provider in {settings}.</>
   return (
     <div className="mt-4 rounded-xl bg-page px-3.5 py-3">
-      <h3 className={heading}>{expect.length ? 'Questions the posting points to' : role.text ? `A question for ${role.target} roles` : 'Questions'}</h3>
+      <h3 className={heading}>{expect.length ? 'Questions the posting points to' : role.opener && role.text ? `A question for ${role.target} roles` : 'Questions'}</h3>
       {expect.length ? (
         <ol className="mt-1.5 space-y-1.5">
           {expect.map((prompt) => (
@@ -336,7 +337,7 @@ function Expected({ role, prep, reload }) {
           ))}
         </ol>
       ) : role.text ? (
-        <p className="mt-1 leading-[1.45] font-medium">{role.opener}</p>
+        <p className="mt-1 leading-[1.45] font-medium">{role.opener ?? 'None found in the posting'}</p>
       ) : (
         <p className="mt-1 text-muted">No posting text is saved for this role, so there is nothing to draw questions from.</p>
       )}
@@ -408,7 +409,13 @@ function Role({ id, prep, lead, onLead }) {
       <Notice>{notice}</Notice>
       {lead && <Rounds lead={lead} />}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Requirements role={data} stories={prep.stories} />
+        {prep.master === null ? (
+          <Card>
+            <AddResume title="Add your résumé to check it against this posting" />
+          </Card>
+        ) : (
+          <Requirements role={data} stories={prep.stories} />
+        )}
         <div className="flex flex-col gap-4 print:grid print:grid-cols-2 print:items-start">
           <Checklist role={data} items={prep.checklist} onSave={save} />
           <Visa role={data} line={prep.visa} />

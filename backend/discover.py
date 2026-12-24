@@ -282,6 +282,14 @@ def dedupe(jobs):
     return kept
 
 
+reading = dict(total=0, done=[])
+
+
+def progress():
+    """How far the running or latest scan is through the job boards."""
+    return dict(total=reading['total'], done=len(reading['done']), matches=sum(reading['done']))
+
+
 def refresh():
     import cascade
     from community_boards import sources
@@ -292,9 +300,16 @@ def refresh():
             for item in [row, *row.get('alternates', [])]}
     report = {'sources':[], 'jobs':[]}
     details = careers.Store(kept=True)
+    reading.update(total=len(boards), done=[])
+
+    def read(source):
+        found = scan(source, details, seen)
+        reading['done'].append(len(found[1]))
+        return found
+
     with ThreadPoolExecutor(10) as pool:
         community = pool.submit(sources)
-        results = list(pool.map(lambda source: scan(source, details, seen), boards)) + community.result()
+        results = list(pool.map(read, boards)) + community.result()
     for status, rows in results:
         report['sources'].append(status)
         current = {row['id'] for row in rows}
@@ -324,6 +339,9 @@ def refresh():
     sponsors.attach(report['jobs'])
     checked = datetime.now(timezone.utc)
     report['checked'] = checked.isoformat()
+    # when the first scan ended: only a role first seen after it is new. One that found nothing does not count
+    report['first'] = (previous.get('first') or min(filter(None, (row.get('firstSeen') for row in previous['jobs'])), default=report['checked'])
+                       ) if previous['jobs'] else report['checked']
     report['nextScan'] = (checked+interval).isoformat()
     save(report)
     print('[refresh] complete', len(report['jobs']), 'jobs', len(eligible)-len(report['jobs']), 'duplicates merged',

@@ -4,11 +4,13 @@ import json
 import tempfile
 import unittest
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 import discover
 import fixtures
+import score
 import sponsors
 
 
@@ -251,6 +253,17 @@ class Refresh(unittest.TestCase):
                 mock.patch.object(discover, 'urlopen', side_effect=response):
             discover.refresh()
         return discover.load()['jobs']
+
+    def test_nothing_is_new_until_a_scan_after_the_first(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            self.refresh(OSError('offline'))
+            second = {'jobs': [*self.listed['jobs'], dict(self.listed['jobs'][0], id=2, title='Staff AI Engineer', absolute_url='https://job-boards.greenhouse.io/acme/jobs/2')]}
+            for listed, fresh in ((self.listed, 0), (self.listed, 0), (second, 1)):
+                reply = json.dumps(listed).encode()
+                jobs = self.refresh(lambda *_, **__: io.BytesIO(reply))
+                found = score.pick([], jobs, datetime.now(timezone.utc), discover.load()['first'])
+                self.assertEqual((found['scanned'], found['fresh']), (len(listed['jobs']), fresh))
+            self.assertEqual(discover.progress(), dict(total=1, done=1, matches=2))
 
     def test_renamed_board_keeps_rows_when_first_scan_fails(self):
         old = [dict(job(f'gh-acme-{n}', company='acme', title=f'Senior AI Engineer {n}', source='Greenhouse · acme',

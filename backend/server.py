@@ -371,7 +371,7 @@ class Dashboard(BaseHTTPRequestHandler):
         super().log_request(code, size)
 
     def answer(self):
-        if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path) or immigration.get(self.path)
+        if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path, stored) or immigration.get(self.path)
                                   or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path) or gmail.get(self.path)):
             return self.send_json(*found)
         if self.allowed() and self.path.startswith('/resume-target/'):

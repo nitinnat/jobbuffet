@@ -4,7 +4,8 @@ Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as
 
 ## How it fits together
 
-- **`desktop/main.js`, the shell (Electron).** Picks a port, starts the server, waits for `/health`, opens the window. It allows the microphone and nothing else, sends outside links to the real browser, permits one instance, and starts the server again if it stops (three times, then it shows where the log is).
+- **`desktop/main.js`, the shell (Electron).** Picks a port, starts the server, waits for `/health`, opens the window. It allows the app's own page the microphone and nothing else, sends outside links to the real browser, permits one instance, and starts the server again if it stops (three times, then it shows where the log is).
+- **`desktop/browser.js`, `fill.js` and `preload.js`** open an employer's application form in the app and fill it in; see below.
 - **`desktop/dist/server`, the server folder.** A relocatable Python with the packages, `backend/`, `defaults/` and the built web app, assembled by `desktop/build.py`.
 - **`backend/desktop.py`** holds what differs from the container, all behind the `DESKTOP` variable the shell sets. Without it the server behaves as before.
 
@@ -19,6 +20,28 @@ Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as
 **Why a plain Python folder and not PyInstaller.** Both are one self-contained folder. The plain one keeps the checkout's layout, so no path code changes; it has no import analysis that can miss a module; and it has no packed launcher, the part of PyInstaller builds that antivirus programs often flag.
 
 **Why Electron and not Tauri.** Tauri's shell is a few MB where Electron's is about 100 MB of the download. But Tauri uses each system's own web view, so three engines to test (WebKit on macOS, WebView2 on Windows, WebKitGTK on Linux), with recording formats and microphone prompts that differ in each, and it adds a Rust toolchain. Recording is a feature here and the server is a large part of the download either way, so one engine is worth the size.
+
+## Filling an application form
+
+Apply on a Greenhouse, Lever or Ashby role opens the employer's form in the window, under a bar with its address. Fill enters your contact details, saved answers and this role's drafts, outlines each one on the page and lists what was filled, what to check and what was left empty. You submit it on the page. Clear takes back what was filled and not changed since. Docker and an ordinary browser have no Apply button; Posting opens a new tab as before.
+
+`fill.js` holds the matching and the code that runs in the page, and uses nothing from Electron. The shell reads the page's fields, matches them itself, and passes in only the answers it matched.
+
+What each system's page sends by itself, read from its public scripts in December 2026:
+
+| | Résumé | Location | Other answers |
+|---|---|---|---|
+| Greenhouse | uploaded when chosen | looked up as typed | on submit |
+| Lever | uploaded when chosen, then read to fill untouched fields | looked up as typed | on submit |
+| Ashby | uploaded when chosen | looked up as typed | **each saved as it is entered** |
+
+So the résumé and the location have buttons of their own, and on Ashby the app says what Fill sets off.
+
+`smoke-forms.js` checks this in the installed app against copies of the three forms in `fixtures/`, with invented employers, and against a page that attacks. It has not been run on real employers' live forms, which can differ from the copies and change at any time.
+
+- Google and similar sign-ins may refuse a browser inside an app. Use **Open in my browser**; the app doesn't pretend to be another browser.
+- Dropdowns whose site offers no way to clear them stay filled after Clear, and stay listed.
+- A form inside a frame on the employer's own site isn't filled. Greenhouse roles open Greenhouse's own copy of the form instead.
 
 ## Optional parts
 
@@ -40,7 +63,7 @@ python3 desktop/build.py
 cd desktop && npm ci && npm run build     # desktop/dist/app
 ```
 
-On each system the workflow installs the app with the installer below, updates it while it is open, refuses a download with a wrong checksum, then drives the installed app with `desktop/smoke.js`: `/health`, the setup page, the microphone permission, a second instance, a transcribed sentence, the database a first start creates, the demo and back, the setup wizard to its end, quitting, and killing the shell, with no process left after either.
+On each system the workflow installs the app with the installer below, updates it while it is open, refuses a download with a wrong checksum, then drives the installed app with `desktop/smoke.js`: `/health`, the setup page, the microphone permission, a second instance, a transcribed sentence, the database a first start creates, the demo and back, the setup wizard to its end, filling copies of the three application forms, quitting, and killing the shell, with no process left after either.
 
 ## Installing without paid signing
 

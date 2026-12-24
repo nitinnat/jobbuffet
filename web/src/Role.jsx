@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Info from './Info'
 import { undoWindow, useVerdicts } from './actions'
-import { post, useResource, useSponsored } from './api'
+import { get, post, useResource, useSponsored } from './api'
+import { applying as browser } from './Apply'
 import Connections from './Connections'
 import { EventForm, TextForm, Timeline } from './LeadDrawer'
 import Modal, { Close, input } from './Modal'
@@ -290,14 +291,17 @@ function Side({ job, people, vetted, onPick }) {
 
 // one role in full at #role/<id>?tab=…: a page from 640px and a sheet on a phone. Overview, Tailor, Who to ask, Prep, and
 // Notes and timeline are its sections; Pass, Save and Record applied keep the undo toast Today and Find use
-export default function Role({ id, onClose }) {
+export default function Role({ id, onClose, onApply, recording = false }) {
   const wide = useWide()
   const role = useResource(`/role/${encodeURIComponent(id)}`)
   const leads = useResource('/leads')
   const people = useResource(`/people/role/${encodeURIComponent(id)}`)
   const vetted = vetOf(useResource('/vet').data?.history, role.data?.company ?? '')
   const [section, setSection] = useState(sectionOf)
-  const [applying, setApplying] = useState(false)
+  const [applying, setApplying] = useState(recording)
+  // whether the desktop app can open and fill this role's form
+  const [form, setForm] = useState(false)
+  useEffect(() => void (browser && get(`/application-form/${encodeURIComponent(id)}`).then(() => setForm(true), () => {})), [id])
   const refresh = () => {
     role.reload()
     leads.reload()
@@ -402,7 +406,14 @@ export default function Role({ id, onClose }) {
               {applied ? (
                 <span className="font-semibold text-[#c8c8c2]">Applied{lead?.appliedAt && ` ${short(lead.appliedAt)}`}</span>
               ) : (
-                status !== 'Passed' && <Button onClick={() => setApplying(true)}>Record applied</Button>
+                status !== 'Passed' && (
+                  <>
+                    {form && <Button onClick={() => onApply(job)}>Apply</Button>}
+                    <Button variant={form ? 'quiet' : 'primary'} onClick={() => setApplying(true)}>
+                      Record applied
+                    </Button>
+                  </>
+                )
               )}
               {job.url && (
                 <Button as="a" variant="quiet" href={job.url} target="_blank" rel="noopener">

@@ -13,6 +13,13 @@ Jobbuffet is a single-user app that runs on your own computer. It holds sensitiv
 - **Secrets:** API keys come from `.env` or Settings and are stored in `DATA_DIR/llm-settings.json`, outside the checkout. They are never sent back to the page.
 - **Gmail:** the sign-in asks for read-only access and is kept in `DATA_DIR/gmail.key`, outside the database and its backups. It uses PKCE and a one-time state, and Google sends the browser back to `127.0.0.1` only.
 
+**The employer's page in the desktop app** is untrusted. It opens in a view of its own (`desktop/browser.js`):
+
+- **Isolation:** a separate session, sandboxed, with no Node, no preload and no bridge to the app or the shell. Camera, microphone, location, notifications, downloads and every other permission are refused.
+- **This computer and its network:** requests from that session to loopback, private and link-local addresses are cancelled, by name, by number, after a redirect and where a public name leads to one. Only http and https pages open. A new window opens in your own browser, and only right after you clicked or typed.
+- **Filling** (`desktop/fill.js`) runs in an isolated world the page's scripts can't see. It is given only the answers for the fields it is about to fill, and only on the Greenhouse, Lever or Ashby board the role belongs to. Fields you couldn't see are skipped. While it fills, form submissions, navigation and the page's requests are blocked, except Ashby's saving of each answer. Afterwards the page can do with those answers what any website can.
+- **The bridge** to the app's own page can open a role's form by id, place it, fill, clear, go back, reload, open it in your browser and close it. The shell checks the sender and its origin on every message.
+
 **Out of scope:** exposing the app on a LAN, behind a reverse proxy or on the internet. Don't. There is no login, so anyone who can reach the port can read and change everything. Use a VPN or SSH tunnel to your own machine if you need remote access.
 
 ## Reporting a vulnerability

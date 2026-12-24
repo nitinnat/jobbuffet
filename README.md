@@ -53,7 +53,7 @@ The app isn't signed with a paid Apple or Microsoft certificate. On Windows 11, 
 
 ## What it is
 
-Jobbuffet is a job-search app you run on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts and tailors, and you decide and send: it never applies to a job or messages anyone for you.
+Jobbuffet is a job-search app you run on your own computer. It scans over 200 public company job boards, ranks the roles against a profile you set (roles, level, places, pay, work authorization) and explains each score. It drafts, tailors and, in the desktop app, fills in application forms when you ask. You decide and send: it never submits an application or messages anyone for you.
 
 ## Features
 
@@ -134,13 +134,16 @@ A setup wizard builds your profile and imports your résumé (PDF, .docx, paste 
 
 ## What it never does
 
-Jobbuffet **never applies, submits a form, sends an email or messages anyone** on your behalf. It drafts text that you copy, and every outbound action is yours. It does not scrape LinkedIn or drive a logged-in session anywhere.
+Jobbuffet **never submits an application, sends an email or messages anyone** on your behalf. It does not scrape LinkedIn.
+
+The desktop app can open a Greenhouse, Lever or Ashby application form and fill it in when you press Fill. You check it and press Submit on the employer's page yourself. It never presses submit, apply, next or continue, never overwrites what you typed, and leaves these empty: questions about gender, race, veteran status or disability, consent and legal statements, CAPTCHAs, and anything it isn't sure of. Work authorization, sponsorship and salary are filled only from an answer you saved for that question, and are marked for you to check.
 
 ## Privacy model
 
 - **Local only.** The server binds to `127.0.0.1` and has no login, because nobody else can reach it. Don't expose it to a network (see [SECURITY.md](SECURITY.md)).
 - **Your data lives in `DATA_DIR`**, a folder outside the code checkout (default `../job-hunt-data`; the desktop app has [its own](docs/desktop.md#how-it-fits-together)). The code is mounted read-only, so nothing you enter can end up in a git commit of this repository.
 - **What leaves your machine:** read-only requests to public job boards and public data sources (SEC EDGAR, Wikidata, GDELT, Hacker News, DOL), and, only if you turn AI on, the text a feature needs sent to the provider you chose. AI is off by default, and each provider has its own "Send your data" switch.
+- **Application forms, in the desktop app.** The employer's page is an ordinary website: it can read what is filled into it and see that it is open in Jobbuffet, and it may keep cookies. All three systems upload a résumé as soon as it is chosen and look up a typed location, so each has its own button that says so. Ashby also saves every answer as it is entered, before you submit, whether you or Jobbuffet enters it; the app says so beside Fill.
 - **Gmail, if you connect it, is read-only.** The app searches it for likely job mail, downloads only what matches and sorts it on your computer; a provider sees an email only if the rules can't sort it and you allowed that provider. Nothing changes on an application until you confirm it. The connection uses a Google project of your own (the steps are in Settings, under Email), and Disconnect ends it and deletes the emails waiting for review.
 
 ## Run it with Docker

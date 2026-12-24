@@ -13,6 +13,7 @@ import db
 import eligibility
 import immigration
 import paths
+import score
 import sponsors
 import user
 
@@ -151,7 +152,11 @@ def posting(platform, row, company):
 
 
 def tagged(title, source):
+    """The kinds of work a title names. Early in a career most titles name none ("Software Engineer, New Grad"), so there the
+    title's role family counts, unless it names a level out of reach."""
     tags = [k for k,v in user.current()['roles']['tags'].items() if re.search(v,title,re.I)]
+    if not tags and user.band() and not re.search(user.current()['level']['above'], title) and score.wanted(title):
+        tags = score.family(title)[:1]
     return tags + [tag for tag in source.get('tags', []) if tag not in tags]
 
 
@@ -254,7 +259,8 @@ def on_board(job):
 
 
 def same_role(a, b):
-    return SequenceMatcher(None, a.get('description') or '', b.get('description') or '', autojunk=False).ratio() >= .8
+    first, second = a.get('description') or '', b.get('description') or ''
+    return first == second or SequenceMatcher(None, first, second, autojunk=False).ratio() >= .8
 
 
 def dedupe(jobs):

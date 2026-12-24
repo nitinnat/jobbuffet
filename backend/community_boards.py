@@ -29,12 +29,12 @@ def read_json(url):
 
 
 def tags_for(title, body, *, use_body=False):
-    from discover import leadership
+    from discover import leadership, tagged
 
     if eligibility.off_family_title(title) or not (technical.search(title) or leadership.search(title)):
         return []
     skills = user.current()['roles']['tags']
-    tags = [label for label, pattern in skills.items() if re.search(pattern, title, re.I)]
+    tags = tagged(title, {})
     if not tags and re.search(r'\b(?:artificial intelligence|large language models?)\b', title, re.I):
         tags.append('AI products')
     if not tags and use_body:

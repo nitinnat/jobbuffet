@@ -14,10 +14,17 @@ config = dict(
               strong_corroboration=8),
     seniority=dict(max=20, full=20, unlevelled=16, stretch=12, mid=10, far_stretch=6, junior=4, distinguished=5, management=0,
                    senior_years=5, stretch_years=10),
+    # the same for a profile at entry or mid level. Level weighs more there, and one out of reach loses points: nothing else in a
+    # posting makes up for it. near, room and reach are the most years a posting with no level in its title may ask for
+    bands=dict(
+        entry=dict(max=40, full=40, near_points=18, unlevelled=12, stretch=9, far_stretch=6, junior=10, above=-15, near=1, room=2, reach=4,
+                   next='Mid', below='Internship, not a full-time job'),
+        mid=dict(max=40, full=40, near_points=40, unlevelled=36, stretch=14, far_stretch=6, junior=12, above=-15, near=4, room=5, reach=7,
+                 next='Senior', below='Entry level, below yours')),
     sponsor=dict(max=20, strong=20, some=14, thin=9, unknown=6, none=0, transfer=5, offered=3, conditional=0, doubt=-5, denied=-5,
                  caution=-3, cap_exempt=5, lca=dict(history=10, points=3, none=-2)),
     location=dict(max=user.most),
-    freshness=dict(max=15, full_days=30, zero_days=90, point_days=10, unknown=4, stale_days=120, stale=-15),
+    freshness=dict(max=15, full_days=30, zero_days=90, point_days=10, unknown=4, stale_days=120, stale=-15, campus=8, campus_days=365),
     pay=dict(max=5, unknown=3, ratio=0.6),  # ratio: floor to target, when the profile gives only one of them
     connections=dict(boost=3),
     today=dict(size=10, per_company=2),
@@ -44,6 +51,8 @@ derived = ('score', 'factors', 'sponsor', 'dol', 'similar', 'similarTo', 'referr
 levels = (r'(?i:senior staff|sr\.? staff|principal|distinguished|fellow|staff|senior|sr|lead|founding|junior|associate)'
           r'|\b(?:I{1,3}|IV|V|L?[1-9])\b')
 salary = re.compile(r'(?:\$\s*)?([1-9]\d{2})(?:,(\d{3})|(\.\d+)?\s*[kK]\b|(?=\s*[–—-]\s*\$?\d{3}(?:\.\d+)?[kK]))')
+
+years_stated = re.compile(r'\b(\d{1,2})\)?\s*(\+|(?:or|and) more|(?:-|–|—|to)\s*\d{1,2}\s*\+?)?\s*(?:years?|yrs?)\b(?!\s*(?:old|of age))', re.I)
 
 
 def found(pattern, text):
@@ -102,17 +111,59 @@ def asked_years(job):
     return max(map(int, re.findall(r'\b(\d{1,2})\+ years', job.get('description') or '', re.I)), default=0)
 
 
+def stated_years(job):
+    """The most years of experience a posting asks for, in any wording, or None when it states none."""
+    found = [int(match[1]) for match in years_stated.finditer(job.get('description') or '')
+             if match[2] or re.search('experience', match.string[match.end():match.end() + 80], re.I)]
+    return max((years for years in found if years <= 20), default=None)
+
+
+def scale():
+    return config['bands'].get(user.band()) or config['seniority']
+
+
+def banded(job):
+    """How a posting's level suits a profile at entry or mid level: by its title, then by the years it asks for."""
+    points, target, title = scale(), user.current()['level'], job.get('title') or ''
+    named = {name: re.search(target[name], title) for name in ('senior', 'stretch', 'junior', 'above')}
+    years, level = stated_years(job), target['label'].capitalize()
+    asks = f"asks for {years}+ year{'s' * (years != 1)}" if years else 'open to no experience'
+    if named['above'] and not eligibility.graduate.search(title):
+        return points['above'], f"Above {target['label']} level"
+    if named['junior']:
+        return points['junior'], points['below']
+    if named['senior']:
+        if years is not None and years > points['reach']:
+            return points['stretch'], f'{level} level, but {asks}'
+        return points['full'], f'{level} level'
+    if years is not None and years > points['reach']:
+        return points['above'], f"No level in the title, but {asks}"
+    if named['stretch']:
+        return points['stretch'], f"{points['next']} level, a stretch"
+    if (job.get('jev') or {}).get('senior'):
+        return points['full'], f"No level in the title; Jev reads it as {target['label']} level ({job['jev']['level']:.0%})"
+    if years is None:
+        return points['unlevelled'], 'No level in the title'
+    if years <= points['near']:
+        return points['near_points'], f'No level in the title; {asks}'
+    if years <= points['room']:
+        return points['unlevelled'], f'No level in the title; {asks}'
+    return points['far_stretch'], f'No level in the title, but {asks}'
+
+
 def seniority(job):
-    points, target = config['seniority'], user.current()['level']
+    points, target = scale(), user.current()['level']
     senior, stretch = target['senior'], target['stretch']
     title = job.get('title') or ''
     read = job.get('jev') or {}
     if read.get('rescue'):
-        return points['full'], f"Rescued by Jev: its title was excluded, but it reads as a senior IC engineering role ({read['level']:.0%})"
+        return points['full'], f"Rescued by Jev: its title was excluded, but it reads as an IC engineering role at {target['label']} level ({read['level']:.0%})"
     if found(management, title):
-        return points['management'], 'People-management title'
+        return points['above' if user.band() else 'management'], 'People-management title'
+    if user.band():
+        return banded(job)
     if found(r'distinguished|\bfellow\b', title):
-        return points['distinguished'], 'Distinguished level, well above senior'
+        return points['distinguished'], f"Distinguished level, well above {target['label']}"
     years = asked_years(job)
     asks = f'asks for {years}+ years'
     plain = re.sub(stretch, ' ', title, flags=re.I).replace('.', '')
@@ -125,10 +176,11 @@ def seniority(job):
         if years >= points['stretch_years']:
             return points['stretch'], f'{level} IC level, but {asks}'
         return points['full'], level + ' IC level'
-    if found(stretch, title):
+    if match := found(stretch, title):
+        above = 'Member of Technical Staff' if found('technical staff', match[0]) else match[0].capitalize()
         if years >= points['stretch_years']:
-            return points['far_stretch'], f'Principal or senior staff level and {asks}, out of reach for now'
-        return points['stretch'], 'Principal or senior staff level, a stretch'
+            return points['far_stretch'], f'{above} level and {asks}, out of reach for now'
+        return points['stretch'], f'{above} level, a stretch'
     if re.search(target['junior'], title):
         return points['junior'], 'Junior level'
     if re.search(r'\bII\b|\b2\b', title):
@@ -139,7 +191,7 @@ def seniority(job):
         return points['stretch'], f'No level in the title, but {asks}'
     if years >= points['senior_years']:
         return points['full'], f'No level in the title; {asks}, senior scope'
-    return points['unlevelled'], 'No level in the title, open to senior engineers'
+    return points['unlevelled'], f"No level in the title, open to {target['label']} engineers"
 
 
 def sponsor(job, status=None):
@@ -223,9 +275,17 @@ def age(job, today):
         return None
 
 
+def campus(job, today):
+    """A graduate posting, for someone at entry level: employers open these months ahead and keep them open until they are filled."""
+    days = age(job, today)
+    return user.band() == 'entry' and days is not None and days <= config['freshness']['campus_days'] and bool(eligibility.graduate.search(job['title']))
+
+
 def freshness(job, today):
     points = config['freshness']
     days = age(job, today)
+    if days is not None and days > points['full_days'] and campus(job, today):
+        return points['campus'], f'Posted {days} days ago; graduate roles stay open for months'
     if days is None:
         return points['unknown'], 'Posting date not listed'
     if days > points['stale_days']:
@@ -276,7 +336,7 @@ def score(job, today=None, status=None):
                    location=location(job), freshness=freshness(job, today), pay=pay(job))
     names = dict(role='Role family', seniority='Seniority fit', sponsor='Sponsor evidence', location='Location',
                  freshness='Freshness', pay='Pay')
-    factors = [dict(name=names[key], points=result[0], max=config[key]['max'], reason=result[1])
+    factors = [dict(name=names[key], points=result[0], max=(scale() if key == 'seniority' else config[key])['max'], reason=result[1])
                for key, result in results.items() if result]
     return round(100 * sum(factor['points'] for factor in factors) / sum(factor['max'] for factor in factors)), factors
 
@@ -432,7 +492,7 @@ def unclaimed(live, decisions, leads, now):
         days = age(job, now.date())
         if (known & taken or listing(job) in taken or job['id'] in saved
                 or not job.get('rescued') and (found(management, job['title']) or eligibility.non_engineering_lead(job['title']))
-                or days is not None and days > config['freshness']['zero_days']
+                or days is not None and days > config['freshness']['zero_days'] and not campus(job, now.date())
                 or (job.get('sponsor') or {}).get('tier') == 'none'
                 or not wanted(job['title'], named) or not anywhere and not places(job)[0]):
             continue

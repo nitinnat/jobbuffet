@@ -285,9 +285,78 @@
           "families": ["Data science", "ML"]
         }
       }
+    },
+    "other": {
+      "label": "Something else",
+      "detail": "",
+      "targets": {
+        "general": {
+          "name": "General",
+          "detail": "Work outside software, data and ML",
+          "focus": "customers team project results",
+          "question": "Which result in your last role are you proudest of, and what did you do to get it?",
+          "families": [
+            "Other work"
+          ]
+        }
+      },
+      "roles": {
+        "titles": "(?!)",
+        "tags": {},
+        "families": [
+          {
+            "name": "Other work",
+            "tier": "core",
+            "pattern": "(?!)"
+          }
+        ],
+        "research": "(?!)",
+        "function": "(?!)",
+        "functionText": "(?!)",
+        "domain": "(?!)",
+        "topics": {},
+        "avoidTitle": "(?!)",
+        "avoidText": "(?!)",
+        "reasons": {
+          "adjacent": "Only software, data and ML titles are scored",
+          "ml": "Only software, data and ML titles are scored",
+          "general": "Only software, data and ML titles are scored",
+          "far": "Only software, data and ML titles are scored",
+          "function": "Only software, data and ML titles are scored",
+          "thin": " by title"
+        }
+      },
+      "persona": {
+        "work": "work outside software, data and ML",
+        "field": "other",
+        "notAFit": "software, data and machine learning engineering",
+        "family": "non-software",
+        "builds": "work outside software, data and ML",
+        "wrong": "software, data or machine learning engineering",
+        "kinds": {
+          "software": "Software, data or machine learning engineering.",
+          "other": "Any other work."
+        }
+      }
     }
   },
   "levels": {
+    "entry": {
+      "label": "entry",
+      "band": "entry",
+      "senior": "\\bAMTS\\b|(?i:new[- ]?grad|\\bgraduates?\\b|early[- ]career|entry[- ]level|\\bjunior\\b|\\bjr\\b|\\bassociate\\b(?! (?:principal|staff|director))|\\bapprentice)|\\bI\\b(?!/O)|\\b(?:L|E)[1-3]\\b|\\bIC[12]\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*1\\b)",
+      "stretch": "(?i:technical staff|\\bintermediate\\b|\\bmid(?:dle)?[- ]?(?:level|senior)\\b|^mid\\b(?!-?market))|\\bII\\b|\\b(?:L|E)4\\b|\\bIC3\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*2\\b)",
+      "above": "\\b[SLP]MTS\\b|(?i:\\bsenior\\b|\\bsn?r\\b|(?<!technical )\\bstaff\\b|\\bprincipal\\b|\\blead\\b|\\bfounding\\b|\\bdistinguished\\b|\\bfellow\\b)|\\b(?:III|IV)\\b|\\bV\\b(?!\\s*&)(?<!&V)(?<!& V)|\\b(?:L|E)[5-9]\\b|\\bIC[4-9]\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*[3-9]\\b)",
+      "junior": "(?i:\\bintern(?:ship)?s?\\b|\\bco-?op\\b|\\btrainee\\b)"
+    },
+    "mid": {
+      "label": "mid",
+      "band": "mid",
+      "senior": "(?i:\\bintermediate\\b|\\bmid(?:dle)?[- ]?(?:level|senior)\\b|^mid\\b(?!-?market))|\\bII\\b|\\b(?:L|E)4\\b|\\bIC[23]\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*2\\b)",
+      "stretch": "\\bSMTS\\b|(?i:\\bsenior\\b|\\bsn?r\\b|\\blead\\b|\\bfounding\\b|technical staff)|\\bIII\\b|\\b(?:L|E)5\\b|\\bIC4\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*3\\b)",
+      "above": "\\b[LP]MTS\\b|(?i:(?<!technical )\\bstaff\\b|\\bprincipal\\b|\\bdistinguished\\b|\\bfellow\\b)|\\bIV\\b|\\bV\\b(?!\\s*&)(?<!&V)(?<!& V)|\\b(?:L|E)[6-9]\\b|\\bIC[5-9]\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*[4-9]\\b)",
+      "junior": "(?i:new[- ]?grad|\\bgraduates?\\b|early[- ]career|entry[- ]level|\\bjunior\\b|\\bjr\\b|\\bassociate\\b|\\bapprentice|\\bintern(?:ship)?s?\\b|\\bco-?op\\b|\\btrainee\\b)|\\bI\\b(?!/O)|\\b(?:L|E)[1-3]\\b|\\bIC1\\b|(?i:\\b(?:engineer|developer|scientist|analyst|swe|sde|level)[ ,(-]*1\\b)"
+    },
     "senior": {"label": "senior", "senior": "\\bsenior\\b|\\bsr\\b|\\blead\\b|\\bfounding\\b", "stretch": "\\bstaff\\b|\\bprincipal\\b|member of technical staff", "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintern\\b|new grad)|\\bI\\b|\\bL[12]\\b"},
     "senior or staff": {"label": "senior or staff", "senior": "\\bsenior\\b|\\bsr\\b|\\bstaff\\b|\\blead\\b|\\bfounding\\b|member of technical staff", "stretch": "senior staff|sr\\.? staff|\\bprincipal\\b", "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintermediate\\b|new grad)|\\bI\\b|\\bL[12]\\b"},
     "staff or principal": {"label": "staff or principal", "senior": "\\bstaff\\b|\\bprincipal\\b|member of technical staff|\\bfounding\\b", "stretch": "senior principal|\\bdistinguished\\b|\\bfellow\\b", "junior": "(?i:\\bjunior\\b|\\bassociate\\b|\\bintermediate\\b|new grad)|\\bI\\b|\\bII\\b|\\bL[123]\\b"}

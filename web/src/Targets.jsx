@@ -174,7 +174,7 @@ export default function Targets() {
           </div>
           {problem('families')}
         </Row>
-        <Row label={<>Level {status('level')}</>} name="level" hint="Titles above it count as a stretch; junior titles rank lowest.">
+        <Row label={<>Level {status('level')}</>} name="level" hint="Titles at your level rank highest.">
           <Segmented
             label="Level"
             value={level}

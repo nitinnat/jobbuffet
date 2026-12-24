@@ -51,8 +51,13 @@ def linkedin():
     return {name: place for name, place in found.items() if place}
 
 
+def band():
+    """'entry' or 'mid' for a profile at one of those levels, else None: titles are then read for senior levels and up."""
+    return current()['level'].get('band')
+
+
 def level():
-    return current()['level']['label']
+    return current()['level']['label'] + ('-level' if band() else '')
 
 
 def wanted():
@@ -133,9 +138,11 @@ def validate(value):
         number(floor, 'pay.floor', 0, 10_000_000)
     if target is not None:
         number(target, 'pay.target', (floor or 0) + 1, 10_000_000)
-    fields(value['level'], ('label', 'senior', 'stretch', 'junior'), 'level')
+    banded = isinstance(value['level'], dict) and 'band' in value['level']
+    fields(value['level'], ('label', 'senior', 'stretch', 'junior', *(('band', 'above') if banded else ())), 'level')
     text(value['level']['label'], 'level.label')
-    for name in ('senior', 'stretch', 'junior'):
+    need(not banded or value['level']['band'] in ('entry', 'mid'), 'level.band must be entry or mid')
+    for name in ('senior', 'stretch', 'junior', *(('above',) if banded else ())):
         pattern(value['level'][name], f'level.{name}')
     roles = value['roles']
     fields(roles, ('titles', 'tags', 'families', 'research', 'function', 'functionText', 'domain', 'topics', 'avoidTitle', 'avoidText', 'reasons'),

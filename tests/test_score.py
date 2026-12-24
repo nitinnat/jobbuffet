@@ -362,7 +362,7 @@ class Today(unittest.TestCase):
                          'Export-control eligibility may apply')
         self.assertEqual(last(dict(AGENT_PLATFORM, sponsor=None)), 'Not in the H-1B filing data, sponsorship unknown')
         self.assertEqual(last(dict(AGENT_PLATFORM, title='Principal Engineer, Agent Platform')),
-                         'Principal or senior staff level, a stretch')
+                         'Principal level, a stretch')
         self.assertIn('role', score.today([job('Member of Technical Staff, Search')], {}, [], NOW)['jobs'][0]['reasons'][0])
 
     def test_saved_alternate_url_excludes_the_role(self):

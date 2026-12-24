@@ -295,7 +295,7 @@ def same_role(a, b):
 def dedupe(jobs):
     """One record per URL and per role. Postings are one role when company and title match and the descriptions
     are near-identical, so same-title openings on different teams stay apart. Live wins over stale, an employer
-    board over an aggregator, then the earliest seen."""
+    board over an aggregator, then the earliest seen. The record keeps the day any of them was first seen."""
     kept, urls, roles = [], {}, {}
     for job in sorted(jobs, key=lambda job: (bool(job.get('stale')), not on_board(job), job.get('firstSeen') or '', job['id'])):
         url, company = canonical(job['url']), sponsors.normalize(job['company'])
@@ -313,6 +313,8 @@ def dedupe(jobs):
                 first['cities'] = [city for city in user.markets() if city in first['cities'] + job['cities']]
             if url != canonical(first['url']):
                 first['alternates'].append(dict(id=job['id'], url=job['url'], location=job['location']))
+        if job.get('firstSeen') and first.get('firstSeen'):
+            first['firstSeen'] = min(first['firstSeen'], job['firstSeen'])
         urls.setdefault(url, first)
     return kept
 
@@ -404,6 +406,7 @@ def refresh():
     reading.update(total=len(boards), done=[])
     if not (previous['checked'] and previous['jobs']) or outdated(previous):
         return first_scan(previous, seen, details)
+    kept = keeps()
     draft = dict(draft=keeps()) if setup.needed() else {}
 
     def read(source):
@@ -415,9 +418,10 @@ def refresh():
         community = pool.submit(sources)
         results = list(pool.map(read, boards)) + community.result()
     report = compiled(previous, seen, results)
-    # when the first scan ended: only a role first seen after it is new
-    report['first'] = previous.get('first') or min(filter(None, (row.get('firstSeen') for row in previous['jobs'])), default=report['checked'])
-    save(report | draft)
+    # when the first scan ended, or the first one under other targets: only a role first seen after it is new
+    if previous.get('kept', kept) == kept == keeps():
+        report['first'] = previous.get('first') or min(filter(None, (row.get('firstSeen') for row in previous['jobs'])), default=report['checked'])
+    save(report | draft | dict(kept=kept))
 
 
 def first_scan(previous, seen, details):
@@ -480,7 +484,7 @@ def first_scan(previous, seen, details):
             with store.lock:
                 if keeps() != key:
                     continue
-                save(report | (dict(draft=key) if work or setup.needed() else {}))
+                save(report | dict(kept=key) | (dict(draft=key) if work or setup.needed() else {}))
             if not work:
                 return
             latest, due, unsaved = key, monotonic() + step, False

@@ -5,6 +5,7 @@ import companies
 import llm
 import score
 import scored
+import searches
 import user
 from jev_client import choice
 
@@ -23,6 +24,7 @@ actions = dict(
     open_tab=action(f"Open one of the app's tabs: {', '.join(tabs)}.", ('tab',), handler='nav'),
     search_roles=action('Search or filter the list of roles by words, city, remote or role family.',
                         ('query', 'city', 'remote', 'family'), handler='roles.filter'),
+    open_search=action('Open or run one of the searches the user saved, named by its name.', ('search',), handler='search.open'),
     open_role=action('Open one role, named by its company or title.', ('role',), handler='role.open'),
     open_company=action("Open a company's page, named by the company.", ('company',), handler='company.open'),
     save_role=action('Save the current or a named role for later.', ('role',), True, 'verdict'),
@@ -47,14 +49,15 @@ system = ('You turn one spoken command for a personal job-hunt app into an actio
           + '\n'.join(f'- {name}: {entry["description"]}' for name, entry in actions.items())
           + '\n- none: not one of these.\nSlots are empty strings (false for remote) unless the user said them: tab is a tab name, '
           'query the words to search roles by, city a city or region, family a kind of role, role a company and/or job title, '
-          'company a company name, note the note text to record, section one of ' + ', '.join(sections) + '.')
-texts = ('tab', 'query', 'city', 'family', 'role', 'company', 'note', 'section')
+          'company a company name, search the name of a saved search, note the note text to record, section one of ' + ', '.join(sections) + '.')
+texts = ('tab', 'query', 'city', 'family', 'search', 'role', 'company', 'note', 'section')
 schema = dict(type='object', properties=dict(action=dict(type='string', enum=[*actions, 'none']), remote=dict(type='boolean'),
                                              **{name: dict(type='string') for name in texts}),
               required=['action', 'remote', *texts], additionalProperties=False)
 
 asking = r'^(?:(?:please|can|could|would|you|i|want|to|let\'s|lets)\s+)*(?:find|search|filter|look for|list)\b(?: for| to| by)?'
 rules = [
+    ('open_search', r'\bsaved search\b|^(?:please )?(?:open|show|run)\b.*\bsearch$'),
     ('read_today', r"\bread\b.*\b(?:roles?|jobs?|today|queue)\b|\bwhat(?:'s| is| are)\b.*\b(?:top|today'?s?)\b.*\b(?:roles?|jobs?)\b"),
     ('start_sprint', r'\bsprint\b'),
     ('tailor_resume', r'\btailor|\bcustomi[sz]e\b.*\b(?:r[ée]sum[ée]|cv)\b'),
@@ -140,8 +143,20 @@ def role_in(text, roles, company=None, current=None):
     return None
 
 
+def search_in(text, exact=False):
+    """The saved search the words name: by its whole name, else by the closest one."""
+    said, rows = plain(re.sub(r'\b(?:please|open|show|run|go to|me|my|the|saved|search)\b', ' ', text, flags=re.I)), searches.load()
+    bare = lambda row: plain(re.sub(r'\b(?:the|saved|search)\b', ' ', row['name'], flags=re.I)) or plain(row['name'])
+    if found := next((row for row in rows if said and said == bare(row)), None):
+        return found
+    close = max(((near(bare(row), said), row['id'], row) for row in rows if bare(row)), default=(0, '', None))
+    return close[2] if not exact and close[0] >= config['close'] else None
+
+
 def intent_by_rules(text, roles):
     lowered = text.lower()
+    if re.match(r'(?:please )?(?:open|show|run)\b', lowered) and search_in(text, exact=True):
+        return 'open_search'
     found = next((name for name, pattern in rules if re.search(pattern, lowered)), None)
     if found:
         return found
@@ -237,6 +252,8 @@ def slots(name, text, context, roles, model):
     if name == 'search_roles':
         found.update(search_slots(text))
         found.update(query=found['query'] or plain(model.get('query') or '') or None, remote=found['remote'] or bool(model.get('remote')))
+    if 'search' in entry['slots']:
+        found['search'] = search_in(text) or model.get('search') and search_in(model['search']) or None
     if 'section' in entry['slots']:
         found['section'] = next((key for key, pattern in section_words.items() if re.search(pattern, lowered)), None) \
             or next((key for key in sections if key == (model.get('section') or '').lower()), None)
@@ -256,6 +273,8 @@ def needs(name, found):
     entry = actions[name]
     if 'tab' in entry['slots'] and not found['tab']:
         return ['tab']
+    if 'search' in entry['slots'] and not found['search']:
+        return ['search']
     if 'role' in entry['slots'] and not found['role']:
         return ['role']
     if entry['handler'] == 'lead.note' and not found['role']['lead']:
@@ -283,6 +302,9 @@ def summary(name, found, missing):
         return 'What should the note say? Try “interview note for Acme: they asked about caching”.'
     if missing == ['company']:
         return 'Which company? Say its name.'
+    if missing == ['search']:
+        names = [row['name'] for row in searches.load()]
+        return f"Which saved search? You have {', '.join(names)}." if names else 'You have no saved searches yet. Save one in Find.'
     if missing == ['tab']:
         return 'Which tab? Say Today, Roles, Pipeline, Résumé, Companies, People, Prep, Insights or Vet.'
     role, note = found.get('role'), found.get('note')
@@ -293,6 +315,7 @@ def summary(name, found, missing):
         return ' '.join(['Show roles', *filter(None, parts)]) + '.'
     return dict(
         open_tab=lambda: f"Open {found['tab']}.",
+        open_search=lambda: f"Open your saved search “{found['search']['name']}”.",
         open_role=lambda: f'Open {named(role)}.',
         open_company=lambda: f"Open {found['company']['name']}.",
         save_role=lambda: f'Save {named(role)} for later.',

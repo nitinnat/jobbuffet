@@ -39,6 +39,7 @@ import editor
 import answers
 import links
 import scored
+import searches
 import store
 import application
 import insights
@@ -372,7 +373,7 @@ class Dashboard(BaseHTTPRequestHandler):
 
     def answer(self):
         if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path, stored) or immigration.get(self.path)
-                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path) or gmail.get(self.path)):
+                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path) or searches.get(self.path) or gmail.get(self.path)):
             return self.send_json(*found)
         if self.allowed() and self.path.startswith('/resume-target/'):
             url=urlsplit(self.path)
@@ -554,7 +555,7 @@ class Dashboard(BaseHTTPRequestHandler):
             except Refused as error:
                 self.close_connection = True
                 return self.send_error(error.args[0])
-        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, gmail) if m.route.fullmatch(self.path)), None)
+        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, searches, gmail) if m.route.fullmatch(self.path)), None)
         if not self.allowed() or not (self.path in ('/leads','/preferences','/refresh','/document','/kit','/decision','/settings','/settings/test','/settings/codex-login','/settings/web-search','/profile') or module) or self.headers.get('Origin') != 'http://' + self.headers['Host'] or self.headers.get('Content-Type') != 'application/json':
             return self.send_error(403)
         try:

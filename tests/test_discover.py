@@ -244,7 +244,7 @@ class Dedupe(unittest.TestCase):
 
     def test_live_posting_replaces_stale_copy(self):
         rows = discover.dedupe([job('a', stale=True, firstSeen='2026-11-01'), job('b', location='Seattle, WA', cities=['Seattle'])])
-        self.assertEqual([(r['id'], r['locations'], r['alternates']) for r in rows], [('b', ['Seattle, WA'], [])])
+        self.assertEqual([(r['id'], r['locations'], r['alternates'], r['firstSeen']) for r in rows], [('b', ['Seattle, WA'], [], '2026-11-01')])
 
 
 class Refresh(unittest.TestCase):
@@ -450,6 +450,30 @@ class FirstScan(unittest.TestCase):
                 feed = self.finish(self.start())
         self.assertEqual((save.call_count, feed['first'], self.fresh(feed)), (1, first, 1))
         self.assertNotIn('draft', feed)
+
+    def test_nothing_the_first_scan_under_other_targets_finds_is_new(self):
+        with mock.patch('setup.needed', return_value=False):
+            before = self.finish(self.start())
+            self.profile = dict(self.profile, markets=[*self.profile['markets'], dict(name='Denver', pattern='denver', weight=10, places=[])])
+            changed = self.finish(self.start())
+            self.assertEqual((len(before['jobs']), len(changed['jobs']), self.fresh(changed), changed['first']), (3, 6, 0, changed['checked']))
+            discover.save(dict(changed, jobs=[row for row in changed['jobs'] if row['id'] != 'gh-acme-1']))
+            later = self.finish(self.start())
+        self.assertEqual((self.fresh(later), later['first']), (1, changed['first']))
+
+    def test_targets_changed_during_a_scan_leave_the_next_one_nothing_new(self):
+        with mock.patch('setup.needed', return_value=False):
+            self.finish(self.start())
+            for event in self.answers.values():
+                event.clear()
+            scan = self.start()
+            self.answers['acme'].set()
+            while discover.progress()['done'] != 1:
+                sleep(0.02)
+            self.profile = dict(self.profile, markets=[*self.profile['markets'], dict(name='Denver', pattern='denver', weight=10, places=[])])
+            during = self.finish(scan)
+            after = self.finish(self.start())
+        self.assertEqual([(len(feed['jobs']), self.fresh(feed)) for feed in (during, after)], [(5, 0), (6, 0)])
 
 
 if __name__ == '__main__':

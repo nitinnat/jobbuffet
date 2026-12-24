@@ -4,6 +4,7 @@ import Modal, { Close, Notice } from '../Modal'
 import { Button, Chip } from '../ui/bento'
 import { kinds } from '../MessageStep'
 import { openSettings } from '../routes'
+import { addressOf } from '../search'
 import { context, send, slug } from './commands'
 import { useRecorder } from './recorder'
 
@@ -254,6 +255,7 @@ export default function Talk({ tab }) {
     if (handler === 'today.read') return today()
     if (handler === 'nav') return (close(), (location.hash = '#' + slug(slots.tab)))
     if (handler === 'settings.open') return (close(), openSettings(slots.section))
+    if (handler === 'search.open') return (close(), (location.hash = addressOf(slots.search.filters, slots.search.id)))
     if (handler === 'company.open') return (close(), (location.hash = `#companies/${encodeURIComponent(slots.company.key)}`))
     go(where[handler](slots, tab), found)
   }

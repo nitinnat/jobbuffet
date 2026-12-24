@@ -67,7 +67,7 @@ Jobbuffet is a job-search app you run on your own computer. It scans over 200 pu
     </td>
     <td width="33%" valign="top">
       <img src="docs/screenshots/find.png" alt="Find: every live role with filters for market, family, sponsorship and AI fit"><br>
-      <b>Find, with an optional AI fit read.</b> Every live role, filtered by market, role family and sponsorship. Turn on Codex or Claude and it re-reads your top roles against your profile; a Jev pre-screen skips the sure misses first.
+      <b>Find, with an optional AI fit read.</b> Every live role, filtered by market, role family, sponsorship and pay. Save a set of filters as a search and Today counts what each hourly scan adds to it. Turn on Codex or Claude and it re-reads your top roles against your profile; a Jev pre-screen skips the sure misses first.
     </td>
     <td width="33%" valign="top">
       <img src="docs/screenshots/role.png" alt="A role's workspace: match score, why this one, and the score breakdown by factor"><br>

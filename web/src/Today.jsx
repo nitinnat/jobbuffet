@@ -8,6 +8,7 @@ import FollowUps from './FollowUps'
 import Mail, { useMail } from './Mail'
 import Plan, { Shortcuts, sprintList, usePlan } from './Plan'
 import Queue from './Queue'
+import Searches from './Searches'
 import Tailor from './Tailor'
 import Tiles from './Tiles'
 import Toasts from './Toast'
@@ -251,6 +252,7 @@ export default function Today() {
               onDismiss={() => setEnded(null)}
             />
           )}
+          <Searches done={done} />
           {today.data?.scanned !== 0 && <Queue today={today} done={done} current={current} onSelect={select} onTailor={tailor} />}
         </div>
       </div>

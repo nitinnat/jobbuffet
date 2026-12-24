@@ -4,7 +4,7 @@ Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as
 
 ## How it fits together
 
-- **`desktop/main.js`, the shell (Electron).** Picks a port, starts the server, waits for `/health`, opens the window. It allows the microphone and nothing else, sends outside links to the real browser, permits one instance, and starts the server again if it stops (three times, then it shows where the log is).
+- **`desktop/main.js`, the shell (Electron).** Opens a Jobbuffet that already runs on this computer ([below](#one-jobbuffet-with-docker-or-a-browser)). Otherwise it picks a port, starts the server, waits for `/health`, opens the window. It allows the microphone and nothing else, sends outside links to the real browser, permits one instance, and starts the server again if it stops (three times, then it shows where the log is).
 - **`desktop/dist/server`, the server folder.** A relocatable Python with the packages, `backend/`, `defaults/` and the built web app, assembled by `desktop/build.py`.
 - **`backend/desktop.py`** holds what differs from the container, all behind the `DESKTOP` variable the shell sets. Without it the server behaves as before.
 
@@ -15,6 +15,24 @@ Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as
 | Stopping | the container's signal | the shell closes the server's stdin, which also happens if the shell crashes, so no server is left behind |
 | Entering and leaving the demo | the process replaces itself | the server exits with a code that asks the shell to start it again (Windows has no exec) |
 | Restart when the code changes | yes | no |
+
+## One Jobbuffet, with Docker or a browser
+
+The app never keeps a second set of data without saying so. At the start:
+
+| Used last | What opens |
+|---|---|
+| Nothing chosen yet | the Jobbuffet at `localhost:8741`, Docker's default, if it answers; the app's own data if not. When both hold something, it asks once. |
+| The running one | that one. If it doesn't answer in 10 seconds: try again, or use the app's own data. It opens by itself once it answers. |
+| The app's own data | that, without asking |
+
+- **The Data menu** shows which one is in use, changes it, and takes another port if `PORT` is set in `.env`. On Windows and Linux, Alt shows the menu. The choice is in `choice.json` beside the data folder; nothing is copied or merged.
+- **Open in Browser**, in the same menu, opens the same Jobbuffet in the ordinary browser. With the app's own data that works while the app is open.
+- **Only Jobbuffet, only this computer.** It is recognised by its `/health` answer before every load of the page, and `localhost` always means `127.0.0.1` in the app. The address stays `localhost:8741`, as in the browser, so the Capture bookmark is the same one.
+- **The other server is left alone.** Quitting the app doesn't stop it. After a restart the page reloads, unless it holds unsaved changes. While it is away a notice covers the top of the page.
+- **It can't open Docker's data folder itself.** Two servers on one folder [corrupt the database](data.md#journal-mode).
+
+## Design choices
 
 **Why a plain Python folder and not PyInstaller.** Both are one self-contained folder. The plain one keeps the checkout's layout, so no path code changes; it has no import analysis that can miss a module; and it has no packed launcher, the part of PyInstaller builds that antivirus programs often flag.
 
@@ -40,7 +58,7 @@ python3 desktop/build.py
 cd desktop && npm ci && npm run build     # desktop/dist/app
 ```
 
-On each system the workflow installs the app with the installer below, updates it while it is open, refuses a download with a wrong checksum, then drives the installed app with `desktop/smoke.js`: `/health`, the setup page, the microphone permission, a second instance, a transcribed sentence, the database a first start creates, the demo and back, the setup wizard to its end, quitting, and killing the shell, with no process left after either.
+On each system the workflow installs the app with the installer below, updates it while it is open, refuses a download with a wrong checksum, then drives the installed app with `desktop/smoke.js`: `/health`, the setup page, the microphone permission, a second instance, a transcribed sentence, the database a first start creates, the demo and back, the setup wizard to its end, quitting, and killing the shell, with no process left after either. Then it starts a second Jobbuffet on port 8741, joins it, and checks that quitting leaves it running and that a stop and return are noticed.
 
 ## Installing without paid signing
 
@@ -100,8 +118,8 @@ It can't show:
 - **Updates.** The app doesn't look for them; running the installer again updates it. Electron's own updater needs a paid signature on macOS. A notice in the app when a newer release exists would work without one.
 - **The Mac microphone permission** is likely to be asked for again after each update, because an ad-hoc signature changes with every build.
 - **Other programs on the computer** can reach the server while the app is open, as with Docker: it has no login.
-- **Closing the window quits the app**, so the hourly scan runs only while it is open.
-- **Moving from Docker:** quit both, then copy the contents of `DATA_DIR` into the data folder above.
+- **Closing the window quits the app**, so the hourly scan runs only while it is open, unless it uses a Jobbuffet in Docker.
+- **Moving from Docker** to the app's own data: quit both, then copy the contents of `DATA_DIR` into the data folder above.
 - **The unit tests on Windows** mostly fail, because they delete folders and databases that are still open, expect Unix file permissions or run a fake Codex script. The workflow lists them without failing. The daily backup and Codex have not been checked in the running app there.
 - **Leaving the demo on Windows** can leave its folder of fictional data in the temporary folder, since its database is still open.
 

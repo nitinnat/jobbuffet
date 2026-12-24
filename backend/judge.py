@@ -60,6 +60,15 @@ schema = dict(
 )
 
 
+# how the rubric and the pre-screen grade a level, by the profile's band
+graded = {
+    None: 'A junior, mid-level or people-management role is "poor". A principal-or-above role is "stretch" at best.',
+    'entry': 'A senior, staff or higher or people-management role, or one asking for five or more years, is "poor". A mid-level role or an '
+             'internship is "stretch" at best.',
+    'mid': 'A staff-or-above or people-management role is "poor". A senior or entry-level role is "stretch" at best.'}
+off_level = {None: 'junior or mid-level', 'entry': 'senior or higher', 'mid': 'staff or higher'}
+
+
 def rubric():
     persona = user.current()['persona']
     return f"""You read job postings for one candidate and judge how well each role fits them. Your read reorders a personal \
@@ -80,8 +89,7 @@ Fields to return:
 for. "good" when most stated requirements are evidenced and the function and domain are right. "stretch" when the role \
 is plausible but there is a real gap in level or domain. "poor" when the job function, domain or level is wrong. When \
 you are unsure between two levels, choose the lower one.
-- seniority: the level the posting actually asks for. A junior, mid-level or people-management role is "poor". A \
-principal-or-above role is "stretch" at best.
+- seniority: the level the posting actually asks for. {graded[user.band()]}
 - score: 0 to 100 inside the band of the fit you chose. strong is 80-100, good 60-79, stretch 35-59, poor 0-34.
 - reason: one sentence of at most 160 characters giving the main reason for or against, in plain concrete words, \
 addressed to the candidate in the second person ("Your orchestration work matches ..."). Name what the role actually \
@@ -124,7 +132,7 @@ def questions():
                   'security clearance.' + untrusted),
         fit=level('How well does the candidate in `candidate_wants`, `candidate_roles` and `candidate_skills` fit the role in `posting`? '
                   'Judge the job function, domain and level only, not location, pay or sponsorship.' + untrusted, [
-                      f"The function, domain or level is wrong for `candidate_wants`: {persona['wrong']}, or a junior or mid-level role.",
+                      f"The function, domain or level is wrong for `candidate_wants`: {persona['wrong']}, or a {off_level[user.band()]} role.",
                       'Plausible, with a real gap in level or domain.',
                       'The function and domain match `candidate_wants` and most stated requirements appear in `candidate_roles` or '
                       '`candidate_skills`.',

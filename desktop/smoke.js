@@ -115,6 +115,7 @@ async function main() {
   await press('Start blank later')
   await step('Your LinkedIn network')
   await press('Skip')
+  await press('Go to Today')
   await until('the wizard ending', async () => !(await get('/setup')).needed && (await get('/profile')).profile.name === 'Sam Example')
   await page.screenshot({ path: path.join(shots, 'wizard.png') })
   report('wizard finished')

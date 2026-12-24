@@ -183,8 +183,8 @@ export default function Today() {
       {today.data?.resume === false && (
         <Tile className="mb-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-title font-black tracking-[-0.02em]">Add your résumé</h2>
-          <Button as="a" href="#resume?start=blank" className="flex-none">
-            Start a blank résumé
+          <Button as="a" href="#resume?start=add" className="flex-none">
+            Upload or write it
           </Button>
         </Tile>
       )}

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import tempfile
@@ -10,6 +11,7 @@ from unittest import mock
 
 import pypdfium2 as pdfium
 
+import answers
 import application
 import db
 import fixtures
@@ -115,6 +117,64 @@ class Answers(Http):
         self.assertEqual(db.document('preferences')['followUpDays'], 4)
         self.assertEqual(db.document('preferences')['extras'], ['goal'])
         self.assertEqual(pipeline.spacing(), (4, 8))
+
+
+class Form(Http):
+    """What the desktop app fills an application form with."""
+
+    def read(self, job, path=''):
+        Path('openings.json').write_text(json.dumps(dict(checked=None, sources=[], jobs=[job])))
+        return self.call('GET', f'/application-form/{job["id"]}{path}')[:2]
+
+    def test_the_address_of_each_systems_form(self):
+        for url, wanted in [
+            ('https://jobs.lever.co/initech/1f-2a', 'https://jobs.lever.co/initech/1f-2a/apply'),
+            ('https://jobs.lever.co/initech/1f-2a/apply?x=1', 'https://jobs.lever.co/initech/1f-2a/apply'),
+            ('https://jobs.ashbyhq.com/initech/1f-2a', 'https://jobs.ashbyhq.com/initech/1f-2a/application'),
+            ('https://job-boards.greenhouse.io/initech/jobs/1', 'https://job-boards.greenhouse.io/initech/jobs/1'),
+            ('https://jobs.lever.co.evil.example/initech/1', None), ('https://example.com/?u=https://jobs.lever.co/a/b', None), ('javascript:alert(1)', None), ('', None),
+        ]:
+            self.assertEqual(application.address(dict(id='x-1', url=url)), wanted, url)
+        self.assertEqual(application.address(dict(id='gh-initech-ai-12', url='https://initech.example/jobs?gh_jid=12')),
+                         'https://job-boards.greenhouse.io/embed/job_app?for=initech-ai&token=12')
+
+    def test_only_saved_answers_and_the_contact_line_are_given(self):
+        self.assertEqual(self.call('POST', '/preferences', dict(version=0, immigration=dict(status='h1b_transfer'), answers=dict(salary='$190,000')))[0], 204)
+        status, form = self.read(JOB)
+        self.assertEqual((status, form['company'], form['facts']['salary']), (200, 'Initech AI', dict(text='$190,000', check=False)))
+        self.assertFalse({'sponsorship', 'authorization'} & set(form['facts']))
+
+    def test_the_contact_line_is_told_apart(self):
+        doc = fixture([bullet(sound), bullet(plainer)])
+        doc.update(name='Mary Ann Example', contact=[['Springfield, IL', ''], ['+1 555-010-0142', 'tel:+15550100142'], ['ada@example.com', 'mailto:ada@example.com'],
+                                                     ['LinkedIn', 'https://www.linkedin.com/in/ada'], ['GitHub', 'https://github.com/ada'], ['Site', 'https://ada.example.com']])
+        self.publish(2, doc)
+        facts = application.facts(JOB)
+        self.assertEqual({key: fact['text'] for key, fact in facts.items()}, dict(
+            name='Mary Ann Example', first='Mary', last='Ann Example', location='Springfield, IL', phone='+1 555-010-0142', email='ada@example.com',
+            linkedin='https://www.linkedin.com/in/ada', github='https://github.com/ada', website='https://ada.example.com'))
+        self.assertEqual([key for key, fact in facts.items() if fact['check']], ['first', 'last'])
+
+    def test_a_draft_is_to_be_checked_and_your_own_words_are_not(self):
+        number = resume.latest()
+        with db.transaction():
+            db.put('answer_drafts', dict(drafts=dict(why_role='A draft.', project='Another.'), key=answers.key(JOB, number), at='2026-01-01'), _id=JOB['id'])
+            db.put('answer_edits', dict(kind='project', text='My own words.'), _id=JOB['id'])
+        facts = application.facts(JOB)
+        self.assertEqual((facts['why_role'], facts['project']), (dict(text='A draft.', check=True), dict(text='My own words.', check=False)))
+
+    def test_the_tailored_resume_or_else_the_master(self):
+        found = self.read(JOB, '/resume')[1]
+        self.assertEqual(found['kind'], 'tailored')
+        self.assertTrue(base64.b64decode(found['content']).startswith(b'%PDF'))
+        with mock.patch.object(kit, 'tailor', side_effect=ValueError('no')):
+            self.assertEqual(self.read(JOB, '/resume')[1]['kind'], 'master')
+
+    def test_no_form_for_another_system_an_unknown_role_or_the_demo(self):
+        self.assertEqual(self.read(dict(JOB, id='wd-initech-1'))[0], 404)
+        self.assertEqual(self.call('GET', '/application-form/nothing')[0], 404)
+        with mock.patch.object(application.demo, 'active', return_value=True):
+            self.assertEqual(self.read(JOB)[0], 404)
 
 
 class Sent(Http):

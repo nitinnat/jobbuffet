@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 import db
+import user
 
 agent = 'JobDiscovery/1.0'
 backoff, day = 6*3600, 86400
@@ -25,6 +26,8 @@ limits = {
     'Amazon': dict(gap=2, cap=60, size=100, pages=9, days=90,
                    queries=['AI agent', 'agentic', 'LLM', 'applied AI', 'machine learning platform', 'evals']),
 }
+# asked first for a profile at entry or mid level, whose titles the searches above rarely return
+early = dict(entry='early career software development engineer', mid='software development engineer II')
 # US postings end the preferred qualifications with one line per location: "USA, WA, Seattle - 143,700.00 - 194,400.00 USD annually"
 pay_line = re.compile(r'[A-Z]{2,3}, .+ - ([\d,]+)(?:\.\d+)? - ([\d,]+)(?:\.\d+)? USD annually')
 clock, sleep = time.monotonic, time.sleep
@@ -109,7 +112,10 @@ class Client:
 
 
 def limits_for(source):
-    return {**limits[source['platform']], **source.get('limits', {})}
+    found = {**limits[source['platform']], **source.get('limits', {})}
+    if source['platform'] == 'Amazon' and user.band():
+        found['queries'] = [early[user.band()], *found['queries']]
+    return found
 
 
 def site(source):

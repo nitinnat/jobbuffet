@@ -127,7 +127,7 @@ export function Tile({ resource, what, title, note, lines = 2, className = '', t
 
 export function Segmented({ label, value, options, onChange }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-none rounded-full bg-pill p-0.5">
+    <div role="group" aria-label={label} className="inline-flex max-w-full flex-none flex-wrap rounded-[18px] bg-pill p-0.5">
       {options.map(([key, text]) => (
         <button
           key={key}

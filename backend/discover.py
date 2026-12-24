@@ -4,7 +4,6 @@ import re
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
-from functools import lru_cache
 from hashlib import sha256
 from threading import Thread
 from time import monotonic, sleep
@@ -15,6 +14,7 @@ import db
 import eligibility
 import immigration
 import paths
+import score
 import sponsors
 import store
 import user
@@ -158,7 +158,11 @@ def posting(platform, row, company):
 
 
 def tagged(title, source):
+    """The kinds of work a title names. Early in a career most titles name none ("Software Engineer, New Grad"), so there the
+    title's role family counts, unless it names a level out of reach."""
     tags = [k for k,v in user.current()['roles']['tags'].items() if re.search(v,title,re.I)]
+    if not tags and user.band() and not re.search(user.current()['level']['above'], title) and score.wanted(title):
+        tags = score.family(title)[:1]
     return tags + [tag for tag in source.get('tags', []) if tag not in tags]
 
 
@@ -220,13 +224,19 @@ def site(source):
     return (f"{prefix}-{source['slug']}-", endpoint.format(source['slug'])) if endpoint else careers.site(source)
 
 
+def asked(source):
+    """Names a board's answer in `raw`: Amazon is asked other searches early in a career."""
+    return site(source)[0], user.band() if source['platform'] == 'Amazon' else None
+
+
 def scan(source, cache=None, stored=(), raw=None, halt=lambda: False):
     """A board's status and the postings the profile keeps. `raw` holds what boards answered, to sift again under another
     profile; the platforms in `narrowed` are asked only for what the profile keeps, so they are read again instead."""
     platform, company = source['platform'], source['name']
     key, url = site(source)
     status = dict(name=platform+' · '+company, key=key, url=url, checked=datetime.now(timezone.utc).isoformat())
-    held = raw and raw.get(key)
+    name = asked(source)
+    held = raw and raw.get(name)
     if not held:
         print('[scan] checking', status['name'])
     try:
@@ -241,7 +251,7 @@ def scan(source, cache=None, stored=(), raw=None, halt=lambda: False):
                 and not eligibility.off_family_title(title) and not eligibility.management_title(title))
             rows = [(id, title, location, link, lines(body), company, posted, None, pay) for id, title, location, link, body, posted, pay in found]
         if raw is not None and platform not in narrowed:
-            raw[key] = dict(status), rows
+            raw[name] = dict(status), rows
         ids = [row[0] for row in rows]
         jobs = []
         for id, title, location, url, text, company, posted, updated, pay in rows:
@@ -278,14 +288,8 @@ def on_board(job):
 
 
 def same_role(a, b):
-    return alike(a.get('description') or '', b.get('description') or '')
-
-
-@lru_cache(maxsize=8192)
-def alike(a, b):
-    found = SequenceMatcher(None, a, b, autojunk=False)
-    # the quick ones are upper bounds of the ratio, which takes milliseconds
-    return a == b or found.real_quick_ratio() >= .8 and found.quick_ratio() >= .8 and found.ratio() >= .8
+    """By words: by letters, two long texts take a second to compare."""
+    return SequenceMatcher(None, (a.get('description') or '').split(), (b.get('description') or '').split(), autojunk=False).ratio() >= .8
 
 
 def dedupe(jobs):
@@ -324,8 +328,9 @@ def progress():
 def keeps():
     """What decides which postings a scan keeps."""
     found = user.current()
+    early = [found['level'], found['roles']] if user.band() else None
     return sha256(json.dumps([user.markets(), found['roles']['titles'], found['roles']['tags'], found['blockedCompanies'],
-                              immigration.current()]).encode()).hexdigest()[:16]
+                              immigration.current(), early]).encode()).hexdigest()[:16]
 
 
 def outdated(feed):
@@ -460,7 +465,7 @@ def first_scan(previous, seen, details):
                 found[n] = used, result
             key = keeps()
             for n in [n for n, (used, _) in found.items() if used != key and n not in work.values()]:
-                if order[n] and site(order[n])[0] in raw:
+                if order[n] and asked(order[n]) in raw:
                     found[n] = read(n)
                 else:
                     work[pool.submit(read, n)] = n

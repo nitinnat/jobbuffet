@@ -4,7 +4,8 @@ Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as
 
 ## How it fits together
 
-- **`desktop/main.js`, the shell (Electron).** Picks a port, starts the server, waits for `/health`, opens the window. It allows the microphone and nothing else, sends outside links to the real browser, permits one instance, and starts the server again if it stops (three times, then it shows where the log is).
+- **`desktop/main.js`, the shell (Electron).** Opens a Jobbuffet that already runs on this computer ([below](#one-jobbuffet-with-docker-or-a-browser)). Otherwise it picks a port, starts the server, waits for `/health`, opens the window. It allows the app's own page the microphone and nothing else, sends outside links to the real browser, permits one instance, and starts the server again if it stops (three times, then it shows where the log is).
+- **`desktop/browser.js`, `fill.js` and `preload.js`** open an employer's application form in the app and fill it in; see below.
 - **`desktop/dist/server`, the server folder.** A relocatable Python with the packages, `backend/`, `defaults/` and the built web app, assembled by `desktop/build.py`.
 - **`backend/desktop.py`** holds what differs from the container, all behind the `DESKTOP` variable the shell sets. Without it the server behaves as before.
 
@@ -16,9 +17,49 @@ Runs Jobbuffet on macOS, Windows and Linux without Docker, from the same code as
 | Entering and leaving the demo | the process replaces itself | the server exits with a code that asks the shell to start it again (Windows has no exec) |
 | Restart when the code changes | yes | no |
 
+## One Jobbuffet, with Docker or a browser
+
+The app never keeps a second set of data without saying so. At the start:
+
+| Used last | What opens |
+|---|---|
+| Nothing chosen yet | the Jobbuffet at `localhost:8741`, Docker's default, if it answers; the app's own data if not. When both hold something, it asks once. |
+| The running one | that one. If it doesn't answer in 10 seconds: try again, or use the app's own data. It opens by itself once it answers. |
+| The app's own data | that, without asking |
+
+- **The Data menu** shows which one is in use, changes it, and takes another port if `PORT` is set in `.env`. On Windows and Linux, Alt shows the menu. The choice is in `choice.json` beside the data folder; nothing is copied or merged.
+- **Open in Browser**, in the same menu, opens the same Jobbuffet in the ordinary browser. With the app's own data that works while the app is open.
+- **Only Jobbuffet, only this computer.** It is recognised by its `/health` answer before every load of the page, and `localhost` always means `127.0.0.1` in the app. The address stays `localhost:8741`, as in the browser, so the Capture bookmark is the same one.
+- **The other server is left alone.** Quitting the app doesn't stop it. After a restart the page reloads, unless it holds unsaved changes or an application form is open. While it is away a notice covers the top of the page.
+- **It can't open Docker's data folder itself.** Two servers on one folder [corrupt the database](data.md#journal-mode).
+
+## Design choices
+
 **Why a plain Python folder and not PyInstaller.** Both are one self-contained folder. The plain one keeps the checkout's layout, so no path code changes; it has no import analysis that can miss a module; and it has no packed launcher, the part of PyInstaller builds that antivirus programs often flag.
 
 **Why Electron and not Tauri.** Tauri's shell is a few MB where Electron's is about 100 MB of the download. But Tauri uses each system's own web view, so three engines to test (WebKit on macOS, WebView2 on Windows, WebKitGTK on Linux), with recording formats and microphone prompts that differ in each, and it adds a Rust toolchain. Recording is a feature here and the server is a large part of the download either way, so one engine is worth the size.
+
+## Filling an application form
+
+Apply on a Greenhouse, Lever or Ashby role opens the employer's form in the window, under a bar with its address. Fill enters your contact details, saved answers and this role's drafts, outlines each one on the page and lists what was filled, what to check and what was left empty. You submit it on the page. Clear takes back what was filled and not changed since. Docker and an ordinary browser have no Apply button; Posting opens a new tab as before.
+
+`fill.js` holds the matching and the code that runs in the page, and uses nothing from Electron. The shell reads the page's fields, matches them itself, and passes in only the answers it matched.
+
+What each system's page sends by itself, read from its public scripts in December 2026:
+
+| | Résumé | Location | Other answers |
+|---|---|---|---|
+| Greenhouse | uploaded when chosen | looked up as typed | on submit |
+| Lever | uploaded when chosen, then read to fill untouched fields | looked up as typed | on submit |
+| Ashby | uploaded when chosen | looked up as typed | **each saved as it is entered** |
+
+So the résumé and the location have buttons of their own, and on Ashby the app says what Fill sets off.
+
+`smoke-forms.js` checks this in the installed app against copies of the three forms in `fixtures/`, with invented employers, and against a page that attacks. It has not been run on real employers' live forms, which can differ from the copies and change at any time.
+
+- Google and similar sign-ins may refuse a browser inside an app. Use **Open in my browser**; the app doesn't pretend to be another browser.
+- Dropdowns whose site offers no way to clear them stay filled after Clear, and stay listed.
+- A form inside a frame on the employer's own site isn't filled. Greenhouse roles open Greenhouse's own copy of the form instead.
 
 ## Optional parts
 
@@ -40,7 +81,7 @@ python3 desktop/build.py
 cd desktop && npm ci && npm run build     # desktop/dist/app
 ```
 
-On each system the workflow installs the app with the installer below, updates it while it is open, refuses a download with a wrong checksum, then drives the installed app with `desktop/smoke.js`: `/health`, the setup page, the microphone permission, a second instance, a transcribed sentence, the database a first start creates, the demo and back, the setup wizard to its end, quitting, and killing the shell, with no process left after either.
+On each system the workflow installs the app with the installer below, updates it while it is open, refuses a download with a wrong checksum, then drives the installed app with `desktop/smoke.js`: `/health`, the setup page, the microphone permission, a second instance, a transcribed sentence, the database a first start creates, the demo and back, the setup wizard to its end, filling copies of the three application forms, quitting, and killing the shell, with no process left after either. Then it starts a second Jobbuffet on port 8741, joins it, and checks that quitting leaves it running and that a stop and return are noticed.
 
 ## Installing without paid signing
 
@@ -100,8 +141,8 @@ It can't show:
 - **Updates.** The app doesn't look for them; running the installer again updates it. Electron's own updater needs a paid signature on macOS. A notice in the app when a newer release exists would work without one.
 - **The Mac microphone permission** is likely to be asked for again after each update, because an ad-hoc signature changes with every build.
 - **Other programs on the computer** can reach the server while the app is open, as with Docker: it has no login.
-- **Closing the window quits the app**, so the hourly scan runs only while it is open.
-- **Moving from Docker:** quit both, then copy the contents of `DATA_DIR` into the data folder above.
+- **Closing the window quits the app**, so the hourly scan runs only while it is open, unless it uses a Jobbuffet in Docker.
+- **Moving from Docker** to the app's own data: quit both, then copy the contents of `DATA_DIR` into the data folder above.
 - **The unit tests on Windows** mostly fail, because they delete folders and databases that are still open, expect Unix file permissions or run a fake Codex script. The workflow lists them without failing. The daily backup and Codex have not been checked in the running app there.
 - **Leaving the demo on Windows** can leave its folder of fictional data in the temporary folder, since its database is still open.
 

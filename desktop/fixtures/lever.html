@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8" /><title>Tailspin Toys - Data Engineer</title>
+<style>body { font: 15px system-ui; max-width: 640px; margin: 30px auto } li { list-style: none; margin: 12px 0 } input[type=text], input[type=email], textarea { width: 100%; padding: 6px } .dropdown-container { display: none }</style>
+<h1>Data Engineer, Tailspin Toys</h1>
+<form id="application-form" enctype="multipart/form-data" method="POST" action="/tailspin/submitted">
+  <div class="section application-form"><h4>Submit your application</h4><ul>
+    <li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div><div class="application-field"><a href="#" class="postings-btn"><span>ATTACH RESUME/CV</span><input id="resume-upload-input" name="resume" tabindex="-1" type="file" /></a></div></label></li>
+    <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" name="name" required /></div></label></li>
+    <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input name="email" type="email" required /></div></label></li>
+    <li class="application-question"><label><div class="application-label">Phone </div><div class="application-field"><input type="text" name="phone" /></div></label></li>
+    <li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div><div class="application-field"><input class="location-input" id="location-input" type="text" maxlength="100" name="location" required /><input id="selected-location" type="hidden" name="selectedLocation" /><div class="dropdown-container"><div class="dropdown-results"></div></div></div></label></li>
+    <li class="application-question"><label><div class="application-label">Current company </div><div class="application-field"><input type="text" name="org" /></div></label></li>
+  </ul></div>
+  <div class="section application-form"><h4>Links</h4><ul>
+    <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]" /></div></label></li>
+    <li class="application-question"><label><div class="application-label">GitHub URL</div><div class="application-field"><input type="text" name="urls[GitHub]" /></div></label></li>
+    <li class="application-question"><label><div class="application-label">Portfolio URL</div><div class="application-field"><input type="text" name="urls[Portfolio]" /></div></label></li>
+  </ul></div>
+  <div class="section application-form"><h4>Work Authorization</h4><ul>
+    <li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Will you now or in the future require sponsorship for employment visa status?<span class="required">✱</span></div></div><div class="application-field required-field"><ul>
+      <li><label><input type="radio" name="cards[a][field0]" value="Yes" required /><span>Yes</span></label></li><li><label><input type="radio" name="cards[a][field0]" value="No" required /><span>No</span></label></li></ul></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Can you work without sponsorship?<span class="required">✱</span></div></div><div class="application-field required-field"><ul>
+      <li><label><input type="radio" name="cards[a][field1]" value="Yes" required /><span>Yes</span></label></li><li><label><input type="radio" name="cards[a][field1]" value="No" required /><span>No</span></label></li></ul></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">Are you willing to relocate?</div></div><div class="application-field"><select name="cards[a][field2]"><option value="">Select...</option><option>Yes</option><option>No</option></select></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label full-width textarea"><div class="text">Why are you interested in this role?</div></div><div class="application-field"><textarea name="cards[a][field3]"></textarea></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">We may use AI notetakers. Your decision will not impact your candidacy.<span class="required">✱</span></div></div><div class="application-field required-field"><ul>
+      <li><label><input type="radio" name="cards[b][field0]" value="Yes, I consent" required /><span>Yes, I consent</span></label></li></ul></div></div></li>
+  </ul></div>
+  <div class="section application-form eeo-section"><h4>U.S. Equal Employment Opportunity information</h4><ul>
+    <li class="application-question"><label><div class="application-label">Gender</div><select name="eeo[gender]"><option value="">Select...</option><option>Male</option><option>Female</option></select></label></li>
+  </ul></div>
+  <div class="section application-form"><label for="additional-information"><h4>Additional information</h4></label><textarea name="comments" id="additional-information"></textarea></div>
+  <button type="submit" id="btn-submit">Submit application</button>
+</form>
+<script>
+  const form = document.getElementById('application-form')
+  const [place, chosen, box, list] = ['.location-input', '#selected-location', '.dropdown-container', '.dropdown-results'].map((name) => document.querySelector(name))
+  const touched = new Set()
+  form.addEventListener('change', ({ target }) => touched.add(target))
+  let timer
+  place.addEventListener('input', () => (box.style.display = 'flex'))
+  place.addEventListener('keydown', () => {
+    clearTimeout(timer)
+    timer = setTimeout(async () => {
+      const found = await (await fetch(`/searchLocations?text=${encodeURIComponent(place.value)}`)).json()
+      list.innerHTML = found.map((name) => `<div class="dropdown-location">${name}</div>`).join('')
+    }, 500)
+  })
+  place.addEventListener('blur', () => box.style.display !== 'none' && ((box.style.display = 'none'), (place.value = chosen.value = '')))
+  document.addEventListener('mousedown', ({ target }) => {
+    if (!target.matches('.dropdown-location')) return
+    box.style.display = 'none'
+    place.value = target.textContent
+    chosen.value = JSON.stringify({ name: target.textContent })
+    list.innerHTML = ''
+  })
+  // reads the résumé on its server and writes over every field nobody has touched
+  document.getElementById('resume-upload-input').addEventListener('change', async ({ target }) => {
+    await fetch('/parseResume', { method: 'POST', body: target.files[0].name })
+    for (const name of ['name', 'email', 'phone', 'org']) if (!touched.has(form.elements[name])) form.elements[name].value = 'read by the site'
+  })
+</script>

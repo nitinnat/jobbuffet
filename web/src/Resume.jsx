@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Info from './Info'
-import { get, useResource } from './api'
+import { get, useProfile, useResource } from './api'
 import Modal, { Close } from './Modal'
 import { short } from './stages'
 import Tailor from './Tailor'
@@ -9,6 +9,7 @@ import { Failure, Gate, Pages, Segmented } from './ui'
 import { BigNumber, Button, Chip, Label, Tile, button } from './ui/bento'
 import Versions from './Versions'
 import Editor from './editor/Editor'
+import { Resume as Import } from './Setup'
 
 const lengths = [
   ['one-page', 'One page'],
@@ -282,6 +283,9 @@ export default function Resume() {
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
   }, [])
+  const person = useProfile()?.profile.name ?? ''
+  const [added, setAdded] = useState({})
+  const adding = params.get('start') === 'add' && library.data?.length === 0
   const job = params.get('job')
   const marked = params.get('target')
   const master = library.data?.[0]
@@ -325,7 +329,19 @@ export default function Resume() {
         </div>
       )}
       <div id="editor" className="scroll-mt-4">
-        <Editor key={editing} copy={copy} stamp={stamp} onPublished={changed} start={params.get('start') === 'blank'} goTo={params.get('line')} />
+        {adding ? (
+          <Import
+            first
+            values={{ name: person, ...added }}
+            set={(patch) => setAdded((previous) => ({ ...previous, ...patch }))}
+            next={() => {
+              location.hash = '#resume'
+              changed()
+            }}
+          />
+        ) : (
+          <Editor key={editing} copy={copy} stamp={stamp} onPublished={changed} goTo={params.get('line')} />
+        )}
       </div>
       <Versions key={`versions-${editing}`} copy={copy} stamp={stamp} onRestored={restored} />
       {library.data?.length !== 0 && (

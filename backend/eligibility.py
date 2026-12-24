@@ -60,6 +60,7 @@ individual = re.compile(r"(?<!not an )individual contributor (?:role|position)|(
 engineer = re.compile(r"\bengineers?\b|\bdevelopers?\b|technical staff", re.I)
 technical = re.compile(r"\b(?:engineers?|scientists?|architects?|researchers?)\b|technical staff|\btech(?:nical)? lead"
                        r"|\bdevelopers?\b(?! (?:relations|platform|experience|tools|productivity))", re.I)
+graduate = re.compile(r"new[- ]?grad|\bgraduates?\b|early[- ]career|entry[- ]level", re.I)
 early_career = re.compile(r"\bintern(?:ship)?\b|trainee|new grad|early career", re.I)
 off_family = re.compile(
     r"solutions engineer|\bsales\b|supply chain|recruiter|marketing|business development|customer success|partnerships"
@@ -82,7 +83,7 @@ elsewhere_only = re.compile(r"(?:resid\w*|located|based|live|living|eligible to 
 
 def off_family_title(title):
     role = title if not engineer.search(title) else re.split(r",| [-–—] ", title)[0]
-    return bool(early_career.search(title) or off_family.search(role)
+    return bool(early_career.search(title) and user.band() != 'entry' or off_family.search(role)
                 or re.search(r"research scientist", title, re.I) and not engineer.search(title))
 
 

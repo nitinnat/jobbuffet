@@ -1,5 +1,10 @@
+import base64
+import re
 from hashlib import sha256
+from urllib.parse import unquote, urlsplit
 
+import answers
+import demo
 import immigration
 import importer
 import kit
@@ -37,8 +42,66 @@ def form():
                  text=stored.get('answers', {}).get(key) or hint) for key, label in questions]
 
 
-def get(url):
-    return (form(), 200) if url == '/form-answers' else None
+def address(job):
+    """The page that holds the application form, for the systems the desktop app can fill. A Greenhouse board shown on the
+    employer's own site has the same form at Greenhouse's address for embedding it."""
+    parts = urlsplit(job.get('url') or '')
+    path = '/'.join(parts.path.strip('/').split('/')[:2])
+    if parts.hostname in ('jobs.lever.co', 'jobs.eu.lever.co'):
+        return f'https://{parts.hostname}/{path}/apply'
+    if parts.hostname == 'jobs.ashbyhq.com':
+        return f'https://{parts.hostname}/{path}/application'
+    if parts.hostname in ('boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io'):
+        return job['url'].replace('http://', 'https://', 1)
+    if found := re.fullmatch(r'gh-([\w-]+)-(\d+)', job['id']):
+        return f'https://job-boards.greenhouse.io/embed/job_app?for={found[1]}&token={found[2]}'
+
+
+def facts(job):
+    """What the desktop app may fill in, by name: the résumé's name and contact line, the answers saved in Settings and this
+    role's own. `check` marks what the user should look at: a model's draft, or a name split in two by guesswork. An answer
+    suggested from the immigration status was never saved, so it is not here."""
+    saved = importer.document('preferences', {}).get('answers', {})
+    document = resume.read(resume.latest())['document'] if resume.versions() else dict(name='', contact=[])
+    name = (user.current()['name'] or document['name']).split()
+    found = dict(name=' '.join(name), first=name[0], last=' '.join(name[1:])) if name else {}
+    for label, url in document['contact']:
+        site = (urlsplit(url).hostname or '').removeprefix('www.')
+        kind = ('email' if '@' in label else 'phone' if url.startswith('tel:') or re.fullmatch(r'\+?[\d ().-]{7,}', label) else
+                'linkedin' if site == 'linkedin.com' else 'github' if site == 'github.com' else 'website' if site else
+                'location' if re.fullmatch(r'[^\d@|]+, [^\d@|]+', label) else None)
+        if kind:
+            found.setdefault(kind, url if site else label)
+    if github := user.current()['links']['github']:
+        found.setdefault('github', f'https://github.com/{github}')
+    filled = {key: dict(text=text, check=key in ('first', 'last') and len(name) > 2) for key, text in {**found, **saved}.items() if text}
+    return filled | {kind: dict(text=text, check=not edited) for kind, (text, edited) in answers.written(job).items()}
+
+
+def attachment(job):
+    """The résumé tailored for the role, or the master when that can't be built."""
+    for kind in ('tailored', 'master'):
+        try:
+            content, name, _ = built(job, dict(kind=kind))
+        except (LookupError, ValueError, resume.Missing) as error:
+            print('[application.attachment]', job['id'], 'no', kind, 'résumé:', type(error).__name__, error)
+        else:
+            return dict(kind=kind, name=name, content=base64.b64encode(content).decode())
+
+
+def get(url, stored):
+    if url == '/form-answers':
+        return form(), 200
+    if not (found := re.fullmatch(r'/application-form/([^/]+)(/resume)?', url)):
+        return None
+    try:
+        job = stored(unquote(found[1]))
+    except KeyError:
+        return dict(error='not_found'), 404
+    # the demo's employers are invented, so their addresses lead nowhere or to someone else
+    if demo.active() or not (page := address(job)):
+        return dict(error='no_form'), 404
+    return (attachment(job) if found[2] else dict(url=page, company=job['company'], title=job['title'], facts=facts(job))), 200
 
 
 def built(lead, choice):

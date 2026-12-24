@@ -48,8 +48,9 @@ function Welcome({ setup, next, close }) {
     <>
       <h1 className={heading}>{setup.profile.saved ? 'Run setup again' : 'Set up Jobbuffet'}</h1>
       <p className="mt-2 max-w-[58ch] text-muted">
-        A few questions decide which roles reach your queue and how your résumé is tailored: the roles and places you want, your pay
-        target, your work authorization and your résumé. Everything stays on this computer, and you can change any of it later in Settings.
+        A few questions decide which software, data and ML roles reach your queue and how your résumé is tailored: the roles and places you
+        want, your pay target, your work authorization and your résumé. Everything stays on this computer, and you can change any of it later
+        in Settings.
       </p>
       {setup.profile.saved && (
         <p className="mt-3 max-w-[58ch] text-[12px] text-muted">
@@ -152,6 +153,8 @@ function Roles({ setup, values, set, back, next }) {
   const [state, setState] = useState(null)
   const [city, setCity] = useState('')
   const track = setup.tracks.find((item) => item.key === values.track)
+  const uncovered = values.track === 'other'
+  const [opening, setOpening] = useState(false)
   const toggle = (list, item) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item])
   const addCity = () => {
     if (city.trim() && !values.markets.includes(city.trim())) set({ markets: [...values.markets, city.trim()] })
@@ -195,24 +198,47 @@ function Roles({ setup, values, set, back, next }) {
           </button>
         ))}
       </div>
+      {uncovered ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Notice>Only software, data and ML roles are covered today.</Notice>
+          {setup.needed && (
+            <button
+              type="button"
+              disabled={opening}
+              onClick={() => {
+                setOpening(true)
+                switchDemo(true)
+              }}
+              className={`${quiet} disabled:opacity-50`}
+            >
+              {opening ? 'Opening the demo…' : 'Look at the demo'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="mt-5 font-medium">
+            Role families <span className="font-normal text-muted">each one you pick gets its own tailored résumé</span>
+          </p>
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {track.targets.map((target) => (
+              <label key={target.key} className="flex items-baseline gap-2.5 rounded-xl bg-page px-3 py-2">
+                <input
+                  type="checkbox"
+                  checked={values.targets.includes(target.key)}
+                  onChange={() => set({ targets: toggle(values.targets, target.key) })}
+                />
+                <span>
+                  <b className="font-semibold">{target.name}</b> <span className="text-muted">{target.detail}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
       <p className="mt-5 font-medium">
-        Role families <span className="font-normal text-muted">each one you pick gets its own tailored résumé</span>
+        Level {!values.level && <span className="font-normal text-muted">pick one</span>}
       </p>
-      <div className="mt-1.5 flex flex-col gap-1.5">
-        {track.targets.map((target) => (
-          <label key={target.key} className="flex items-baseline gap-2.5 rounded-xl bg-page px-3 py-2">
-            <input
-              type="checkbox"
-              checked={values.targets.includes(target.key)}
-              onChange={() => set({ targets: toggle(values.targets, target.key) })}
-            />
-            <span>
-              <b className="font-semibold">{target.name}</b> <span className="text-muted">{target.detail}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      <p className="mt-5 font-medium">Level</p>
       <div className="mt-1.5">
         <Segmented
           label="Level"
@@ -262,7 +288,13 @@ function Roles({ setup, values, set, back, next }) {
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      <Footer back={back} next={save} busy={state?.busy} disabled={!values.targets.length || (!values.remote && !values.markets.length)} />
+      <Footer
+        back={back}
+        next={save}
+        label={uncovered ? 'Continue anyway' : undefined}
+        busy={state?.busy}
+        disabled={!values.targets.length || !values.level || (!values.remote && !values.markets.length)}
+      />
     </form>
   )
 }
@@ -358,7 +390,8 @@ function Ai({ values, set, back, next }) {
   )
 }
 
-function Resume({ values, set, first, back, next }) {
+// also on the Résumé tab, where there is no step to go back to
+export function Resume({ values, set, first, back, next }) {
   const { name, resumeText: text = '' } = values
   const setText = (resumeText) => set({ resumeText })
   const ai = useResource('/health').data?.llm
@@ -368,21 +401,29 @@ function Resume({ values, set, first, back, next }) {
   const [start, setStart] = useState(() => (first && localStorage.getItem(draft) ? true : null))
   const field = useRef(null)
   const ready = ai?.ready || false
-  const edit = (document) => {
+  const edit = (document, check = []) => {
     localStorage.removeItem(draft)
-    setStart(document ? { ...document, name: document.name || name } : true)
+    setStart(document ? { document: { ...document, name: document.name || name }, check } : true)
   }
-  function read(found) {
+  function review({ document, check, cut }, reason = '') {
+    const long = cut ? ' Your file is long, so its end was left out.' : ''
+    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : 'Check it against your text'}, then publish.${long}` })
+    edit(document, check)
+  }
+  // ruled: what the rules read from the file, for when there is no AI or it fails
+  function read(found, ruled) {
     setText(found)
-    if (!ready) return edit(null)
+    if (!ready && ruled) return review(ruled)
     setState({ busy: 'Reading your résumé…' })
     post('/setup/parse', { text: found }).then(
       ({ document }) => {
         setState({ notice: 'Read by AI. Check every line against your résumé before you publish.' })
         edit(document)
       },
-      (error) => {
-        setState({ notice: `The AI couldn’t read it${error.body?.reason ? ` (${error.body.reason})` : ''}. Fill in the form from your text.` })
+      ({ body }) => {
+        const reason = ready ? `The AI couldn’t read it${body?.reason ? ` (${body.reason.replace(/\.$/, '')})` : ''}, so fixed rules did. ` : ''
+        if (ruled ?? body?.document) return review(ruled ?? body, reason)
+        setState({ notice: 'Fill in the form from your text.' })
         edit(null)
       },
     )
@@ -395,8 +436,8 @@ function Resume({ values, set, first, back, next }) {
       reader.readAsDataURL(file)
     })
     post('/setup/extract', { name: file.name, data }).then(
-      (found) => read(found.text),
-      (error) => setState({ error: error.body?.error ?? 'Couldn’t read that file.' }),
+      (found) => read(found.text, found),
+      (error) => setState({ error: error.body?.error ?? 'Couldn’t read that file.', paste: error.body?.paste }),
     )
     field.current.value = ''
   }
@@ -410,9 +451,11 @@ function Resume({ values, set, first, back, next }) {
             <button onClick={() => setStart(null)} className="hover:text-ink">
               Choose another way
             </button>
-            <button onClick={next} className="hover:text-ink">
-              Skip
-            </button>
+            {back && (
+              <button onClick={next} className="hover:text-ink">
+                Skip
+              </button>
+            )}
           </span>
         </div>
         <p className="mt-2 mb-4 max-w-[70ch] text-muted">
@@ -421,7 +464,7 @@ function Resume({ values, set, first, back, next }) {
         </p>
         <div className={text ? 'grid items-start gap-4 xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]' : ''}>
           {text && (
-            <aside aria-label="Your résumé’s text" className="rounded-[14px] bg-white px-4 py-3 shadow-card xl:sticky xl:top-4">
+            <aside aria-label="Your résumé’s text" className="rounded-[14px] bg-white px-4 py-3 shadow-card max-xl:order-last xl:sticky xl:top-4">
               <h2 className="font-semibold">Your résumé’s text</h2>
               <pre tabIndex={0} className="mt-2 max-h-72 overflow-auto font-sans text-[12px] whitespace-pre-wrap text-muted xl:max-h-[calc(100vh-7rem)]">
                 {text}
@@ -437,7 +480,7 @@ function Resume({ values, set, first, back, next }) {
       <h1 className={heading}>Your résumé</h1>
       <p className="mt-2 max-w-[60ch] text-muted">
         Tailoring, form answers and the fit read all start from it.{' '}
-        {ready ? 'Your AI provider reads a file or pasted text into the editor, where you check it.' : 'With no AI provider, you fill in a form; your file’s text shows beside it to copy from.'}
+        {ready ? 'Your AI provider reads a file or pasted text into the editor, where you check it.' : 'Your file is read on this computer.'}
       </p>
       {mode === 'paste' ? (
         <form
@@ -480,16 +523,30 @@ function Resume({ values, set, first, back, next }) {
             <b className="block font-semibold">Fill in a form</b>
             <span className="text-[12px] text-muted">Roles, bullets, skills and education</span>
           </button>
-          <button onClick={next} className="rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill">
-            <b className="block font-semibold">Start blank later</b>
-            <span className="text-[12px] text-muted">Add it from the Résumé tab</span>
-          </button>
+          {back && (
+            <button onClick={next} className="rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill">
+              <b className="block font-semibold">Skip for now</b>
+              <span className="text-[12px] text-muted">Add it from the Résumé tab</span>
+            </button>
+          )}
         </div>
       )}
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
+        {state?.paste && mode !== 'paste' && (
+          <button
+            type="button"
+            onClick={() => {
+              setMode('paste')
+              setState(null)
+            }}
+            className={`${primary} mt-3`}
+          >
+            Paste the text
+          </button>
+        )}
       </div>
-      <Footer back={back} />
+      {back && <Footer back={back} />}
     </Card>
   )
 }
@@ -518,7 +575,7 @@ export default function Setup({ setup, close }) {
     github: profile.github,
     track: setup.tracks[0].key,
     targets: setup.tracks[0].targets.map((target) => target.key),
-    level: setup.levels.includes(profile.level) ? profile.level : setup.levels[0],
+    level: profile.saved && setup.levels.includes(profile.level) ? profile.level : '',
     markets: profile.saved ? profile.markets : [],
     remote: profile.remote,
     target: String(profile.pay.target ?? ''),

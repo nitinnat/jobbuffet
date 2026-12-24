@@ -396,6 +396,15 @@ class FirstScan(unittest.TestCase):
         self.assertEqual((self.ids(feed), self.fresh(feed)), (['gh-acme-1', 'gh-hooli-1', 'gh-initech-1'], 0))
         self.assertFalse(discover.outdated(db.document('feed')))
 
+    def test_an_early_career_level_counts_as_a_change(self):
+        import setup
+        used, amazon = discover.keeps(), dict(platform='Amazon', slug='USA', name='Shop')
+        name = discover.asked(amazon)
+        self.profile = dict(self.profile, level=next(level for level in setup.catalog['levels'].values() if level.get('band') == 'entry'))
+        self.assertNotEqual(discover.keeps(), used)
+        self.assertNotEqual(discover.asked(amazon), name)
+        self.assertEqual(discover.asked(self.boards[0]), ('gh-acme-', None))
+
     def test_a_narrowed_board_is_read_again_and_a_refusal_keeps_its_answer(self):
         with mock.patch.object(discover, 'narrowed', ('Greenhouse',)):
             scan = self.start()

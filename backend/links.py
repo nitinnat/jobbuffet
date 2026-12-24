@@ -2,6 +2,7 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+import discover
 import pipeline
 import score
 import scored as feeds
@@ -129,12 +130,14 @@ def scored(leads, jobs, today=None):
     """Scores each lead; a linked lead whose posting is live takes the posting's score, so Pipeline and All roles agree.
     `posting` says whether its posting is live, closed, or on a site the scan does not read (unchecked)."""
     live, known = {job['id']: job for job in jobs if not job.get('stale')}, {job['id'] for job in jobs}
+    off = tuple(discover.off())
     postings = [dict(live[lead['link']['id']]) for lead in leads if lead.get('link') and lead['link']['id'] in live]
     by_id = {job['id']: job for job in score.attach(sponsors.attach(postings), today)}
     score.attach([lead for lead in leads if not (lead.get('link') and lead['link']['id'] in by_id)], today)
     for lead in leads:
         name = (lead.get('link') or lead)['id']
-        lead['posting'] = 'live' if name in live else 'closed' if lead.get('link') or name in known else 'unchecked' if lead.get('url') else None
+        closed = name in known or lead.get('link') and not name.startswith(off)
+        lead['posting'] = 'live' if name in live else 'closed' if closed else 'unchecked' if lead.get('url') else None
         if lead.get('link'):
             job = by_id.get(lead['link']['id'])
             lead['link'] = dict(lead['link'], live=bool(job))

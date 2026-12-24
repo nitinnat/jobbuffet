@@ -224,7 +224,7 @@ export function TextForm({ lead, name, label, placeholder, rows, copy, onEdit })
   )
 }
 
-function Linked({ posting, onUnlink }) {
+function Linked({ posting, unchecked, onUnlink }) {
   const [confirming, setConfirming] = useState(false)
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-page px-3 py-2.5 text-[12.5px]">
@@ -233,7 +233,7 @@ function Linked({ posting, onUnlink }) {
         <span className="min-w-0 flex-1 text-muted">Unlink and drop the posting text it added?</span>
       ) : (
         <span className="min-w-0 flex-1">
-          <b className="font-semibold">{posting.live ? 'Linked to the live posting' : 'The linked posting has closed'}</b>
+          <b className="font-semibold">{posting.live ? 'Linked to the live posting' : unchecked ? 'The linked posting isn’t checked' : 'The linked posting has closed'}</b>
           <span className="text-muted">
             {' '}
             · {posting.live ? `matched by ${posting.by === 'url' ? 'its URL' : 'company and title'}` : 'its text is kept here'}
@@ -408,7 +408,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
                 </button>
               </div>
             )}
-            {lead.link && <Linked posting={lead.link} onUnlink={() => onUnlink(lead)} />}
+            {lead.link && <Linked posting={lead.link} unchecked={lead.posting === 'unchecked'} onUnlink={() => onUnlink(lead)} />}
             {!lead.link && lead.unlinked && (
               <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-page px-3 py-2.5 text-[12.5px]">
                 <span className="min-w-0 flex-1 text-muted">Not linked to a posting. You unlinked it, so it is not matched again on its own.</span>

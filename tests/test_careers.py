@@ -330,7 +330,7 @@ class Refresh(Adapter):
     rows = Workday.rows
 
     def refresh(self, site):
-        with mock.patch.object(discover, 'boards', [dict(acme, limits=dict(queries=['AI agent']))]), mock.patch('community_boards.sources', return_value=[]), \
+        with mock.patch.object(discover, 'base', return_value=[dict(acme, limits=dict(queries=['AI agent']))]), mock.patch('community_boards.sources', return_value=[]), \
                 self.patched(site):
             discover.refresh()
         return {row['id']: row for row in discover.load()['jobs']}
@@ -370,7 +370,7 @@ class Cache(Adapter):
     def test_refusal_is_on_disk_before_the_scan_ends(self):
         refused = self.workday(self.rows, **{'/wday/cxs/acme/Careers'+self.rows[2]['externalPath']: failure(429)})
         with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
-                mock.patch.object(discover, 'boards', [acme]), mock.patch('community_boards.sources', side_effect=RuntimeError('down')), \
+                mock.patch.object(discover, 'base', return_value=[acme]), mock.patch('community_boards.sources', side_effect=RuntimeError('down')), \
                 self.patched(refused):
             with self.assertRaises(RuntimeError):
                 discover.refresh()
@@ -396,7 +396,7 @@ class Cache(Adapter):
 class Archive(Adapter):
     def refresh(self, rows, hits):
         site = Site(**{'/en/search.json': lambda query: dict(hits=hits, jobs=rows)})
-        with mock.patch.object(discover, 'boards', [dict(shop, limits=dict(queries=['AI agent'], pages=1))]), \
+        with mock.patch.object(discover, 'base', return_value=[dict(shop, limits=dict(queries=['AI agent'], pages=1))]), \
                 mock.patch('community_boards.sources', return_value=[]), self.patched(site):
             discover.refresh()
         return {row['id']: row for row in discover.load()['jobs']}
@@ -418,13 +418,13 @@ class Archive(Adapter):
 
 class Sources(unittest.TestCase):
     def test_new_sources_join_sponsor_records(self):
-        named = {board['name']: board['platform'] for board in discover.boards}
+        named = {board['name']: board['platform'] for board in discover.base()}
         for name, platform in {'Salesforce': 'Workday', 'Capital One': 'Workday', 'Amazon': 'Amazon', 'Snowflake': 'Ashby'}.items():
             self.assertEqual(named[name], platform)
             self.assertEqual(discover.sponsors.attach([dict(company=name)])[0]['sponsor']['name'], name)
 
     def test_refusing_sites_are_not_read(self):
-        self.assertFalse({board['name'] for board in discover.boards} & {'NVIDIA', 'AT&T', 'Adobe', 'Google', 'Microsoft', 'Netflix'})
+        self.assertFalse({board['name'] for board in discover.base()} & {'NVIDIA', 'AT&T', 'Adobe', 'Google', 'Microsoft', 'Netflix'})
 
     def test_boston_market_covers_cambridge_and_somerville(self):
         for place in ['Cambridge, MA', 'Somerville, MA', 'Boston']:

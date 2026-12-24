@@ -57,6 +57,7 @@ import importer
 import voice_commands
 import websearch
 import gmail
+import sources
 
 scan_lock = Lock()
 tests = {}
@@ -111,20 +112,27 @@ def housekeeping():
         sleep(3600)
 
 
-def start_scan():
+def start_scan(whole=True):
+    """Starts the hourly scan, or without `whole` only reads the boards added or turned on since. One runs at a time."""
     if demo.active() or not scan_lock.acquire(blocking=False):
         return False
-    Thread(target=run_scan,daemon=True).start()
+    Thread(target=run_scan, args=(whole,), daemon=True).start()
     return True
 
 
-def run_scan():
+def run_scan(whole=True):
     try:
-        refresh()
-        links.run(scored.openings()['jobs'])
+        if whole:
+            refresh()
+        if read := discover.catch_up() or whole:
+            links.run(scored.openings()['jobs'])
     finally:
         scan_lock.release()
-    judge.start(judge_pool, judge_feed)
+    if read:
+        judge.start(judge_pool, judge_feed)
+    # a board added while the lock was held found it taken
+    if discover.unread():
+        start_scan(whole=False)
 
 
 def judge_feed():
@@ -373,7 +381,7 @@ class Dashboard(BaseHTTPRequestHandler):
 
     def answer(self):
         if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path, stored) or immigration.get(self.path)
-                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path) or searches.get(self.path) or gmail.get(self.path)):
+                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path) or searches.get(self.path) or gmail.get(self.path) or sources.get(self.path)):
             return self.send_json(*found)
         if self.allowed() and self.path.startswith('/resume-target/'):
             url=urlsplit(self.path)
@@ -555,7 +563,7 @@ class Dashboard(BaseHTTPRequestHandler):
             except Refused as error:
                 self.close_connection = True
                 return self.send_error(error.args[0])
-        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, searches, gmail) if m.route.fullmatch(self.path)), None)
+        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, searches, gmail, sources) if m.route.fullmatch(self.path)), None)
         if not self.allowed() or not (self.path in ('/leads','/preferences','/refresh','/document','/kit','/decision','/settings','/settings/test','/settings/codex-login','/settings/web-search','/profile') or module) or self.headers.get('Origin') != 'http://' + self.headers['Host'] or self.headers.get('Content-Type') != 'application/json':
             return self.send_error(403)
         try:
@@ -569,6 +577,8 @@ class Dashboard(BaseHTTPRequestHandler):
                          else module.post(self.path, item, stored) if module is editor else module.post(self.path, item))
                 if module is setup and discover.outdated(db.document('feed', {})):
                     start_scan()
+                if module is sources and reply[1] == 200 and self.path != '/sources/find':
+                    start_scan(whole=False)
                 return self.send_json(*reply)
             except resume.Missing:
                 return self.send_json(no_master, 422)
@@ -700,6 +710,7 @@ if __name__ == '__main__':
     if not demo.active():
         Thread(target=housekeeping, daemon=True, name='housekeeping').start()
         Thread(target=gmail.watch, daemon=True, name='gmail-watch').start()
+    start_scan(whole=False)
     start_scheduler(start_scan)
     judge.start(judge_pool, judge_feed)
     httpd.serve_forever()

@@ -78,32 +78,32 @@ class Description(unittest.TestCase):
 class Sources(unittest.TestCase):
     def test_entries_are_unique_and_named(self):
         for field in ['slug', 'name']:
-            repeats = [key for key, count in Counter((b['platform'], b[field]) for b in discover.boards).items() if count > 1]
+            repeats = [key for key, count in Counter((b['platform'], b[field]) for b in discover.base()).items() if count > 1]
             self.assertEqual(repeats, [], field)
-        for board in discover.boards:
+        for board in discover.base():
             self.assertIn(board['platform'], discover.platforms)
             self.assertTrue(board['slug'] and board['name'].strip() == board['name'], board)
 
     def test_companies_stay_distinct_after_normalisation(self):
-        repeats = [name for name, count in Counter(sponsors.normalize(b['name']) for b in discover.boards).items() if count > 1]
+        repeats = [name for name, count in Counter(sponsors.normalize(b['name']) for b in discover.base()).items() if count > 1]
         self.assertEqual(repeats, [])
 
     def test_id_prefixes_do_not_overlap(self):
-        for a in discover.boards:
-            for b in discover.boards:
+        for a in discover.base():
+            for b in discover.base():
                 self.assertFalse(a is not b and a['platform'] == b['platform'] and b['slug'].startswith(a['slug']+'-'), (a, b))
 
     def test_only_explicit_lowercase_names(self):
-        self.assertEqual([b['name'] for b in discover.boards if b['name'] == b['name'].lower()], ['fal'])
+        self.assertEqual([b['name'] for b in discover.base() if b['name'] == b['name'].lower()], ['fal'])
 
     def test_dead_boards_removed(self):
-        listed = {(b['platform'], b['slug']) for b in discover.boards}
+        listed = {(b['platform'], b['slug']) for b in discover.base()}
         for slug in 'abnormalsecurity rippling deepmind notion twosigma runwayml huggingface aikido'.split():
             self.assertNotIn(('Greenhouse', slug), listed)
         self.assertNotIn(('Ashby', 'echo'), listed)
 
     def test_new_boards_join_sponsor_records(self):
-        names = {b['name'] for b in discover.boards}
+        names = {b['name'] for b in discover.base()}
         for name in ['Sierra', 'Decagon', 'Fireworks AI', 'Thinking Machines', 'Abridge', 'Writer', 'Cresta',
                      'Reflection AI', 'Hippocratic AI', 'Notion', 'Character.AI']:
             self.assertIn(name, names)
@@ -253,7 +253,7 @@ class Refresh(unittest.TestCase):
                             absolute_url='https://job-boards.greenhouse.io/acme/jobs/1')]}
 
     def refresh(self, response):
-        with mock.patch.object(discover, 'boards', [self.board]), mock.patch('community_boards.sources', return_value=[]), \
+        with mock.patch.object(discover, 'base', return_value=[self.board]), mock.patch('community_boards.sources', return_value=[]), \
                 mock.patch.object(discover, 'urlopen', side_effect=response):
             discover.refresh()
         return discover.load()['jobs']
@@ -290,7 +290,7 @@ class FirstScan(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(fixtures.workdir())
-        self.enterContext(mock.patch.multiple(discover, boards=self.boards, soon=0, step=0))
+        self.enterContext(mock.patch.multiple(discover, base=lambda: self.boards, soon=0, step=0))
         self.enterContext(mock.patch('community_boards.sources', return_value=[]))
         self.answers = {name: Event() for name in ('acme', 'initech', 'hooli')}
         self.failing, self.asked = set(), Counter()

@@ -17,6 +17,7 @@ import { Tile, button } from './ui/bento'
 
 const sections = [
   ['profile', 'Profile & targets', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20.5a8 8 0 0 1 16 0'],
+  ['sources', 'Job boards', 'M4 8h16v11H4ZM9 8V5h6v3M4 13h6m4 0h6M10 11.5h4v3h-4Z'],
   ['work', 'Work authorization', 'M4 8h16v12H4ZM9 8V5h6v3M4 13h16'],
   ['ai', 'AI', 'm12 3 2 6.5L20.5 12 14 14.5 12 21l-2-6.5L3.5 12 10 9.5Z'],
   ['email', 'Email', 'M4 6h16v12H4ZM4 7.5l8 6 8-6'],
@@ -24,7 +25,7 @@ const sections = [
   ['data', 'Data & privacy', 'M12 3 5 6v5.5c0 4.5 3 7.7 7 9.5 4-1.8 7-5 7-9.5V6Z'],
   ['advanced', 'Advanced', 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5'],
 ]
-const aliases = { preferences: 'profile', sources: 'advanced' }
+const aliases = { preferences: 'profile' }
 const sectionOf = (name) => aliases[name] ?? (sections.some(([key]) => key === name) ? name : 'profile')
 const about = {
   anthropic: ['The fit read, web search, résumé import and edits, form-answer drafts, prep and Vet summaries.', 'Pay per use, usually cents a day'],
@@ -645,17 +646,13 @@ const views = {
       <Answers />
     </>
   ),
+  sources: Sources,
   work: WorkAuthorization,
   ai: Ai,
   email: Gmail,
   voice: VoiceSettings,
   data: Privacy,
-  advanced: () => (
-    <>
-      <Sources />
-      <Profile />
-    </>
-  ),
+  advanced: Profile,
 }
 
 export default function Settings({ section }) {

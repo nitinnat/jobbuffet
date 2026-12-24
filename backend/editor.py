@@ -3,6 +3,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import claims
+import discover
 import kit
 import layers
 import llm
@@ -24,7 +25,6 @@ glue = {'and', 'or', 'of', 'the', 'a', 'an', 'in', 'for', 'at', 'to', 'on', 'wit
 # lines whose facts are their own: a title, a date or an employer can only be reworded from what that line already says
 own = {'role', 'date', 'employer', 'headline', 'contact'}
 employers = [name for row in json.loads(paths.config('sponsors.json').read_text()) for name in (row['name'], *row['aliases'])]
-employers += [source['name'] for source in json.loads(paths.config('sources.json').read_text()) if source.get('name')]
 schema = dict(
     type='object',
     properties=dict(
@@ -114,7 +114,8 @@ def invented(text, kind, before, resume_text, instruction):
     sources = f'{quality.plain(resume_text)}\n{instruction}'
     named = [found for found in claims.unsupported(plain, [sources]) if not claims.figure.fullmatch(found)
              and not claims.spelled.fullmatch(found) and not (found in openers and verb.fullmatch(found))]
-    named += [name for name in employers if kit.says(name, plain.lower()) and not kit.says(name, sources.lower())]
+    known = employers + [source['name'] for source in discover.listed() if source.get('name')]
+    named += [name for name in known if kit.says(name, plain.lower()) and not kit.says(name, sources.lower())]
     return ([f'Adds "{term}", which is not in this line or your instruction' for term in dict.fromkeys(line)]
             + [f'Adds "{term}", which is not in the résumé or your instruction'
                for term in dict.fromkeys(named) if term.lower() not in {t.lower() for t in line}])

@@ -82,7 +82,7 @@ class Research(test_server_cache.Cache):
         self.research(found(1), found(2, title='Staff AI Engineer'))
         row = self.feed()['research-1']
         self.assertEqual(self.call('POST', '/leads/research-1/apply', dict(requestId='r1', job=row))[0], 200)
-        with mock.patch.object(discover, 'boards', []), mock.patch('community_boards.sources', return_value=[]):
+        with mock.patch.object(discover, 'base', return_value=[]), mock.patch('community_boards.sources', return_value=[]):
             discover.refresh()
         self.assertEqual({key: row['status'] for key, row in self.feed().items()}, {'research-1': 'Applied', 'research-2': None})
         version = next(lead for lead in self.get('/leads') if lead['id'] == 'research-1')['version']

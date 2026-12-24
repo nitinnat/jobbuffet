@@ -41,6 +41,12 @@ class Store(dict):
         super().__init__(db.keyed('posting_details') if kept else {})
         self.kept = kept
 
+    def catch_up(self):
+        """Takes in the sources another read has saved since, such as the lookup of one being added."""
+        if self.kept:
+            for key, entry in db.keyed('posting_details').items():
+                self.setdefault(key, entry)
+
     def save(self, key):
         if self.kept:
             with db.transaction():
@@ -115,6 +121,8 @@ def limits_for(source):
     found = {**limits[source['platform']], **source.get('limits', {})}
     if source['platform'] == 'Amazon' and user.band():
         found['queries'] = [early[user.band()], *found['queries']]
+    if source.get('added') and source['platform'] == 'Workday':
+        found['queries'] = [family['name'] for family in user.current()['roles']['families'] if family['tier'] == 'core'][:2] or found['queries']
     return found
 
 
@@ -155,6 +163,24 @@ def facet_values(facets):
             yield from ((facet.get('facetParameter') or '', value) for value in values)
 
 
+def facets_of(source, payload, places):
+    """The tenant's own facet ids that narrow a search to the places wanted, from an unfiltered request's answer."""
+    facets, narrow = {}, source.get('facets', {})
+    for parameter, value in facet_values(payload.get('facets') or []):
+        pattern = narrow.get(parameter) or 'location' in parameter.lower() and places
+        if pattern and re.search(pattern, value['descriptor'], re.I):
+            facets.setdefault(parameter, []).append(value['id'])
+    return facets
+
+
+def count(source, client, status, key, path, places, store):
+    """How many postings a Workday site lists, in the one request whose facets its reader uses next."""
+    payload = json.loads(client.send(path, dict(appliedFacets={}, limit=20, offset=0, searchText='')))
+    store.update(facets=facets_of(source, payload, places), places=places)
+    status['total'] = payload['total']
+    return store['facets']
+
+
 def workday(source, client, status, key, path, wanted, places, store, stored):
     base = path.removesuffix('/jobs')
 
@@ -170,14 +196,9 @@ def workday(source, client, status, key, path, wanted, places, store, stored):
                     body=info.get('jobDescription') or '', posted=info.get('startDate'))
 
     # a search is narrowed with the tenant's own facet ids, read from one unfiltered request
-    narrow, details = source.get('facets', {}), store.setdefault('postings', {})
+    details = store.setdefault('postings', {})
     if 'facets' not in store or store.get('places') != places:
-        facets = {}
-        for parameter, value in facet_values(jobs('').get('facets') or []):
-            pattern = narrow.get(parameter) or 'location' in parameter.lower() and places
-            if pattern and re.search(pattern, value['descriptor'], re.I):
-                facets.setdefault(parameter, []).append(value['id'])
-        store.update(facets=facets, places=places)
+        store.update(facets=facets_of(source, jobs(''), places), places=places)
     facets = store['facets']
     rows, partial = [], False
     if any('location' in parameter.lower() for parameter in facets):
@@ -243,7 +264,7 @@ def amazon(source, client, status, key, path, **_):
 readers = {'Workday': workday, 'Amazon': amazon}
 
 
-def read(source, status, details, halt=lambda: False, **context):
+def read(source, status, details, halt=lambda: False, reader=None, **context):
     key, url = site(source)
     client = Client(url, limits_for(source)['gap'], limits_for(source)['cap'], halt)
     path, store = urlsplit(url).path, details.setdefault(key, {})
@@ -255,7 +276,7 @@ def read(source, status, details, halt=lambda: False, **context):
             client.check(path)
             store.pop('facets', None)
             store['checked'] = time.time()
-        return readers[source['platform']](source, client, status, key, path, store=store, **context)
+        return (reader or readers[source['platform']])(source, client, status, key, path, store=store, **context)
     except Refused as exc:
         store['retry'] = time.time() + exc.pause
         raise

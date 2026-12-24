@@ -1,13 +1,8 @@
 import base64
 import json
 import re
-import zipfile
 from datetime import datetime, timezone
-from io import BytesIO
 from pathlib import Path
-from xml.etree import ElementTree
-
-import pypdfium2 as pdfium
 
 import db
 import demo
@@ -16,13 +11,13 @@ import kit
 import llm
 import paths
 import resume
+import resume_file
 import store
 import user
 
 route = re.compile(r'/setup/(profile|targets|progress|finish|timezone|extract|parse|demo)')
 catalog = json.loads(paths.config('setup.json').read_text())
-limits = dict(file=1_500_000, docx=10_000_000, text=30_000, custom=40)
-word = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+limits = dict(file=1_500_000, text=30_000, custom=40)
 fence = re.compile(r'<\s*/?\s*resume\b', re.I)
 text_schema = dict(type='string')
 block_schema = dict(type='object', properties=dict(kind=dict(type='string', enum=['role', 'paragraph']), text=text_schema, date=text_schema,
@@ -210,50 +205,51 @@ def save_targets(item):
 
 
 def extract(item):
-    """The text of an uploaded PDF or Word (.docx) résumé."""
+    """The text of an uploaded PDF or Word (.docx) résumé, and the document the rules read from it."""
     name, data = item.get('name'), item.get('data')
     if not isinstance(name, str) or not isinstance(data, str):
         raise ValueError('name and data are required')
     content = base64.b64decode(data, validate=True)
     if len(content) > limits['file']:
         return dict(error='That file is over 1.5 MB.'), 413
-    try:
-        text = pdf_text(content) if content.startswith(b'%PDF') else docx_text(content) if name.lower().endswith('.docx') else None
-    except (pdfium.PdfiumError, zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError):
-        text = None
-    if text is None:
+    kind = 'pdf' if content.startswith(b'%PDF') else 'docx' if name.lower().endswith('.docx') else None
+    if not kind:
         return dict(error='Choose a PDF or a Word (.docx) file.'), 422
-    if not text.strip():
-        return dict(error='No text found in that file. A scanned résumé has none: paste the text instead.'), 422
-    print('[setup] extracted', len(text), 'characters from a', 'PDF' if content.startswith(b'%PDF') else 'Word file')
-    return dict(text=text[:limits['text']]), 200
+    try:
+        found = ruled(kind, content)
+    except resume_file.Unreadable as error:
+        print('[setup] could not read a', kind, error)
+        return dict(error='That file can’t be read. Paste the text instead.', paste=True), 422
+    if not found['document']:
+        return dict(error='This file is a scan: it has pictures of the pages and no text. Paste the text instead.', paste=True), 422
+    print('[setup] extracted', len(found['text']), 'characters from a', kind, len(found['check']), 'to check')
+    return found, 200
 
 
-def pdf_text(content):
-    with resume.pdf_lock, pdfium.PdfDocument(content) as document:
-        return '\n'.join(page.get_textpage().get_text_range() for page in document).replace('\r\n', '\n')
-
-
-def docx_text(content):
-    with zipfile.ZipFile(BytesIO(content)) as archive:
-        if archive.getinfo('word/document.xml').file_size > limits['docx']:
-            raise ValueError('docx')
-        root = ElementTree.fromstring(archive.read('word/document.xml'))
-    return '\n'.join(''.join(node.text or '' if node.tag == word + 't' else '\t' for node in paragraph.iter() if node.tag in (word + 't', word + 'tab'))
-                     for paragraph in root.iter(word + 'p'))
+def ruled(kind, content):
+    """What the rules read, with the contact row cut to the page's width where a profile's label can be its site's name."""
+    found = resume_file.ask(kind, content)
+    if found['document']:
+        document = found['document'] = resume.clean(found['document'])
+        for site in ('LinkedIn', 'GitHub'):
+            for item in document['contact']:
+                if resume.contact_width(document['contact']) > 534 and re.search(rf'\b{site}\.com/', item[1], re.I):
+                    item[0] = site
+    return found
 
 
 def parse(item):
-    """The résumé text in the master format, read by the configured AI provider, for the person to review in the editor."""
+    """The résumé text in the master format, read by the configured AI provider, for the person to review in the editor. With no
+    AI answer the error carries what the rules read."""
     text = item.get('text')
     if not isinstance(text, str) or not text.strip() or len(text) > limits['text']:
         raise ValueError('text')
     try:
         found = llm.ask(rules, f'<resume>\n{fence.sub("(resume", text)}\n</resume>', schema, 'resume-import')
     except llm.Unavailable as error:
-        return dict(error='no_ai', reason=str(error)), 503
+        return dict(ruled('text', text.encode()), error='no_ai', reason=str(error)), 503
     except llm.Rejected as error:
-        return dict(error='rejected', reason=f'The provider answered but the reply could not be used ({error}).'), 502
+        return dict(ruled('text', text.encode()), error='rejected', reason=f'The provider answered but the reply could not be used ({error}).'), 502
     data = found['data']
     document = resume.clean(dict(data, contact=[[link['label'], link['url'] if link['url'].startswith(resume.schemes) else '']
                                                 for link in data['contact']][:6],

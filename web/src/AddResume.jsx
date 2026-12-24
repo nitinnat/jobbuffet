@@ -5,8 +5,8 @@ export default function AddResume({ title = 'Add your résumé first', onClick }
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <h3 className="text-[15px] font-semibold">{title}</h3>
-      <Button as="a" href="#resume?start=blank" onClick={onClick}>
-        Start a blank résumé
+      <Button as="a" href="#resume?start=add" onClick={onClick}>
+        Upload or write it
       </Button>
     </div>
   )

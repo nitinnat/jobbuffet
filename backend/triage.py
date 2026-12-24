@@ -839,8 +839,8 @@ kind_schema = dict(type='object', properties=dict(kind=dict(type='string', enum=
 
 def settled(text, found):
     """A provider's answer where the rules were unsure: Jev's when it is allowed and sure, else that of an allowed generative
-    model. Neither picks a rejection over other signs."""
-    refused = lambda kind: kind == 'rejection' and set(found['guesses']) - {'rejection'}
+    model. Neither picks a rejection over signs of good news."""
+    refused = lambda kind: kind == 'rejection' and {'pitch', 'assessment', 'interview', 'offer'} & set(found['guesses'])
     if llm.decides():
         try:
             answer = llm.decide(dict(message=text[:config['jev']['chars']]), kind_question, 'triage.kind')['answers']['kind']

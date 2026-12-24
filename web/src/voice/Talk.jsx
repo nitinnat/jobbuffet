@@ -168,7 +168,7 @@ export default function Talk({ tab }) {
       if (found.message.kind !== 'pitch')
         return {
           summary: found.message.kind ? `${kinds[found.message.kind]}${found.message.company ? ` from ${found.message.company}` : ''}` : 'Not sure what this message is',
-          offers: [{ label: 'Review it', detail: 'Check the application and the step before anything is recorded', run: () => triage(false) }],
+          offers: [{ label: 'Review it', run: () => triage(false) }],
         }
       return {
         summary: `Looks like a recruiter message from ${who}${facts ? ` (${facts})` : ''}`,

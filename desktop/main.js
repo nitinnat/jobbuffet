@@ -3,6 +3,7 @@ const { execFile, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const net = require('node:net')
 const path = require('node:path')
+const browser = require('./browser')
 
 const mac = process.platform === 'darwin'
 const windows = process.platform === 'win32'
@@ -92,6 +93,10 @@ function fail() {
   app.quit()
 }
 
+const unsaved = () =>
+  dialog.showMessageBoxSync(window, { message: 'Leave without saving?', detail: 'Your changes will be lost.', buttons: ['Leave', 'Stay'], cancelId: 1 }) === 0
+const applying = browser({ window: () => window, origin: () => origin, unsaved })
+
 const outside = (url) => /^(https?|mailto):/.test(url) && shell.openExternal(url)
 
 function open() {
@@ -103,7 +108,7 @@ function open() {
     backgroundColor: '#f1f1ee',
     autoHideMenuBar: true,
     // elsewhere Chromium downloads its spelling dictionaries from Google
-    webPreferences: { spellcheck: mac },
+    webPreferences: { spellcheck: mac, preload: path.join(__dirname, 'preload.js') },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
     outside(url)
@@ -115,10 +120,9 @@ function open() {
     outside(event.url)
   })
   // the page asks to stay while it has unsaved changes; without this the window would silently refuse to close
-  window.webContents.on('will-prevent-unload', (event) => {
-    const choice = dialog.showMessageBoxSync(window, { message: 'Leave without saving?', detail: 'Your changes will be lost.', buttons: ['Leave', 'Stay'], cancelId: 1 })
-    if (choice === 0) event.preventDefault()
-  })
+  window.webContents.on('will-prevent-unload', (event) => unsaved() && event.preventDefault())
+  window.on('closed', () => applying.close())
+  window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => isMainFrame && !isSameDocument && applying.close())
   window.loadURL(loading)
 }
 

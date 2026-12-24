@@ -4,6 +4,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { post, reloadProfile, switchDemo, useExtra, useProfile, useSetup, written } from './api'
 import Setup from './Setup'
 import Role from './Role'
+import Apply from './Apply'
 import { mayLeave } from './Saved'
 import { zone } from './stages'
 import Talk from './voice/Talk'
@@ -180,6 +181,10 @@ export default function App() {
   const [view, setView] = useState(() => (roleOf() ? 'Roles' : viewOf()))
   const [role, setRole] = useState(roleOf)
   const [opened, setOpened] = useState(false)
+  // the role whose application form is open, and the one to record as applied after it. Not in Role, which starts over when the
+  // window crosses the width between its two layouts
+  const [form, setForm] = useState(null)
+  const [recorded, setRecorded] = useState(null)
   const wide = useWide()
   const setup = useSetup()
   const profile = useProfile()
@@ -247,6 +252,19 @@ export default function App() {
     return () => ['settings', 'popstate', 'hashchange'].forEach((name) => removeEventListener(name, sync))
   }, [])
 
+  // Role has read it by now; opening the role again later starts fresh
+  useEffect(() => void (form || setRecorded(null)), [form])
+  const id = role && decodeURIComponent(role)
+  const roleProps = {
+    id,
+    onClose: closeRole,
+    onApply: (job) => {
+      setRecorded(null)
+      setForm(job)
+    },
+    recording: recorded === id,
+  }
+
   return (
     <div className={`mx-auto min-h-screen max-w-[1440px] overflow-x-clip px-4 sm:px-10 sm:pb-12 print:min-h-0 print:p-0 ${wizard ? 'pb-12' : 'pb-[calc(var(--dock)+3rem)]'}`}>
       <a href="#content" onClick={(event) => (event.preventDefault(), main.current.focus())} className="sr-only rounded-full bg-ink px-4 py-2 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
@@ -293,7 +311,7 @@ export default function App() {
           setup && <Setup setup={setup} close={close} />
         ) : role && wide ? (
           <Boundary key={role} tab="This role">
-            <Role id={decodeURIComponent(role)} onClose={closeRole} />
+            {!form && <Role {...roleProps} />}
           </Boundary>
         ) : (
           <>
@@ -313,7 +331,17 @@ export default function App() {
           </>
         )}
       </main>
-      {role && !wizard && !wide && <Role key={role} id={decodeURIComponent(role)} onClose={closeRole} />}
+      {role && !wizard && !wide && !form && <Role key={role} {...roleProps} />}
+      {form && (
+        <Apply
+          job={form}
+          onClose={() => setForm(null)}
+          onApplied={() => {
+            setRecorded(form.id)
+            setForm(null)
+          }}
+        />
+      )}
       {settings !== undefined && (
         <Suspense>
           <Settings section={settings} />

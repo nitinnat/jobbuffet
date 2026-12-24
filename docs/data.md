@@ -10,6 +10,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | `resumes/` | résumé PDFs; the `pdfs` table holds each file's name and SHA-256 |
 | `uploads/`, `models/`, `research/` | imported files, speech models, downloads |
 | `llm-settings.json` | provider settings and API keys; never in the database or a backup |
+| `gmail.key` | the Google client and the Gmail sign-in; never in the database or a backup |
 | `backups/` | `daily/<date>/`, and a copy of the database from before each migration or setup save |
 | `sources.json`, `sponsors.json`, ... | your own version of a list shipped in `defaults/` |
 
@@ -23,6 +24,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Openings | `openings`, `openings_excluded`, `openings_sources`, `posting_details`, `decisions`, document `feed` |
 | AI | `judgments`, `screens`, `cascade_reads`, `usage` |
 | People and companies | `connections`, `conversations`, `team_reads`, `companies`, `contacts`, `captures`, document `network` |
+| Gmail | `mail` (job messages that wait on you; a dismissed one is deleted), document `gmail` (account, last check, ids already read) |
 | Form answers | `answer_drafts`, `answer_edits` |
 | Preparation | `prep_stories`, `prep_companies`, `prep_practice`, `prep_questions` |
 | Company reports | `reports` |
@@ -78,7 +80,7 @@ File locks do not cross between macOS and the container, so never write to `jobb
 
 ## Backups
 
-Once a day the app writes `backups/daily/<date>/`, which mirrors `DATA_DIR`: the database and `resumes/`. It keeps the last 14. `llm-settings.json`, sign-ins, `models/` and `research/` are not in it.
+Once a day the app writes `backups/daily/<date>/`, which mirrors `DATA_DIR`: the database and `resumes/`. It keeps the last 14. `llm-settings.json`, `gmail.key`, sign-ins, `models/` and `research/` are not in it.
 
 To restore one, from `DATA_DIR`:
 

@@ -10,6 +10,7 @@ case "$data/" in "$(cd "$code" && pwd -P)/"*) echo "[init-data] $data is inside 
 [ -f "$data/.gitignore" ] || cat > "$data/.gitignore" <<'IGNORE'
 # secrets: API keys, sign-ins and tokens
 llm-settings.json
+gmail.key
 .env
 *.key
 .feedback-hook

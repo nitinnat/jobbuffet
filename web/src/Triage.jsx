@@ -185,9 +185,10 @@ function Record({ result, company, onUse }) {
 }
 
 // seed: a message the ⌘K box already read, as { text, result, reply }; reply puts the cursor in the reply
-export default function Triage({ seed, leads, onClose, onSaved, onDone }) {
+// mail: a message found in Gmail, read on opening with its sender, subject and date
+export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, onDismiss }) {
   const sponsored = useSponsored()
-  const [text, setText] = useState(seed?.text ?? '')
+  const [text, setText] = useState(seed?.text ?? mail?.text ?? '')
   const [read, setRead] = useState(null)
   const [values, setValues] = useState({})
   const [edits, setEdits] = useState({})
@@ -217,7 +218,7 @@ export default function Triage({ seed, leads, onClose, onSaved, onDone }) {
     const id = ++request.current
     setState((previous) => ({ ...previous, loading: true, error: null }))
     try {
-      const next = await post('/triage', { text: body, fields: overrides, ...options })
+      const next = await post('/triage', { text: body, fields: overrides, ...(mail && { sender: mail.sender, subject: mail.subject, received: mail.received }), ...options })
       if (id !== request.current) return
       show(body, next, fresh)
       setState((previous) => ({ ...previous, loading: false }))
@@ -237,7 +238,8 @@ export default function Triage({ seed, leads, onClose, onSaved, onDone }) {
     propose(message, {}, true, {})
   }
 
-  useEffect(() => void (seed && show(seed.text, seed.result, true)), [])
+  const open = () => propose(mail.text, {}, true, { ...(mail.kind && { kind: mail.kind }), ...(mail.lead && { leadId: mail.lead }) })
+  useEffect(() => void (seed ? show(seed.text, seed.result, true) : mail && open()), [])
   useEffect(() => void (!read && !seed && box.current?.focus()), [read])
   useEffect(() => {
     if (result?.message.kind !== 'pitch') return
@@ -298,6 +300,23 @@ export default function Triage({ seed, leads, onClose, onSaved, onDone }) {
   const submit = (event) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && message && !state.loading) start()
   }
+
+  if (!result && mail)
+    return (
+      <Modal label="Read message" onClose={onClose} size="m-auto w-[calc(100%-2rem)] max-w-[680px] overflow-visible">
+        <div className="flex min-h-40 items-center gap-3.5 rounded-[24px] bg-white p-[22px] shadow-deck">
+          <div role="status" className="min-w-0 flex-1 text-muted">
+            {state.error ? 'Couldn’t read the message.' : 'Reading…'}
+          </div>
+          {state.error && (
+            <button type="button" onClick={open} className={quiet}>
+              Try again
+            </button>
+          )}
+          <Close onClick={onClose} />
+        </div>
+      </Modal>
+    )
 
   if (!result)
     return (
@@ -360,7 +379,8 @@ export default function Triage({ seed, leads, onClose, onSaved, onDone }) {
         loading={state.loading}
         error={state.error}
         onRead={(options) => propose(read.text, {}, true, options)}
-        onEdit={() => setRead(null)}
+        onEdit={mail ? null : () => setRead(null)}
+        onDismiss={onDismiss}
         onOpen={onSaved}
         onClose={onClose}
         onDone={onDone}

@@ -83,7 +83,7 @@ Jobbuffet is a job-search app you run on your own computer. It scans over 200 pu
     </td>
     <td valign="top">
       <img src="docs/screenshots/applications.png" alt="Applications: a board from Saved to Offer with follow-ups"><br>
-      <b>An applications board.</b> Saved to Offer with follow-up reminders, an interview log per role, a funnel and response rates. Paste a recruiter message and it becomes a lead; paste a rejection, an interview invitation, a test or an offer and it finds the application and fills in the next step for you to confirm.
+      <b>An applications board.</b> Saved to Offer with follow-up reminders, an interview log per role, a funnel and response rates. Paste a recruiter message and it becomes a lead; paste a rejection, an interview invitation, a test or an offer and it finds the application and fills in the next step for you to confirm. Connect Gmail, read-only, and those emails come in on their own.
     </td>
   </tr>
   <tr>
@@ -141,6 +141,7 @@ Jobbuffet **never applies, submits a form, sends an email or messages anyone** o
 - **Local only.** The server binds to `127.0.0.1` and has no login, because nobody else can reach it. Don't expose it to a network (see [SECURITY.md](SECURITY.md)).
 - **Your data lives in `DATA_DIR`**, a folder outside the code checkout (default `../job-hunt-data`; the desktop app has [its own](docs/desktop.md#how-it-fits-together)). The code is mounted read-only, so nothing you enter can end up in a git commit of this repository.
 - **What leaves your machine:** read-only requests to public job boards and public data sources (SEC EDGAR, Wikidata, GDELT, Hacker News, DOL), and, only if you turn AI on, the text a feature needs sent to the provider you chose. AI is off by default, and each provider has its own "Send your data" switch.
+- **Gmail, if you connect it, is read-only.** The app searches it for likely job mail, downloads only what matches and sorts it on your computer; a provider sees an email only if the rules can't sort it and you allowed that provider. Nothing changes on an application until you confirm it. The connection uses a Google project of your own (the steps are in Settings, under Email), and Disconnect ends it and deletes the emails waiting for review.
 
 ## Run it with Docker
 

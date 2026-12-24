@@ -1,5 +1,8 @@
 """Invented messages with the kind each should read as. `first` was written before the rules in backend/messages.py,
-`second` after them, `third` after they were tuned on the first two and `fourth` after the last tuning, so it was never tuned for. A sample may also state what its action should hold: at and zone, or due (None: left for the user)."""
+`second` after them, and `third` and
+`fourth` each after tuning for the ones before. Before tuning for it, the rules read 24 of 41 of `second` right (11 not sure,
+6 wrong), 10 of 24 of `third` (8, 6) and 11 of 20 of `fourth` (5, 4). Expect about that on new wording, not the scores of
+the test. The one false rejection was a real one that also offered another role. A sample may also state what its action should hold: at and zone, or due (None: left for the user)."""
 
 received = '2026-12-16T15:00:00+00:00'  # a Wednesday
 

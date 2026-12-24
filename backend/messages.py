@@ -63,7 +63,7 @@ def sentences(text):
 # the signs of each kind, looked for in one sentence at a time
 
 meeting = (r"(?:interviews?|phone screen(?:ing)?|(?:recruiter|technical|video|initial|intro\w*|screening|first|final) (?:screen|call|round|conversation|chat)"
-           r"|(?:next|second|third|last) (?:round|interview)|on-?site|panel|system design|pair programming)")
+           r"|(?:next|second|third|last) (?:round|interview)|on-?site|round (?:one|two|three|four|\d)|panel|system design|pair programming)")
 test = (r"(?:(?:coding|technical|online|skills?|programming|take-?home) (?:assessment|challenge|assignment|exercise|test|project|task)|assessment"
         r"|take-?home|case study|home ?work|hacker ?rank|code ?signal|codility|coderbyte|test ?gorilla|(?:the|this|our|a|short|small) (?:test|challenge|exercise|assignment))")
 weekdays = 'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?'
@@ -80,7 +80,7 @@ signs = dict(
         (strong, rf"{no}(?: \w+){{0,3}} (?:selected|shortlisted|chosen|successful|retained)\b|\bunsuccessful"),
         (strong, rf"{no}(?: \w+){{0,3}} (?:the |an? )?(?:right |good |strong |close |best )*(?:match|fit)\b"),
         (strong, rf"{no}(?: \w+){{0,3}} consider(?:ed|ing)? (?:you|your)\b|no longer (?:under consideration|being considered|considering you)"),
-        (strong, rf"{no}(?: \w+){{0,3}} (?:offer(?:ing)? you (?:an? |the |this )?(?:position|role|job|interview|place|employment)|extend\w*(?: you)? an offer|make you an offer)"),
+        (strong, rf"{no}(?: \w+){{0,3}} (?:offer(?:ing)? you (?:an? |the |this )?(?:position|role|job|interview|place|employment)|extend\w*(?: you)? an offer|mak\w+ (?:you )?an offer)|\bwith (?:\w+ ){0,2}(?:applicants|candidates|people) (?:whose|who|that)\b"),
         (strong, r"(?:position|role|opening|vacancy|job|search|requisition)\b[^.!?]{0,120}\b(?:(?:been|is|was) (?:\w+ )?(?:filled|closed|cancel?led|withdrawn|eliminated))|(?:have|has|we|'ve) (?:\w+ )?filled (?:the|this|that|our)|(?:position|role|job|opening) is no longer (?:available|open)"),
         (strong, r"\b(?:reject(?:ed|ing)?|declin(?:e|ed|ing)) your (?:application|candida\w+)|application (?:was|has been) (?:rejected|declined)|decided against"),
         (weak, r"\bon hold\b|hiring freeze|\bpaus(?:e|ed|ing)\b[^.!?]{0,40}\b(?:hiring|search|role|position|process)|(?:hiring|search|role|position|process)\b[^.!?]{0,40}\bpaused"),
@@ -93,12 +93,12 @@ signs = dict(
         (strong, r"(?:extend\w*|mak(?:e|ing)|present\w*|send\w*) (?:to )?you (?:an?|the|your|our|this)(?: [\w-]+){0,3} offer\b|extend\w* an? (?:[\w-]+ )?offer|offer of employment"),
         (strong, r"(?:to|we're|are|can|will) offer(?:ing)? you (?!(?:an?|the) (?:interview|chance|opportunity|slot|time|call))(?:(?!interview)\S+ ){0,14}?(?:position|role|job|employment|contract)\b"),
         (strong, r"\b(?:attach\w*|sign\w*|review\w*|accept\w*|enclosed|find|here is|here's)\b[^.!?]{0,40}\b(?:offer(?: letter)?|your offer)\b|(?:revised|updated|formal|written|verbal|official) offer\b|offer letter"),
-        (strong, r"\b(?:contract|agreement)\b[^.!?]{0,60}\bsigned|\bsign\w* (?:and return )?(?:the |your )?(?:employment )?(?:contract|agreement)|attached\b[^.!?]{0,30}\bcontract\b|want to hire you|(?:like|love|want) you to join|\bjoin (?:us|our team|the team) as an?\b|\bwelcome (?:aboard|(?:you )?to the team)"),
+        (strong, r"\b(?:contract|agreement)\b[^.!?]{0,60}\bsigned|\bsign\w* (?:and return )?(?:the |your )?(?:employment )?(?:contract|agreement)|attached\b[^.!?]{0,30}\bcontract\b|want to hire you|\bgot the job\b|\boffer\b[^.!?]{0,30}\b(?:open|valid|stands|expires?) (?:until|till|on|for)\b|(?:like|love|want) you to join|\bjoin (?:us|our team|the team) as an?\b|\bwelcome (?:aboard|(?:you )?to the team)"),
         (strong, r"\byour offer (?:from|letter|for|at)\b|^offer (?:letter|from|of)\b"),
         (weak, r"\bjob offer\b|\bthe offer\b")],
     assessment=[
         (strong, rf"\b(?:complet\w+|submit|tak(?:e|ing)|start|return|solv\w+|attach\w*|invit\w+|shar(?:e|ing)|send\w*|sent|finish|work on|here(?:'s| is)|do)\b[^.!?]{{0,60}}?\b{test}"),
-        (strong, rf"\b{test}\b[^.!?]{{0,80}}\b(?:due|deadline|within|below|link|attached|expires?|submit\w*|complete[ds]?|closes|by (?:{someday}))\b"),
+        (strong, rf"\b{test}\b[^.!?]{{0,80}}\b(?:due|deadline|within|below|link|attached|expires?|submit\w*|complete[ds]?|closes|ready|by (?:{someday}))\b"),
         (strong, rf"\b(?:mov\w+|advanc\w+) you (?:on )?to\b[^.!?]{{0,30}}\b{test}"),
         (weak, rf"\b{test}")],
     interview=[
@@ -107,6 +107,7 @@ signs = dict(
         (strong, rf"\b(?:push\w*|mov\w+|shift\w*|postpon\w+|reschedul\w+|delay\w*)\b[^.!?]{{0,30}}\b(?:our|the|your) (?:\w+ )?(?:call|chat|meeting|conversation|{meeting})|\b(?:call|chat|meeting|{meeting})\b[^.!?]{{0,40}}\b(?:(?:an? ?)?other|different|new) (?:date|day|time|slot)"),
         (strong, r"\binvit\w+ you (?:to|for|in for) (?:an? |our )?(?:\w+ ){0,2}?(?:talk|meeting|call|chat|conversation|visit)\b"),
         (strong, rf"\b{someday}\b[^.!?]{{0,30}}\bworks (?:great |well |fine |perfectly )?(?:on|for (?!you))"),
+        (strong, rf"\b(?:we're|we are|you're|you are|all) (?:confirmed|booked|scheduled|set)\b[^.!?]{{0,30}}{someday}|\byou(?:'ll| will) (?:speak|meet|talk|chat) (?:with |to )?|\bhave you in\b"),
         (strong, rf"\bcancel\w*\b[^.!?]{{0,40}}\b(?:{meeting}|call|chat|meeting)\b"),
         (strong, rf"\b(?:can|could|would) you (?:do|make|join|come)\b[^.!?]{{0,40}}\b{someday}"),
         (strong, rf"\bnext (?:step|stage|up|round)s?\b[^.!?]{{0,50}}\b(?:{meeting}|(?:call|conversation|chat|meeting) with)\b"),
@@ -121,7 +122,7 @@ signs = dict(
         (weak, r"thank\w*[^.!?]{0,30} your interest|we(?:'ll| will) (?:review|be in touch|contact)")],
     pitch=[
         (strong, r"(?:came across|found|saw|noticed|stumbled|looking at|reviewed) your (?:\w+ )?(?:profile|background|resume|github|linkedin)|your (?:profile|background|experience|work|skills?)\b[^.!?]{0,50}\b(?:caught|stood out|impress|looks?|seems?|match|fit|align)|impressed (?:by|with) your"),
-        (strong, r"\b(?:we're|we are|is|are|i'm|i am|currently|and) (?:\w+ ){0,2}(?:hiring|looking for|seeking|recruiting|searching for)\b|\b(?:my|our|the) (?:\w+ ){0,2}client\b|client is"),
+        (strong, r"\b(?:we're|we are|is|are|i'm|i am|currently|and) (?:\w+ ){0,2}(?:hiring|looking for|seeking|recruiting|searching for)\b|\b(?:my|our|the) (?:\w+ ){0,2}client\b|client is|\bwe're (?:growing|building|expanding)\b|\bi lead (?:recruiting|recruitment|talent|hiring)"),
         (strong, r"\b(?:have|has|with) an? (?:[\w,/$-]+ ){0,8}(?:role|position|opening|opportunity|requirement|requisition)\b|urgent (?:requirement|need|opening)|(?:share|send)(?: me| us)? (?:your|an) (?:updated |latest |current )?(?:resume|cv)"),
         (strong, r"open to (?:new|exploring|hearing|discussing|learning)|interested in (?:learning|hearing|exploring|discussing)|worth a (?:quick |short )?(?:chat|call)"),
         (weak, r"\bi'?a?m (?:an? |the )?(?:[\w-]+ ){0,4}(?:recruiter|sourcer|talent partner|co-?founder|founder|cto|ceo)\b|\bneed an? (?:[\w-]+ ){0,4}(?:engineer|developer|scientist)|open to (?:a|connecting)|exciting (?:role|opportunity)|consider a move|open (?:roles|positions) at\b")],
@@ -143,12 +144,12 @@ willing = re.compile(r"\b(?:mind|okay|wonder\w*|see|check\w*) if\b|\bif (?:(?:yo
 usual = re.compile(r"\b(?:usually|typically|normally|generally|process (?:is|includes|consists|has|looks))\b", re.I)
 theirs = re.compile(r"\byou(?:'ve|'d| have| had| are|'re)?(?: \w+)? (?:decid\w+|chos\w+|prefer\w*|want\w*|wish\w*|withdr\w+|(?:do not|don't) want)\b", re.I)
 done = re.compile(r"\b(?:thank\w*|after|following|review\w*|received|passed|loved|liked|enjoyed|follow(?:ing)? up on|great (?:job|work)|nice work|results?|did (?:well|great)|since|regarding)\b(?:(?!\band\b)[^.!?,;:]){0,60}$", re.I)
-applied = re.compile(r"\byour (?:\w+ )?(?:application|interview|candida\w+)\b|\b(?:applying|you applied|interviewing with|you interviewed)\b", re.I)
+applied = re.compile(r"\byour (?:\w+ )?(?:application|interview|candida\w+)\b|\b(?:applying|you applied|interviewing with|you interviewed|your interest in|the process with)\b", re.I)
 elsewhere = re.compile(r"\b(?:other|another|different|new|separate|open) (?:\w+ ){0,3}(?:role|position|opening|team|opportunity)|\bopening\b|instead", re.I)
 asks = re.compile(r"\?|\b(?:interested|open to|consider|let me know)\b", re.I)
 hiring = re.compile(r"\b(?:roles?|positions?|interview\w*|applications?|applied|offer|salary|candidates?|contract|hiring|recruit\w*|resume|cv|jobs?|openings?|on-?site|coding|compensation|base|equity|join us|engineers?|panel|relocat\w+|references|feedback)\b", re.I)
 common = re.compile(r"\b(?:the|and|you|your|to|is|for|we|a|of|i|with|in|that|it|this)\b", re.I)
-moved = re.compile(r"reschedul|\b(?:move|moving|push|shift|postpone|change)\b[^.!?]{0,60}\b(?:interview|call|meeting|onsite|on-site|round|screen|to)\b|\bcan we (?:do|move|make it|push|shift|switch|try)\b|\binstead\b|\b(?:push|mov|shift|postpon)\w*\b[^.!?]{0,30}\b(?:our|the|your) (?:\w+ )?(?:call|chat|meeting|conversation|interview)|(?:an? ?)?\b(?:other|different|new) (?:date|day|time|slot)", re.I)
+moved = re.compile(r"reschedul|\b(?:mov(?:e|ing)(?! (?:forward|ahead|on\b|you))|push|shift|postpone|change)\b[^.!?]{0,60}\b(?:interview|call|meeting|onsite|on-site|round|screen|to)\b|\bcan we (?:do|move|make it|push|shift|switch|try)\b|\binstead\b|\b(?:push|mov|shift|postpon)\w*\b[^.!?]{0,30}\b(?:our|the|your) (?:\w+ )?(?:call|chat|meeting|conversation|interview)|(?:an? ?)?\b(?:other|different|new) (?:date|day|time|slot)", re.I)
 dropped = re.compile(r"\bcancel", re.I)
 robot = re.compile(r"no-?reply|do-?not-?reply|notifications?@|alerts?@|mailer", re.I)
 
@@ -171,6 +172,11 @@ def counts(kind, line, match):
     if kind in ('rejection', 'offer', 'assessment', 'interview') and condition.search(before) and not willing.search(before):
         return False
     if kind == 'rejection':
+        # "has not been filled" and "not moving forward with other candidates" turn a rejection's own words around
+        if not re.match(rf"\W*{no}", match[0], re.I) and re.search(rf"{no}\b", re.split(r'[,;:]', before)[-1][-30:] + match[0], re.I):
+            return False
+        if re.search(r'\bother (?:role|position|opening|job)\b', match[0], re.I):
+            return False
         return not theirs.search(line[:match.start() + 12])
     if kind == 'offer':
         return not usual.search(line) and not re.search(rf"{no}(?: \w+){{0,4}}\s*$", before, re.I)
@@ -183,7 +189,7 @@ def counts(kind, line, match):
 
 def classify(text, subject='', sender='', pitched=False):
     """The kind of a message, whether the signs settle it, the kinds they point to and the sentence behind each.
-    `pitched` says that a role, a company or pay was found in it, which alone makes a cold pitch only when nothing speaks
+    `pitched` says that it names a role, which alone makes a cold pitch only when nothing speaks
     of an application."""
     found = look(text, subject)
     level = {kind: found.get(kind, (0,))[0] for kind in kinds}
@@ -210,6 +216,8 @@ def classify(text, subject='', sender='', pitched=False):
         return result('offer') if len(clear) == 1 and not doubt else result(None, *clear, *(['pitch'] if doubt else []))
     if 'assessment' in clear:
         return result('assessment')
+    if level['assessment'] and not clear and level['pitch'] < strong and re.search(r'\b(?:repo|brief|button|attached|solution|valid until)\b', text, re.I):
+        return result('assessment')
     if 'interview' in clear:
         return result('interview') if context or level['pitch'] < strong else result(None, 'interview', 'pitch')
     if level['other'] == strong:
@@ -227,7 +235,7 @@ def classify(text, subject='', sender='', pitched=False):
         return result('confirmation')
     if (pitched or level['pitch']) and not context and not level['confirmation']:
         return result('pitch')
-    if answering and not any(level.values()) and not robot.search(sender) and re.search(r"\?|\bthank|\bI(?:'ll| will)\b", text, re.I):
+    if answering and not any(level.values()) and not hiring.search(text) and not robot.search(sender) and re.search(r"\?|\bthank|\bI(?:'ll| will)\b", text, re.I):
         return result('reply')
     english = len(common.findall(text)) >= len(text.split()) / 12
     return result(None) if any(level.values()) or context or not english or hiring.search(text) else result('other')
@@ -263,7 +271,7 @@ until = re.compile(r"\b(?:by|before|due|until|till|deadline|no later than|not la
                    r"(?:\W+(?:is|on|of|by|the|this|end|day|business|eod|cob|close|at|midnight|noon|[\d:]+\s*(?:[ap]m)?|[A-Z]{2,4}|a|response|decision)\b)*\W*$", re.I)
 lasting = re.compile(r"\b(?:within|in|have|has|valid for|expires? in|next)\s+(?:the (?:next|following) |another )?(\d{1,3}|a|one|two|three|four|five|six|seven|ten)[ -](?:(business|working) )?(hour|day|week)s?\b", re.I)
 allowed = re.compile(r"\b(\d{1,2}|two|three|five|seven|ten)[ -](?:(business|working) )?(day|week)s?(?: \w+)? to (?:complete|finish|submit|return|send|decide|respond|do)", re.I)
-away = re.compile(r"\b(?:instead of|rather than|originally|previously|was (?:set |scheduled )?(?:for|on)|unable to|can't|cannot|can not|won't|closed|out of (?:the )?office|holidays?|sick|week of|since|as of|sent|on or after)\b[^.!?]{0,40}$", re.I)
+away = re.compile(r"\b(?:instead of|rather than|originally|previously|(?<!now )planned (?:for|on)|was (?:set |scheduled )?(?:for|on)|unable to|can't|cannot|can not|won't|closed|out of (?:the )?office|holidays?|sick|week of|since|as of|sent|cancel\w*|on or after)\b[^.!?,;]{0,40}$", re.I)
 past = re.compile(r"^(?:\w+[,!]? )?(?:thank\w*|it was|(?:it's )?(?:great|good|nice|lovely) (?:to|talk|speak|meet|chat)\w*|enjoyed|we enjoyed)\b[^.!?]*\b(?:talk|speak|meet|chat|coming|time|interview|join|call)", re.I)
 
 
@@ -376,7 +384,7 @@ def tokens(line, today, american):
     for match in clock.finditer(line):
         whole = match['noon'] or match['ap'] or match['ap2'] or match['m'] or match['m3'] or re.fullmatch(r'\d{1,2}h', match[0].strip())
         if whole and not any(start < match.end() and match.start() < end for start, end in taken):
-            window = re.search(r'\b(?:between|after|before|until|any ?time|from)\s*$', line[:match.start()], re.I) and not (match['h2'] and re.search(r'from\s*$', line[:match.start()], re.I))
+            window = re.search(r'\b(?:between(?:\b[^.!?]{0,20}\band)?|after|before|until|any ?time|from)\s*$', line[:match.start()], re.I) and not (match['h2'] and re.search(r'from\s*$', line[:match.start()], re.I))
             finish = match.start() + len(match[0].rstrip())
             found.append(('time', match.start(), finish, None if window else at(match)))
     for match in zone.finditer(line):
@@ -419,7 +427,7 @@ def slots(text, subject, today, moving=False):
                     day = token
                     found.append([value, None, None, line])
             elif kind == 'time':
-                if until.search(line[:start]) and not day or re.search(r"\b(?:instead of|rather than|not)\s+(?:at )?$", line[:start], re.I):
+                if until.search(line[:start]) and not day or away.search(line[:start]):
                     continue
                 ahead = next((other for other in row[index + 1:] if other[0] == 'date' and other not in skip), None)
                 between = line[end:ahead[1]] if ahead else ''
@@ -485,11 +493,11 @@ def round_kind(text, subject, evidence):
     return ''
 
 
-def change(text, subject=''):
+def change(text, subject, today):
     """'cancel' when an interview is called off, 'move' when another time replaces the agreed one, else 'new'."""
     lines = [subject, *sentences(text)]
     if any(dropped.search(line) and not condition.search(line) for line in lines):
-        return 'move' if any(moved.search(line) for line in lines) else 'cancel'
+        return 'move' if slots(text, subject, today, True)[0] else 'cancel'
     return 'move' if any(moved.search(line) and not condition.search(line) for line in lines) else 'new'
 
 

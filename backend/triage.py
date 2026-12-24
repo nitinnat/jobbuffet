@@ -796,7 +796,7 @@ def about(new, older, subject, address, person, evidence):
         if hits:
             break
     if not hits:
-        stated = [words(row['value']) for row in titles(text) if row['confidence'] >= config['low_confidence'] and role_talk.search(row['source'])]
+        stated = [words(row['value']) for row in titles(text) if row['confidence'] >= 0.25 and role_talk.search(row['source'])]
         near = [lead for lead in rows if lead.get('title') in (None, '', untitled) or any(
             set(words(lead['title']).split()) <= set(title.split()) or set(title.split()) <= set(words(lead['title']).split()) for title in stated)]
         if stated and not near or not whole:
@@ -842,7 +842,7 @@ def step(kind, new, subject, evidence, today, lead):
         return dict(pay=offered_pay.search(line)[0].strip() if line else '', due=messages.due(new, subject, today)[0])
     if kind != 'interview':
         return {}
-    change = messages.change(new, subject)
+    change = messages.change(new, subject, today)
     options, unsure = messages.slots(new, subject, today, change == 'move')
     given = {name: {option[name] for option in options} for name in ('date', 'time', 'zone')}
     # one value the options agree on is filled in; where they differ, or one could be read two ways, the user picks
@@ -908,7 +908,7 @@ def read(text, sender='', subject='', received=None, now=None, kind=None, lead=N
     today = pipeline.local(sent)
     new, older = messages.fresh(body)
     extracted, _ = extract(new)
-    found = messages.classify(new, subject, sender, named(extracted, new))
+    found = messages.classify(new, subject, sender, extracted['title']['confidence'] >= config['low_confidence'])
     by = 'you' if kind else 'rules'
     if not kind and not found['kind'] and (kind := settled(f'{subject}\n{new}', found)):
         by = 'ai'

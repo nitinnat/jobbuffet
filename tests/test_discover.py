@@ -4,14 +4,18 @@ import json
 import tempfile
 import unittest
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event, Thread
+from time import monotonic, sleep
 from unittest import mock
 
+import db
 import discover
 import fixtures
 import score
 import sponsors
+import user
 
 
 def setUpModule():
@@ -278,6 +282,165 @@ class Refresh(unittest.TestCase):
             self.assertNotIn('stale', back['gh-acme-1'])
             self.assertEqual(back['gh-acme-1']['firstSeen'], '2026-12-01T10:34:00+00:00')
             self.assertEqual((back['gh-acme-2']['stale'], back['gh-acme-2']['archiveReason']), (True, 'No longer listed'))
+
+
+class FirstScan(unittest.TestCase):
+    """Boards answer when the test lets them; the scan runs in its own thread."""
+    boards = [dict(platform='Greenhouse', slug=name, name=name.title()) for name in ('acme', 'initech', 'hooli')]
+
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+        self.enterContext(mock.patch.multiple(discover, boards=self.boards, soon=0, step=0))
+        self.enterContext(mock.patch('community_boards.sources', return_value=[]))
+        self.answers = {name: Event() for name in ('acme', 'initech', 'hooli')}
+        self.failing, self.asked = set(), Counter()
+        self.enterContext(mock.patch.object(discover, 'urlopen', side_effect=self.answer))
+        self.profile = fixtures.load('profile.json')
+        self.enterContext(mock.patch.object(user, 'current', lambda: self.profile))
+
+    def tearDown(self):
+        for event in self.answers.values():
+            event.set()
+
+    def answer(self, request, timeout):
+        name = request.full_url.split('/')[-2]
+        self.asked[name] += 1
+        if not self.answers[name].wait(20) or name in self.failing:
+            raise OSError('timed out')
+        cities = ('Boston, MA', 'Denver, CO')
+        return io.BytesIO(json.dumps(dict(jobs=[dict(
+            id=n, title='Senior AI Engineer', location=dict(name=city), content=f'{agents} {name} {city}' + ' Our team is in this city.' * 20 * n,
+            absolute_url=f'https://job-boards.greenhouse.io/{name}/jobs/{n}') for n, city in enumerate(cities)])).encode())
+
+    def start(self):
+        thread = Thread(target=discover.refresh, daemon=True)
+        thread.start()
+        return thread
+
+    def until(self, holds):
+        end = monotonic() + 15
+        while not holds(feed := discover.load()):
+            self.assertLess(monotonic(), end, feed)
+            sleep(0.02)
+        return feed
+
+    def finish(self, thread):
+        for event in self.answers.values():
+            event.set()
+        thread.join(20)
+        self.assertFalse(thread.is_alive())
+        return discover.load()
+
+    def denver(self):
+        self.profile = dict(self.profile, markets=[dict(name='Denver', pattern='denver', weight=10, places=[])], remote=None)
+
+    ids = staticmethod(lambda feed: sorted(row['id'] for row in feed['jobs']))
+    fresh = staticmethod(lambda feed: score.pick([], feed['jobs'], datetime.now(timezone.utc), feed['first'])['fresh'])
+
+    def test_boards_show_as_they_answer_and_none_is_new(self):
+        scan = self.start()
+        self.answers['acme'].set()
+        feed = self.until(lambda feed: feed['jobs'])
+        self.assertEqual((self.ids(feed), feed['checked'], self.fresh(feed)), (['gh-acme-0'], None, 0))
+        self.assertEqual(discover.progress(), dict(total=3, done=1, matches=1))
+        feed = self.finish(scan)
+        self.assertEqual((self.ids(feed), self.fresh(feed)), (['gh-acme-0', 'gh-hooli-0', 'gh-initech-0'], 0))
+        self.assertTrue(feed['checked'])
+        self.assertEqual({row.get('stale') for row in feed['jobs']}, {None})
+
+    def test_a_scan_stopped_halfway_is_finished_by_the_next_start(self):
+        feed = dict(checked=None, first='2026-12-01T10:00:00+00:00', draft=discover.keeps(), jobs=[
+            dict(job(f'gh-{name}-0', company=name.title(), firstSeen='2026-12-01T09:59:00+00:00', source=f'Greenhouse · {name.title()}', description=agents + name),
+                 postingId='0') for name in ('acme', 'initech')])
+        discover.save(feed)
+        with db.transaction():
+            db.put('decisions', dict(reason='Pay', date='2026-12-01', keys=[]), _id='kept')
+        scan = self.start()
+        self.answers['hooli'].set()
+        feed = self.until(lambda feed: len(feed['jobs']) == 3)
+        self.assertEqual({row.get('stale') for row in feed['jobs']}, {None})
+        self.failing.add('initech')
+        feed = self.finish(scan)
+        self.assertEqual({row['id']: (row.get('archiveReason'), row['firstSeen'][:10] == '2026-12-01') for row in feed['jobs']},
+                         {'gh-acme-0': (None, True), 'gh-initech-0': ('Source unavailable', True), 'gh-hooli-0': (None, False)})
+        self.assertEqual((self.fresh(feed), list(db.keyed('decisions'))), (0, ['kept']))
+
+    def test_a_failed_board_does_not_hold_back_the_others(self):
+        self.failing.add('acme')
+        feed = self.finish(self.start())
+        self.assertEqual(self.ids(feed), ['gh-hooli-0', 'gh-initech-0'])
+        self.assertEqual({source['name']: source['ok'] for source in feed['sources']},
+                         {'Greenhouse · Acme': False, 'Greenhouse · Initech': True, 'Greenhouse · Hooli': True})
+
+    def test_a_profile_saved_during_the_scan_sifts_what_was_read_without_asking_again(self):
+        scan = self.start()
+        self.answers['acme'].set()
+        self.until(lambda feed: self.ids(feed) == ['gh-acme-0'])
+        self.denver()
+        feed = self.until(lambda feed: self.ids(feed) == ['gh-acme-1'])
+        self.assertEqual((feed['checked'], feed['jobs'][0]['cities']), (None, ['Denver']))
+        feed = self.finish(scan)
+        self.assertEqual((self.ids(feed), self.fresh(feed)), (['gh-acme-1', 'gh-hooli-1', 'gh-initech-1'], 0))
+        self.assertEqual(self.asked, dict(acme=1, initech=1, hooli=1))
+
+    def test_a_profile_saved_after_the_scan_makes_the_next_one_the_first(self):
+        self.finish(self.start())
+        self.assertFalse(discover.outdated(db.document('feed')))
+        self.denver()
+        self.assertTrue(discover.outdated(db.document('feed')))
+        for event in self.answers.values():
+            event.clear()
+        scan = self.start()
+        self.until(lambda feed: not feed['checked'] and not feed['jobs'])
+        feed = self.finish(scan)
+        self.assertEqual((self.ids(feed), self.fresh(feed)), (['gh-acme-1', 'gh-hooli-1', 'gh-initech-1'], 0))
+        self.assertFalse(discover.outdated(db.document('feed')))
+
+    def test_a_narrowed_board_is_read_again_and_a_refusal_keeps_its_answer(self):
+        with mock.patch.object(discover, 'narrowed', ('Greenhouse',)):
+            scan = self.start()
+            self.answers['acme'].set()
+            self.until(lambda feed: self.ids(feed) == ['gh-acme-0'])
+            self.failing.add('acme')
+            self.profile = dict(self.profile, blockedCompanies=['Hooli'])
+            feed = self.finish(scan)
+        self.assertEqual((self.ids(feed), self.asked['acme']), (['gh-acme-0', 'gh-initech-0'], 2))
+
+    def test_a_read_stopped_by_a_profile_change_leaves_its_rows_alone(self):
+        discover.save(dict(checked=None, draft=discover.keeps(), jobs=[dict(job('gh-acme-0', source='Greenhouse · Acme'), postingId='0')]))
+        scan, reads = discover.scan, []
+
+        def slow(source, details, seen, raw, halt):
+            if source['slug'] != 'acme' or reads.append(1) or len(reads) > 1:
+                return scan(source, details, seen, raw, halt)
+            while not halt():
+                sleep(0.02)
+            return dict(name='Greenhouse · Acme', key='gh-acme-', url='', checked='', ok=False, result='stopped'), []
+
+        with mock.patch.object(discover, 'narrowed', ('Greenhouse',)), mock.patch.object(discover, 'scan', slow):
+            thread = self.start()
+            self.answers['hooli'].set()
+            self.until(lambda feed: len(feed['jobs']) == 2)
+            self.profile = dict(self.profile, blockedCompanies=['Initech'])
+            self.until(lambda feed: feed['draft'] == discover.keeps() and len(reads) == 2)
+            self.assertEqual([row.get('stale') for row in discover.load()['jobs']], [None, None])
+            self.assertEqual(self.ids(self.finish(thread)), ['gh-acme-0', 'gh-hooli-0'])
+
+    def test_a_later_scan_saves_once_and_counts_what_it_adds_as_new(self):
+        with mock.patch('setup.needed', return_value=False):
+            self.finish(self.start())
+            feed = discover.load()
+            for row in feed['jobs']:
+                row['firstSeen'] = '2026-12-01T10:00:00+00:00'
+            first = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+            discover.save(dict(feed, first=first, jobs=[row for row in feed['jobs'] if row['id'] != 'gh-acme-0']))
+            self.denver()
+            self.assertFalse(discover.outdated(db.document('feed')))
+            self.profile = fixtures.load('profile.json')
+            with mock.patch.object(discover, 'save', wraps=discover.save) as save:
+                feed = self.finish(self.start())
+        self.assertEqual((save.call_count, feed['first'], self.fresh(feed)), (1, first, 1))
+        self.assertNotIn('draft', feed)
 
 
 if __name__ == '__main__':

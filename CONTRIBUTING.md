@@ -34,7 +34,7 @@ docker run --rm --network none -v "$PWD":/app -w /app -e PYTHONPATH=/app/backend
 docker build --target web -t jh-web .      # the web build on its own
 ```
 
-If you change `judge.py`, `llm.py`, `scored.py`, `store.py`, `db.py`, `pipeline.py` or a writer that holds `store.lock`, update its TLA+ spec in `specs/` and run `scripts/tla.sh`.
+If you change `judge.py`, `llm.py`, `discover.first_scan`, `scored.py`, `store.py`, `db.py`, `pipeline.py` or a writer that holds `store.lock`, update its TLA+ spec in `specs/` and run `scripts/tla.sh`.
 
 New tests use synthetic data only.
 

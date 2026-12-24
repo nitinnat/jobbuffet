@@ -40,12 +40,13 @@ export function useResource(path) {
     setState({ loading: true })
     reload()
   }, [reload])
+  const show = useCallback((data) => setState({ data }), [])
   useEffect(() => {
     reload()
     addEventListener('refresh', reload)
     return () => removeEventListener('refresh', reload)
   }, [reload])
-  return { ...state, reload, retry }
+  return { ...state, reload, retry, show }
 }
 
 // one resource every view shares, fetched once; Settings reloads it on save

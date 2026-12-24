@@ -65,7 +65,8 @@ def retry_after(headers):
 
 
 class Client:
-    def __init__(self, url, gap, cap):
+    def __init__(self, url, gap, cap, halt=lambda: False):
+        self.halt = halt
         self.origin, self.gap, self.cap, self.requests = '{0.scheme}://{0.netloc}'.format(urlsplit(url)), gap, cap, 0
         self.host = hosts.setdefault(self.origin, dict(lock=Lock(), ready=0))
 
@@ -78,6 +79,8 @@ class Client:
             if self.spent:
                 raise Blocked('request budget spent')
             sleep(max(0, self.host['ready'] - clock()))
+            if self.halt():
+                raise Blocked('stopped, the profile changed')
             self.requests += 1
             headers = {'User-Agent': agent, 'Accept': accept}
             if body is not None:
@@ -162,13 +165,13 @@ def workday(source, client, status, key, path, wanted, places, store, stored):
 
     # a search is narrowed with the tenant's own facet ids, read from one unfiltered request
     narrow, details = source.get('facets', {}), store.setdefault('postings', {})
-    if 'facets' not in store:
+    if 'facets' not in store or store.get('places') != places:
         facets = {}
         for parameter, value in facet_values(jobs('').get('facets') or []):
             pattern = narrow.get(parameter) or 'location' in parameter.lower() and places
             if pattern and re.search(pattern, value['descriptor'], re.I):
                 facets.setdefault(parameter, []).append(value['id'])
-        store['facets'] = facets
+        store.update(facets=facets, places=places)
     facets = store['facets']
     rows, partial = [], False
     if any('location' in parameter.lower() for parameter in facets):
@@ -234,9 +237,9 @@ def amazon(source, client, status, key, path, **_):
 readers = {'Workday': workday, 'Amazon': amazon}
 
 
-def read(source, status, details, **context):
+def read(source, status, details, halt=lambda: False, **context):
     key, url = site(source)
-    client = Client(url, limits_for(source)['gap'], limits_for(source)['cap'])
+    client = Client(url, limits_for(source)['gap'], limits_for(source)['cap'], halt)
     path, store = urlsplit(url).path, details.setdefault(key, {})
     started = time.monotonic()
     try:

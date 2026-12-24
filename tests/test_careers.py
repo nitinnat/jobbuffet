@@ -121,6 +121,21 @@ class Workday(Adapter):
         self.assertEqual([(body['searchText'], body['appliedFacets']) for body in searches],
                          [('', {}), ('AI agent', {'jobFamilyGroup': ['eng'], 'locations': ['bos', 'rem']})])
 
+    def test_other_markets_look_the_location_ids_up_again(self):
+        site = self.workday(self.rows)
+        self.scan(site)
+        with fixtures.profile(remote=None):
+            self.scan(site)
+        searches = [body for path, body in site.calls if path.endswith('/jobs')]
+        self.assertEqual([body['appliedFacets'] for body in searches if not body['searchText']], [{}, {}])
+        self.assertEqual(searches[-1]['appliedFacets'], {'locations': ['bos']})
+
+    def test_a_profile_changed_under_the_read_stops_it(self):
+        site = self.workday(self.rows)
+        with self.patched(site):
+            status, jobs = discover.scan(acme, self.cache, halt=lambda: len(site.calls) == 3)
+        self.assertEqual((status['ok'], len(site.calls), jobs), (False, 3, []))
+
     def test_no_search_without_a_market_location(self):
         site = self.workday(self.rows)
         site.routes['/wday/cxs/acme/Careers/jobs'] = dict(total=9, facets=facets[:1], jobPostings=[])

@@ -115,9 +115,15 @@ SettingsStart ==
                    rsnap>>
 Settings == SettingsWrite \/ SettingsMark \/ SettingsStart
 
-(* server.run_scan, server.py:94-100: the scan, which may change a posting, then judge.start *)
+(* server.run_scan, server.py:94-100: the scan, which may change a posting, then judge.start. The first scan also saves what it
+   has while it runs (discover.first_scan), without starting the judge *)
+ScanPublish ==
+    /\ cpc = "idle" /\ scans < MaxScans /\ cpc' = "publishing"
+    /\ \E j \in Jobs : post' = [post EXCEPT ![j] = @ + 1]
+    /\ UNCHANGED <<settings, sver, judgments, jver, Screening, used, refreshed, flying, sent, running, again, building, cache,
+                   judgeVars, spc, updates, scans, dpc, drafts, rpc, reads, rstart, rkey, rsnap>>
 ScanDone ==
-    /\ cpc = "idle" /\ scans < MaxScans /\ scans' = scans + 1
+    /\ cpc \in {"idle", "publishing"} /\ scans < MaxScans /\ scans' = scans + 1
     /\ \/ UNCHANGED post
        \/ \E j \in Jobs : post' = [post EXCEPT ![j] = @ + 1]
     /\ cpc' = IF Fixed THEN "mark" ELSE "acquire"
@@ -132,7 +138,7 @@ ScanStart ==
     /\ UNCHANGED <<settings, sver, judgments, post, jver, Screening, used, refreshed, flying, sent, again, building, cache, jrows, jcur,
                    jjob, jcalls, jbefore, jpass, jtodo, jsnap, jkind, jskip, jjev, spc, updates, scans, dpc, drafts, rpc, reads, rstart, rkey,
                    rsnap>>
-Scan == ScanDone \/ ScanMark \/ ScanStart
+Scan == ScanPublish \/ ScanDone \/ ScanMark \/ ScanStart
 
 -----------------------------------------------------------------------------
 (* The judge thread, judge.run (488-498) around judge.judge (427-485) *)
@@ -376,9 +382,9 @@ Spec == Init /\ [][Next]_vars /\ Fairness
 -----------------------------------------------------------------------------
 TypeOK ==
     /\ settings \in [ctx : 0..MaxUpdates, enabled : BOOLEAN]
-    /\ judgments \in [Jobs -> {Unread} \cup [ctx : 0..MaxUpdates, post : 0..MaxScans]]
-    /\ screens \in [Jobs -> {NoScreen} \cup [post : 0..MaxScans, skip : BOOLEAN, good : BOOLEAN]] /\ jevSent \in 0..JevCap
-    /\ post \in [Jobs -> 0..MaxScans] /\ refreshed \in 0..used
+    /\ judgments \in [Jobs -> {Unread} \cup [ctx : 0..MaxUpdates, post : 0..2 * MaxScans]]
+    /\ screens \in [Jobs -> {NoScreen} \cup [post : 0..2 * MaxScans, skip : BOOLEAN, good : BOOLEAN]] /\ jevSent \in 0..JevCap
+    /\ post \in [Jobs -> 0..2 * MaxScans] /\ refreshed \in 0..used
     /\ running \in BOOLEAN /\ again \in BOOLEAN /\ building \in {"none", "request"}
     /\ flying \in 0..2 /\ used \in Nat /\ sent \in Nat
 

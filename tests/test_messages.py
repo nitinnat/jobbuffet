@@ -174,6 +174,13 @@ class Match(Reading):
         with self.assertRaises(ValueError):
             self.act(found, 'y', company='')
 
+    def test_the_company_to_add_comes_from_the_text_or_the_sender(self):
+        for text, sender, want in [('Thanks for applying to Tailspin Toys!', '', 'Tailspin Toys'),
+                                   ('Tailspin Toys is delighted to extend you an offer.', '', 'Tailspin Toys'),
+                                   ('We received your application.', 'Tailspin Toys Hiring Team <no-reply@ashby.example>', 'Tailspin Toys'),
+                                   ('We received your application.', 'no-reply@ashby.example', '')]:
+            self.assertEqual(self.read(text, sender)['company'], want, text)
+
     def test_pasted_headers_are_read(self):
         found = self.read('From: Contoso <no-reply@greenhouse.example>\nDate: Mon, 14 Dec 2026 10:00:00 -0500\nSubject: Your application\n\n'
                           'We have decided to move forward with other candidates.')

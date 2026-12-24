@@ -741,6 +741,21 @@ short_zones = {'America/New_York': 'ET', 'America/Chicago': 'CT', 'America/Denve
 meeting_link = re.compile(r"https?://[^\s<>()\"']*(?:zoom|meet|teams|webex|whereby)[^\s<>()\"']*", re.I)
 
 
+named_by = re.compile(rf"(?i:\b(?:appl(?:y|ying|ied|ication) (?:to|with)|interest in(?: joining)?|on behalf of)) ({name})|(?:^|[.!\n] *)({name}) (?i:is|are) (?i:delighted|pleased|happy|excited)", re.M)
+staff = re.compile(r"\s+(?:careers?|(?:the )?(?:hiring|talent|recruiting|recruitment|people|hr)\b.*|jobs?|via .*)$", re.I)
+
+
+def employer(text, name, address, person):
+    """The company of a message that matches no application: the one it names, else the sender's."""
+    for match in named_by.finditer(text):
+        if usable(found := clean(match[1] or match[2])) and not head_at.search(found):
+            return found
+    if name and '@' not in name and name != person and (messages.robot.search(address) or staff.search(name)):
+        return staff.sub('', name)
+    host = address.partition('@')[2].split('.')[0]
+    return '' if host.lower() in free_mail | applicant_mail else host.capitalize()
+
+
 def words(title):
     text = re.sub(r'[^a-z0-9]+', ' ', (title or '').lower())
     for pattern, full in wording.items():
@@ -924,9 +939,7 @@ def read(text, sender='', subject='', received=None, now=None, kind=None, lead=N
     title = (match or {}).get('title') or max(titles(f'{subject}\n{new}'), key=lambda row: row['confidence'], default=blank())['value']
     title = '' if title == untitled else title
     plan = step(kind, new, subject, evidence, today, match)
-    host = address.partition('@')[2].split('.')[0]
-    company = (match or {}).get('company') or extracted['company']['value'] or (
-        '' if host.lower() in free_mail | applicant_mail else host.capitalize())
+    company = (match or {}).get('company') or extracted['company']['value'] or employer(f'{subject}\n{new}', name, address, person)
     print('[triage.read] chars', len(text), 'kind', kind, 'by', by, 'match', bool(match), 'of', len(candidates))
     return dict(
         kind=kind, by=by if kind else None, guesses=found['guesses'], evidence=found['evidence'], received=today.isoformat(), sender=sender,

@@ -1,6 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+from unittest import mock
 
 import message_samples as samples
 import messages
@@ -42,6 +43,24 @@ class Samples(test_triage.Store):
                 self.assertEqual(kind, 'unsure', sample['name'])
                 unsure.append(sample['name'])
         self.assertLessEqual(len(unsure), 5, unsure)
+
+    def test_unseen_messages_are_right_or_unsure(self):
+        found = [(want, triage.read(text, sender, subject, NOW, now=NOW)['kind']) for want, sender, subject, text in samples.unseen]
+        self.assertEqual([pair for pair in found if pair[1] and pair[0] != pair[1]], [])
+        self.assertGreaterEqual(sum(want == kind for want, kind in found), 28)
+
+    def test_an_allowed_model_settles_only_what_the_rules_cannot(self):
+        text = 'Hi Alex, quick update: the role has been put on hold because of budget changes, so we have to stop the process here.'
+        with mock.patch.object(triage.llm, 'usable', return_value=True), \
+                mock.patch.object(triage.llm, 'ask', return_value=dict(data=dict(kind='rejection'))) as ask:
+            found = triage.read(text, now=NOW)
+            self.assertEqual((found['kind'], found['by']), ('rejection', 'ai'))
+            self.assertIsNone(triage.read(samples.mixed, now=NOW)['kind'])
+            self.assertEqual(ask.call_count, 2)
+            triage.read('We decided to move forward with other candidates.', now=NOW)
+            self.assertEqual(ask.call_count, 2)
+            ask.return_value = dict(data=dict(kind='unsure'))
+            self.assertIsNone(triage.read(text, now=NOW)['kind'])
 
     def test_words_of_a_rejection_that_are_not_one(self):
         for text in ('We decided to move forward with you!', 'Unfortunately our office is closed that day, can we do Thursday?',

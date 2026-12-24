@@ -328,6 +328,7 @@ function Limit({ label, used, value, step, limited, onSave }) {
 const featureLabels = {
   'judge-new': 'Fit read, new roles',
   'web-search': 'Web search',
+  'triage-kind': 'Messages',
   'judge-refresh': 'Fit read, refreshes',
   prescreen: 'Jev pre-screen',
   'prep-outline': 'Drafts',

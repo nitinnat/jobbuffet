@@ -113,7 +113,7 @@ signs = dict(
         (strong, rf"\bnext (?:step|stage|up|round)s?\b[^.!?]{{0,50}}\b(?:{meeting}|(?:call|conversation|chat|meeting) with)\b"),
         (strong, rf"\b(?:can|could|shall|may) we (?:do|move|make it|push|shift|switch|try|meet|change)\b[^.!?]{{0,50}}\b(?:{someday}|another (?:day|time)|instead)|\b(?:need|have|like|possible) to (?:reschedule|move (?:our|your|the)|push (?:our|your|the))"),
         (strong, rf"\b(?:call|chat|conversation|meeting|talk|speaking|meet)\b[^.!?]{{0,50}}\b(?:confirmed|scheduled|booked|set) (?:for|on|at)\b|\b(?:confirm\w*|look(?:ing)? forward to) (?:our|your|the) (?:call|chat|conversation|meeting)\b[^.!?]{{0,40}}{someday}"),
-        (strong, rf"^(?:(?:updated |accepted: )?invitation|scheduled|confirmed|reminder)\b[^\n]{{0,60}}\b(?:{meeting}|call|chat|meeting)\b"),
+        (strong, rf"^(?:(?:updated |accepted: )?invitation|new event|scheduled|confirmed|reminder|event)\b[^\n]{{0,60}}\b(?:{meeting}|call|chat|meeting)\b"),
         (weak, r"(?:mov\w+|proceed\w*|progress\w*|advanc\w+|continu\w+|go) (?:\w+ ){0,2}?(?:with you\b|with your (?:application|candida\w+)|you (?:forward|to|on)\b|to the (?:next|final))"),
         (weak, r"(?:like|love|want|wants) to (?:meet|speak|talk|chat|connect) (?:with )?you")],
     confirmation=[
@@ -239,7 +239,8 @@ def classify(text, subject='', sender='', pitched=False):
     if answering and not any(level.values()) and not hiring.search(text) and not robot.search(sender) and re.search(r"\?|\bthank|\bI(?:'ll| will)\b", text, re.I):
         return result('reply')
     english = len(common.findall(text)) >= len(text.split()) / 12
-    return result(None) if any(level.values()) or context or not english or hiring.search(text) else result('other')
+    # a question or a date may be about a job after all, and a message filed as other is never looked at again
+    return result(None) if any(level.values()) or context or not english or hiring.search(text) or '?' in text or dates.search(subject + '\n' + text) else result('other')
 
 
 # dates and times

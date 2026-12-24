@@ -841,3 +841,51 @@ Hi, Role: Senior Java Engineer. Location: Phoenix, AZ (onsite from day 1). Durat
 Your ticket for the Search Meetup on January 14 is confirmed. Doors open at 6pm.
 """, sender='Tickets <tickets@events.example>', subject='Your ticket'),
 ]
+
+# written without sight of the rules, as (kind, sender, subject, text); one the rules cannot settle may be unsure, never another kind
+unseen = [
+    ('rejection','no-reply@us.greenhouse-mail.io','Your application to Brightwave','Hi Alex,\n\nThanks so much for taking the time to apply for the Senior Data Engineer opening at Brightwave. We received a lot of strong applications, and we won\'t be progressing yours at this time.\n\nWe\'ll keep your details on file.\n\nThe Brightwave Talent Team'),
+    ('rejection','jobs@kestrel.example','Update on your application','Hello Alex, unfortunately you were not selected for the Backend Engineer position. We appreciate your interest in Kestrel.'),
+    ('rejection','maria@orchid.example','Orchid interview','Hi Alex,\n\nThank you for speaking with the team last week. Everyone enjoyed meeting you, but we have decided to go with a candidate whose experience is a closer match for what we need right now. I\'d be glad to stay in touch.\n\nMaria'),
+    ('rejection','no-reply@ashbyhq.com','Thanks for your interest in Larkspur','Hi Alex, After reviewing your background against the needs of the role, we don\'t feel there is a match at the moment. Best of luck.'),
+    ('rejection','careers@vantage.example','Vantage: Position update','Dear Candidate,\nThe requisition you applied to, Staff Engineer (R-1042), has been closed and is no longer being filled. Thank you for your interest.'),
+    ('rejection','noreply@myworkday.com','Your job application','Thank you for your interest in Harbor Bank. We regret to inform you that you have not been chosen to continue in the selection process for Software Engineer II.'),
+    ('interview','dana@fjord.example','Next steps with Fjord','Hi Alex,\n\nGreat news, the team would love to meet you. Could you do a 60 minute video call with our lead engineer on Thursday Jan 7 at 11am PT?\n\nDana'),
+    ('interview','no-reply@calendly.com','New event: Technical screen','A new event has been scheduled.\n\nEvent: Technical screen with Quill\nWhen: 2:30pm - 3:15pm Monday, January 4, 2027 (Eastern Time)\nInvitee: Alex Example'),
+    ('interview','sam@tidal.example','Onsite','Alex, we\'re excited to bring you onsite! We have Jan 12 or Jan 14 open. Which works? It would be four sessions, about 4 hours.'),
+    ('interview','rec@nimbus.example','Reschedule','Hi Alex, so sorry, Priya is out sick tomorrow. Can we move your interview to Friday at 3pm ET instead?'),
+    ('interview','talent@copper.example','Schedule your phone screen','Hi Alex,\nThanks for applying to Copper. We\'d like to set up a 30-min phone screen. Please pick a slot here: https://calendly.example/copper'),
+    ('offer','lee@juniper.example','Welcome to Juniper!','Hi Alex,\n\nOn behalf of everyone here, I\'m thrilled to extend an offer for the Platform Engineer role. The package is $195,000 base, 10% bonus and 4,000 RSUs. We\'d love your decision by Friday, January 8.\n\nLee'),
+    ('offer','hr@mosaic.example','Offer letter attached','Dear Alex, please find attached your offer letter for the position of ML Engineer. Kindly sign and return by 01/05/2027.'),
+    ('offer','ben@sable.example','good news','Hey Alex, the team said yes! We want you to join us. I\'ll send the formal letter tonight, but the numbers are 180 base plus equity.'),
+    ('assessment','no-reply@hackerrank.com','Invitation: Coding test for Lumen','You have been invited to take the Lumen Backend Coding Test. Duration: 90 minutes. The test link expires on Dec 30, 2026 at 11:59 PM PST.'),
+    ('assessment','kai@pebble.example','Take-home','Hi Alex, as a next step we\'d like you to complete a short take-home exercise. It should take about three hours. Please send it back within 5 days.'),
+    ('assessment','no-reply@codesignal.com','Complete your assessment','Hi Alex, Granite has requested that you complete the General Coding Assessment. Please finish before January 3.'),
+    ('confirmation','no-reply@hire.lever.co','Thank you for applying to Solstice','Hi Alex,\n\nThanks for applying to Solstice! We\'ve received your application for Senior Software Engineer and our team is reviewing it. If there is a fit, someone will reach out.'),
+    ('confirmation','noreply@icims.com','Application received','This is an automated message confirming that we have received your resume for requisition 20391, Data Scientist.'),
+    ('confirmation','jobs-noreply@linkedin.com','Your application was sent to Marlin','Your application was sent to Marlin\n\nSenior Backend Engineer\nMarlin · Remote\nApplied on December 22, 2026'),
+    ('reply','ana@beacon.example','Re: Backend role','Hi Alex, thanks for getting back to me. What are your salary expectations, and when could you start?'),
+    ('reply','tom@ridge.example','Re: Intro','Perfect, thanks! I\'ve shared your resume with the hiring manager and will get back to you early next week.'),
+    ('reply','joy@cinder.example','Re: Staff Engineer','Could you send me a few times that work for a quick chat next week?'),
+    ('reply','ivy@delta.example','Quick question','Hi Alex, one thing the team asked: are you open to working from our Denver office two days a week?'),
+    ('pitch','kim@talentbridge.example','Exciting opportunity','Hi Alex, I came across your profile and was impressed by your work on search systems. I\'m recruiting for a Staff Engineer at a Series B fintech, fully remote, $220-260k. Would you be open to a chat?'),
+    ('pitch','raj@staffpro.example','Java Developer - 6 months contract','Hi, Hope you are doing well. We have an urgent requirement for a Java Developer, location Plano TX, W2 only. Please share your updated resume and rate.'),
+    ('pitch','lena@acorn.example','Acorn is hiring','Hey Alex! I lead engineering at Acorn. We\'re building tools for warehouse teams and looking for our second backend hire. Your background looks like a great fit. Interested in learning more?'),
+    ('other','no-reply@linkedin.com','30 new jobs for you','New jobs that match your preferences\nSenior Engineer at Foo\nPlatform Engineer at Bar\nSee all jobs'),
+    ('other','newsletter@levels.example','Weekly tech pay digest','This week: how offers changed in Q4, five interview questions to know, and why companies are rejecting fewer candidates.'),
+    ('other','billing@gym.example','Your membership','Unfortunately your payment did not go through. Please update your card to keep your membership active.'),
+    ('other','mom@family.example','Dinner','Are we still on for Sunday at 6? Let me know if you want me to bring dessert.'),
+    ('confirmation','talent@opal.example','We got it','Hey Alex, just a note to say your application for Infrastructure Engineer landed safely. We read every one, so give us a week or two.'),
+    ('rejection','no-reply@smartrecruiters.com','Regarding your application at Topaz','Dear Alex, while your qualifications are impressive, we are pursuing other applicants whose skills more closely align with the Site Reliability Engineer role.'),
+    ('interview','eve@slate.example','Moving forward','Hi Alex, we\'ve decided to move forward with you to the final round! It will be a panel with three engineers. I\'ll follow up with a calendar invite.'),
+    ('reply','gus@flint.example','Re: Interview','Unfortunately I\'m travelling that day. Would the week after work for you?'),
+    ('rejection','pat@coral.example','Re: Platform Engineer','Hi Alex, quick update: the role has been put on hold because of budget changes, so we have to stop the process here. Sorry about that.'),
+    ('offer','nia@amber.example','Verbal','Hi Alex, congratulations! We\'d like to offer you the Senior ML Engineer role. Can we talk at 4pm today to go through the details?'),
+    ('interview','ops@birch.example','Interview confirmation','This confirms your interview with Birch on Wednesday, January 6 at 10:00 AM CST with Omar Reyes. Join: https://meet.example/abc'),
+    ('pitch','zoe@search.example','Principal Engineer | $300k','Alex, are you the right person to talk to about new roles? My client pays up to $300k. Happy to share the job description.'),
+    ('confirmation','no-reply@jobvite.com','Thanks!','We appreciate your interest in joining Willow. Your submission for QA Lead is complete. You will only be contacted if selected for an interview.'),
+]
+
+# one role refused and another offered
+mixed = ("Hi Alex, we won't be moving forward with your application for the Data Engineer role. We do have an opening on our Search team "
+         "that looks like a better fit. Would you be interested in talking about it?")

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
 import LinkedInImport from './LinkedInImport'
@@ -105,11 +105,10 @@ function You({ values, set, back, next }) {
   )
 }
 
-function Authorization({ back, next }) {
+function Authorization({ values, set, back, next }) {
   const immigration = useResource('/immigration')
-  const [status, setStatus] = useState(null)
   const [state, setState] = useState(null)
-  const chosen = status ?? (immigration.data?.set ? immigration.data.key : '')
+  const chosen = values.status ?? (immigration.data?.set ? immigration.data.key : '')
   const found = immigration.data?.statuses.find((item) => item.key === chosen)
   function save(event) {
     event.preventDefault()
@@ -131,7 +130,7 @@ function Authorization({ back, next }) {
         answers. Leave it not set and the app assumes you need no sponsorship.
       </p>
       <Field label="Status">
-        <select value={chosen} onChange={(event) => setStatus(event.target.value)} className={`${input} max-w-80 bg-white`}>
+        <select value={chosen} onChange={(event) => set({ status: event.target.value })} className={`${input} max-w-80 bg-white`}>
           <option value="">Not set</option>
           {immigration.data?.statuses.map((item) => (
             <option key={item.key} value={item.key}>
@@ -163,8 +162,9 @@ function Roles({ setup, values, set, back, next }) {
     setState({ busy: true })
     post('/setup/profile', {
       ...values,
-      pay: { target: Number(values.target), floor: Number(values.floor) },
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      pay: { target: values.target ? Number(values.target) : null, floor: values.floor ? Number(values.floor) : null },
+      // a profile already saved keeps the time zone it has
+      timezone: setup.profile.saved ? undefined : Intl.DateTimeFormat().resolvedOptions().timeZone,
     }).then(
       () => {
         reloadProfile()
@@ -252,10 +252,10 @@ function Roles({ setup, values, set, back, next }) {
         </button>
       </div>
       <div className="grid gap-x-4 sm:grid-cols-2">
-        <Field label="Pay target" hint="base, USD a year">
+        <Field label="Pay target" hint="optional, base USD a year">
           <input inputMode="numeric" value={values.target} onChange={(event) => set({ target: event.target.value.replace(/\D/g, '') })} className={input} />
         </Field>
-        <Field label="Pay floor" hint="below this ranks lower">
+        <Field label="Pay floor" hint="optional, below this ranks lower">
           <input inputMode="numeric" value={values.floor} onChange={(event) => set({ floor: event.target.value.replace(/\D/g, '') })} className={input} />
         </Field>
       </div>
@@ -274,9 +274,9 @@ const providers = [
   ['jev', 'TypeSafe Jev key', 'A cheap yes-or-no pre-screen of every role. It writes no text, so it cannot read your résumé.'],
 ]
 
-function Ai({ back, next }) {
+function Ai({ values, set, back, next }) {
   const settings = useResource('/settings')
-  const [choice, setChoice] = useState('none')
+  const choice = values.provider ?? 'none'
   const [key, setKey] = useState('')
   const [state, setState] = useState(null)
   const codex = settings.data?.providers.find((provider) => provider.name === 'codex')
@@ -306,7 +306,7 @@ function Ai({ back, next }) {
             type="button"
             role="radio"
             aria-checked={choice === name}
-            onClick={() => setChoice(name)}
+            onClick={() => set({ provider: name })}
             className={`rounded-[14px] px-4 py-3 text-left transition-colors ${choice === name ? 'bg-ink text-white' : 'bg-page hover:bg-pill'}`}
           >
             <b className="block font-semibold">{label}</b>
@@ -358,12 +358,14 @@ function Ai({ back, next }) {
   )
 }
 
-function Resume({ name, back, next }) {
+function Resume({ values, set, first, back, next }) {
+  const { name, resumeText: text = '' } = values
+  const setText = (resumeText) => set({ resumeText })
   const ai = useResource('/health').data?.llm
   const [mode, setMode] = useState(null)
-  const [text, setText] = useState('')
   const [state, setState] = useState(null)
-  const [start, setStart] = useState(null)
+  // a reload goes on with the form the editor kept as its unpublished draft
+  const [start, setStart] = useState(() => (first && localStorage.getItem(draft) ? true : null))
   const field = useRef(null)
   const ready = ai?.ready || false
   const edit = (document) => {
@@ -404,9 +406,14 @@ function Resume({ name, back, next }) {
       <>
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className={heading}>Review and publish your résumé</h1>
-          <button onClick={() => setStart(null)} className="font-semibold text-muted hover:text-ink">
-            Choose another way
-          </button>
+          <span className="flex gap-4 font-semibold text-muted">
+            <button onClick={() => setStart(null)} className="hover:text-ink">
+              Choose another way
+            </button>
+            <button onClick={next} className="hover:text-ink">
+              Skip
+            </button>
+          </span>
         </div>
         <p className="mt-2 mb-4 max-w-[70ch] text-muted">
           {state?.notice ??
@@ -503,7 +510,8 @@ function LinkedIn({ back, next }) {
 }
 
 export default function Setup({ setup, close }) {
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState(setup.progress?.step ?? 0)
+  const [failed, setFailed] = useState(false)
   const profile = setup.profile
   const [values, setValues] = useState(() => ({
     name: profile.name,
@@ -513,15 +521,36 @@ export default function Setup({ setup, close }) {
     level: setup.levels.includes(profile.level) ? profile.level : setup.levels[0],
     markets: profile.saved ? profile.markets : [],
     remote: profile.remote,
-    target: String(profile.pay.target),
-    floor: String(profile.pay.floor),
+    target: String(profile.pay.target ?? ''),
+    floor: String(profile.pay.floor ?? ''),
+    ...setup.progress?.values,
   }))
   const set = (patch) => setValues((previous) => ({ ...previous, ...patch }))
   const go = (to) => () => {
     setStep(to)
     scrollTo(0, 0)
   }
-  const props = { back: go(step - 1), next: go(step + 1) }
+  const props = { values, set, back: go(step - 1), next: go(step + 1) }
+  // one write at a time, so finishing always lands after the last progress saved
+  const tail = useRef(Promise.resolve())
+  const over = useRef(false)
+  const queue = (path, body) => (tail.current = tail.current.catch(() => {}).then(() => post(path, body)))
+  const keep = () => queue('/setup/progress', { step, values })
+  useEffect(() => {
+    if (!step || setup.demo.on) return
+    const timer = setTimeout(() => over.current || keep().catch(() => {}), 300)
+    return () => clearTimeout(timer)
+  }, [step, values])
+  function leave(write) {
+    if (setup.demo.on) return close()
+    over.current = true
+    write().then(reloadSetup).then(close, () => {
+      over.current = false
+      setFailed(true)
+    })
+  }
+  const finish = () => leave(() => queue('/setup/finish', {}))
+  const later = () => leave(setup.needed ? keep : () => queue('/setup/finish', {}))
 
   return (
     <div className="animate-rise pt-2">
@@ -532,17 +561,29 @@ export default function Setup({ setup, close }) {
           </li>
         ))}
       </ol>
-      <p className="mx-auto mb-2 max-w-[640px] text-[12px] font-medium text-muted">
-        Step {step + 1} of {steps.length}: {steps[step]}
+      <p className="mx-auto mb-2 flex max-w-[640px] justify-between gap-3 text-[12px] font-medium text-muted">
+        <span>
+          Step {step + 1} of {steps.length}: {steps[step]}
+        </span>
+        {step > 0 && step < steps.length - 1 && (
+          <button type="button" onClick={later} className="tap font-semibold hover:text-ink">
+            {setup.needed ? 'Finish later' : 'Close'}
+          </button>
+        )}
       </p>
+      {failed && (
+        <div className="mx-auto mb-3 max-w-[640px]">
+          <Notice>Couldn’t save that. Try again.</Notice>
+        </div>
+      )}
       {step === 5 ? (
-        <Resume name={values.name} {...props} />
+        <Resume first={setup.needed} {...props} />
       ) : (
         <Card className="mx-auto max-w-[640px]">
           {step === 0 && <Welcome setup={setup} next={props.next} close={close} />}
-          {step === 1 && <You values={values} set={set} {...props} />}
+          {step === 1 && <You {...props} />}
           {step === 2 && <Authorization {...props} />}
-          {step === 3 && <Roles setup={setup} values={values} set={set} {...props} />}
+          {step === 3 && <Roles setup={setup} {...props} />}
           {step === 4 && <Ai {...props} />}
           {step === 6 && <LinkedIn {...props} />}
           {step === 7 && (
@@ -553,13 +594,7 @@ export default function Setup({ setup, close }) {
                 finishes. Everything here is in Settings, and this wizard opens again from there.
               </p>
               <div className="mt-6 flex gap-3">
-                <button
-                  onClick={() => {
-                    reloadSetup()
-                    close()
-                  }}
-                  className={primary}
-                >
+                <button onClick={finish} className={primary}>
                   Go to Today
                 </button>
               </div>

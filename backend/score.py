@@ -18,7 +18,7 @@ config = dict(
                  caution=-3, cap_exempt=5, lca=dict(history=10, points=3, none=-2)),
     location=dict(max=user.most),
     freshness=dict(max=15, full_days=30, zero_days=90, unknown=4, stale_days=120, stale=-15),
-    pay=dict(max=5, unknown=3),
+    pay=dict(max=5, unknown=3, ratio=0.6),  # ratio: floor to target, when the profile gives only one of them
     connections=dict(boost=3),
     today=dict(size=10, per_company=2),
     collapse=dict(similarity=0.9, shingle=3),
@@ -40,7 +40,7 @@ read_stances = dict(offers='offered', transfer='transfer', none='denied', citize
 read_notes = dict(offers='offers sponsorship', transfer='takes H-1B transfers but files no new sponsorship',
                   none='does not sponsor visas', citizenship='requires citizenship or a clearance')
 derived = ('score', 'factors', 'sponsor', 'dol', 'similar', 'similarTo', 'referral', 'ruleScore', 'judge', 'screen', 'rank', 'requisition',
-           'connections', 'boost')
+           'connections', 'boost', 'posting')
 levels = (r'(?i:senior staff|sr\.? staff|principal|distinguished|fellow|staff|senior|sr|lead|founding|junior|associate)'
           r'|\b(?:I{1,3}|IV|V|L?[1-9])\b')
 salary = re.compile(r'(?:\$\s*)?([1-9]\d{2})(?:,(\d{3})|(\.\d+)?\s*[kK]\b|(?=\s*[–—-]\s*\$?\d{3}(?:\.\d+)?[kK]))')
@@ -250,19 +250,24 @@ def market_pay(job):
 
 
 def pay(job):
-    points = dict(config['pay'], **user.current()['pay'])
+    points, wanted = config['pay'], user.current()['pay']
+    if not (wanted['target'] or wanted['floor']):
+        return None
+    target = wanted['target'] or wanted['floor'] / points['ratio']
+    floor = points['ratio'] * target if wanted['floor'] is None else wanted['floor']
     text, city = market_pay(job)
     listed = amounts(text)
     if not listed or re.search(r'[£€]|CAD|CA\$|/\s*h|hour', text):
         return points['unknown'], 'Base pay not posted'
     low, high = min(listed), max(listed)
-    share = ((low + high) / 2 - points['floor']) / (points['target'] - points['floor'])
+    share = ((low + high) / 2 - floor) / (target - floor)
     label = f'${low / 1000:g}K' if low == high else f'${low / 1000:g}K-${high / 1000:g}K'
     return round(points['max'] * min(1, max(0, share))), f'Base {label}' + (f', {city} range' if city else '')
 
 
 def score(job, today=None, status=None):
-    """Without a sponsorship need there is no sponsor factor, and the other factors' points scale to 100."""
+    """Without a sponsorship need there is no sponsor factor, and without a pay target or floor no pay factor: the points of
+    the rest scale to 100."""
     today = today or datetime.now(timezone.utc).date()
     status = status or immigration.current()
     results = dict(role=role(job), seniority=seniority(job), sponsor=sponsor(job, status) if status['sponsored'] else None,
@@ -466,7 +471,7 @@ def rows(jobs, decisions, leads):
                    screen=job.get('screen') and {name: job['screen'][name] for name in ('fit', 'confidence', 'family', 'seniority', 'skip', 'stale')},
                    status=next((stages[name] for name in known if name in stages), decided and 'Passed'),
                    reason=decided and passed[decided],
-                   **(dict(research=True) if job.get('researchId') else {}))
+                   **(dict(research=True) if job.get('researchId') else {}), **(dict(closed=True) if job.get('researchClosed') else {}))
 
 
 def today(jobs, decisions, leads, now=None):
@@ -474,8 +479,8 @@ def today(jobs, decisions, leads, now=None):
     return pick(ranked(list(open_roles(jobs, decisions, leads, now))), jobs, now)
 
 
-def pick(queue, jobs, now):
-    """Today's roles from the ranked open roles: representatives only, a few per company."""
+def pick(queue, jobs, now, first=None):
+    """Today's roles from the ranked open roles: representatives only, a few per company. Roles the `first` scan found are not new."""
     limits = config['today']
     picked, companies = [], {}
     for job in queue:
@@ -491,5 +496,6 @@ def pick(queue, jobs, now):
         if titles.count(listing(job)) > 1:
             job['requisition'] = job.get('postingId') or job['id']
     live = [job for job in jobs if not job.get('stale')]
-    fresh = sum(datetime.fromisoformat(job['firstSeen']) >= now - timedelta(days=1) for job in live if job.get('firstSeen'))
+    since = max(now - timedelta(days=1), datetime.fromisoformat(first) if first else datetime.min.replace(tzinfo=timezone.utc))
+    fresh = sum(datetime.fromisoformat(job['firstSeen']) > since for job in live if job.get('firstSeen'))
     return dict(generated=now.isoformat(), scanned=len(live), fresh=fresh, jobs=picked)

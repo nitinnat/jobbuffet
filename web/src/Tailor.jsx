@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import AddResume from './AddResume'
 import Answers from './Answers'
 import FormAnswers from './FormAnswers'
 import Copy from './editor/Copy'
@@ -141,7 +142,10 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
   const [open, setOpen] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
 
+  const health = useResource('/health')
+  const resume = health.data?.resume ?? (health.error ? true : null)
   useEffect(() => {
+    if (!resume) return
     let current = true
     setState((previous) => ({ kit: previous.kit, failed: previous.failed, loading: true }))
     post('/kit', { id, ...choice, preview: true }).then(
@@ -149,10 +153,10 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
       (error) => current && setState(error.body?.gate ? { kit: error.body } : { error }),
     )
     return () => (current = false)
-  }, [id, choice, attempt])
+  }, [id, choice, attempt, resume])
 
   const { kit, loading, error } = state
-  const missing = error?.body?.error === 'no_master'
+  const missing = resume === false || error?.body?.error === 'no_master'
   const job = known ?? kit?.job
   const lead = kit?.job?.lead
   const applied = status === 'Applied' || Boolean(lead?.appliedAt)
@@ -209,13 +213,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
       )}
 
       {missing ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <h3 className="text-[15px] font-semibold">Add your résumé first</h3>
-          <p className="max-w-[46ch] text-muted">A tailored résumé is built from your master résumé, and there isn’t one yet.</p>
-          <a href="#resume?start=blank" onClick={onClose} className={primary}>
-            Start a blank résumé
-          </a>
-        </div>
+        <AddResume onClick={onClose} />
       ) : error ? (
         <div className="flex-1 p-6">
           <Failure what="the tailored résumé" retry={() => setAttempt((count) => count + 1)} />
@@ -240,7 +238,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                 {open ? 'Show less' : 'Show the full page'}
               </button>
               <FormAnswers />
-              <Answers id={id} />
+              {resume && <Answers id={id} />}
             </div>
           </div>
 
@@ -330,7 +328,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
         </div>
       )}
 
-      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${error ? 'hidden' : 'flex'}`}>
+      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${error || missing ? 'hidden' : 'flex'}`}>
         {file && (
           <a
             href={file}

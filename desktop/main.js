@@ -32,6 +32,8 @@ let server
 let origin
 let quitting = false
 let crashes = 0
+// how long a server may take to answer before it counts as gone
+const patience = 45_000
 // the port of a server this app did not start, most often Docker's, or null while it uses its own data
 let shared = null
 // changes when the window is pointed at another server, which ends whatever was still waiting for the last one
@@ -137,10 +139,21 @@ function stop() {
 
 const remember = (use, port = choice.port) => fs.writeFileSync(choiceFile, JSON.stringify(Object.assign(choice, { use, port })))
 
-// what /health says when it is Jobbuffet that listens on the port, and null for anything else
+// what /health says when it is Jobbuffet that listens on the port, null for anything else, and undefined while it takes its
+// time: one in the middle of a scan can need several seconds
 async function health(port) {
-  const answer = await web.fetch(`http://localhost:${port}/health`, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(4000) }).then((response) => response.json()).catch(() => null)
+  const signal = AbortSignal.timeout(4000)
+  const answer = await web.fetch(`http://localhost:${port}/health`, { redirect: 'error', cache: 'no-store', signal }).then((response) => response.json()).catch(() => null)
+  if (!answer && signal.aborted) return undefined
   return answer?.ok === true && /^[0-9a-f]{12}$/.test(answer.code) && Date.parse(answer.started) && typeof answer.llm?.ready === 'boolean' ? answer : null
+}
+
+// the same, patient with a slow one
+async function known(port) {
+  for (const deadline = Date.now() + patience; ; ) {
+    const found = await health(port)
+    if (found !== undefined || Date.now() > deadline) return found
+  }
 }
 
 // whether the app's own data holds anything of the user's; a first start alone leaves an empty database
@@ -229,9 +242,10 @@ async function join(port) {
       continue
     }
     down ||= Date.now()
-    if (screen === 'connecting' && Date.now() - down > 10_000) await show('missing')
+    const slow = found === undefined && patience
+    if (screen === 'connecting' && Date.now() - down > (slow || 10_000)) await show('missing')
     // a notice over the page and not a screen in its place, so nothing typed there is lost
-    if (!screen && !notice && Date.now() - down > 5000)
+    if (!screen && !notice && Date.now() - down > (slow || 5000))
       notice = window.webContents.insertCSS(
         `body::after{content:"Jobbuffet at localhost:${port} stopped. Waiting for it…";position:fixed;inset:0 0 auto;z-index:2147483647;padding:10px;text-align:center;font:14px system-ui;color:#26292b;background:#e2939f;pointer-events:none}`,
       )
@@ -242,7 +256,7 @@ async function join(port) {
 async function connect() {
   await show('loading')
   if (choice.use === 'shared') return join(choice.port)
-  const running = choice.use !== 'own' && (await health(choice.port))
+  const running = choice.use !== 'own' && (await known(choice.port))
   // the menu was quicker
   if (turn || screen !== 'loading') return
   if (!running) return start()
@@ -338,7 +352,7 @@ function open() {
 function permissions() {
   // whatever else listens on the port while the shared server is away is never loaded, not even by a reload
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://localhost/*'], types: ['mainFrame'] }, async ({ url }, answer) =>
-    answer({ cancel: Boolean(shared) && new URL(url).origin === origin && !(await health(shared)) }),
+    answer({ cancel: Boolean(shared) && new URL(url).origin === origin && !(await known(shared)) }),
   )
   const own = (url) => URL.canParse(url) && new URL(url).origin === origin
   const allowed = (permission, media) => permission === 'clipboard-sanitized-write' || (permission === 'media' && !media.includes('video'))

@@ -160,8 +160,13 @@ async function main() {
   report('killed the app, and its server stopped by itself')
 
   const other = await another()
+  // one too busy to answer for a while is still found, not passed over for an empty Jobbuffet
+  if (!windows) {
+    other.kill('SIGSTOP')
+    setTimeout(() => other.kill('SIGCONT'), 8000)
+  }
   const joined = await launch(async (page) => {
-    await page.getByRole('link', { name: 'The one running at localhost:8741' }).waitFor()
+    await page.getByRole('link', { name: 'The one running at localhost:8741' }).waitFor({ timeout: 60_000 })
     await page.screenshot({ path: path.join(shots, 'which.png') })
     await page.getByRole('link', { name: 'The one running at localhost:8741' }).click({ noWaitAfter: true })
     await shared(page)
@@ -180,6 +185,8 @@ async function main() {
   quit(rejoined.pid)
   await gone('quitting after it came back')
   back.kill('SIGKILL')
+  // the next check starts without a choice
+  fs.rmSync(path.join(profile, 'Jobbuffet', 'choice.json'))
   report('joined it again without asking, and it was missed and found again')
 }
 

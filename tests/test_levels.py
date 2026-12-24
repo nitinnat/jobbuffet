@@ -65,9 +65,13 @@ def level(title, description=''):
     return score.seniority(job(title, description))
 
 
-class Existing(unittest.TestCase):
-    def test_the_three_older_levels_and_a_stored_profile_score_as_before(self):
+class Case(unittest.TestCase):
+    def setUp(self):
         self.enterContext(fixtures.workdir())
+
+
+class Existing(Case):
+    def test_the_three_older_levels_and_a_stored_profile_score_as_before(self):
         demo.build(NOW)
         jobs, stored = discover.load()['jobs'], user.current()
         for name, before in BEFORE.items():
@@ -94,8 +98,9 @@ class Existing(unittest.TestCase):
             self.assertEqual(level('Staff Engineer')[1], 'Staff level, a stretch')
 
 
-class Entry(unittest.TestCase):
+class Entry(Case):
     def setUp(self):
+        super().setUp()
         self.enterContext(profile('entry'))
 
     def test_entry_titles_lead_and_higher_ones_fall_well_below(self):
@@ -149,8 +154,9 @@ class Entry(unittest.TestCase):
             self.assertLess(score.freshness(job('Software Engineer, New Grad', **old), NOW.date())[0], 0)
 
 
-class Mid(unittest.TestCase):
+class Mid(Case):
     def setUp(self):
+        super().setUp()
         self.enterContext(profile('mid'))
 
     def test_two_and_no_level_lead_senior_is_a_stretch_and_staff_is_out(self):
@@ -166,7 +172,7 @@ class Mid(unittest.TestCase):
             self.assertEqual(level(title)[0], -15, title)
 
 
-class Pipeline(unittest.TestCase):
+class Pipeline(Case):
     def test_a_scan_keeps_generic_early_titles_and_leaves_the_older_levels_alone(self):
         for title in ('Software Engineer, New Grad', 'Associate Software Engineer', 'Software Engineer I', 'Software Engineer Intern'):
             for name, kept in (('entry', True), ('mid', True), ('senior', False)):
@@ -203,7 +209,7 @@ class Pipeline(unittest.TestCase):
             self.assertIn('or a senior or higher role.', judge.questions()['fit']['criteria'][0])
 
 
-class Uncovered(unittest.TestCase):
+class Uncovered(Case):
     def test_other_work_gets_no_software_jobs(self):
         with profile('entry', 'other'):
             for title in ('Senior Software Engineer', 'Data Scientist', 'Founding Engineer', 'Registered Nurse'):

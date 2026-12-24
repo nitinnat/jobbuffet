@@ -4,6 +4,7 @@ import { useExtra, useResource } from './api'
 import FocusCard, { DeckFailure, DeckMessage, DeckSkeleton } from './FocusCard'
 import Flow from './Flow'
 import FollowUps from './FollowUps'
+import Mail, { useMail } from './Mail'
 import Plan, { Shortcuts, sprintList, usePlan } from './Plan'
 import Queue from './Queue'
 import Tailor from './Tailor'
@@ -20,6 +21,8 @@ export default function Today() {
   const leads = useResource('/leads')
   const followups = useResource('/followups')
   const metrics = useResource('/metrics')
+  const mail = useMail()
+  const [opened, setOpened] = useState(null)
   const plan = usePlan(leads, useResource('/preferences'))
   const goal = useExtra('goal')
   const [sprint, setSprint] = useState(null)
@@ -183,7 +186,7 @@ export default function Today() {
           </Button>
         </Tile>
       )}
-      <FollowUps followups={followups} leads={leads.data} title="Your move" className="mb-4" notify={notify} onChange={refresh} />
+      <FollowUps followups={followups} leads={leads.data} mail={mail} title="Your move" className="mb-4" notify={notify} onChange={refresh} onMail={setOpened} />
       <div className="grid gap-6 pt-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)]">
         <div className="min-w-0 pr-3 sm:pr-6">
           {today.loading ? (
@@ -255,6 +258,16 @@ export default function Today() {
           }}
         />
       )}
+      <Mail
+        item={opened}
+        leads={leads.data}
+        onClose={() => setOpened(null)}
+        onChange={() => {
+          mail.reload()
+          followups.reload()
+          refresh()
+        }}
+      />
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       <Toasts toasts={toasts} undoWindow={undoWindow} onUndo={undo} onClose={dismiss} onReason={reason} />
     </>

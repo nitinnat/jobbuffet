@@ -128,10 +128,10 @@ class Migrations(Folder):
         self.addCleanup(db.fields.clear)
         with mock.patch.object(db, 'migrations', [*db.migrations, added]):
             self.assertEqual((pipeline.load(), self.count('more')), ([LEAD], 0))
-            copied, = Path('backups').glob('before-migration-2-*.db')
+            copied, = Path('backups').glob(f'before-migration-{len(db.migrations)}-*.db')
             old = sqlite3.connect(copied)
             self.addCleanup(old.close)
-            self.assertEqual((old.execute('PRAGMA user_version').fetchone(), old.execute('SELECT id FROM leads').fetchall()), ((1,), [('gh-1',)]))
+            self.assertEqual((old.execute('PRAGMA user_version').fetchone(), old.execute('SELECT id FROM leads').fetchall()), ((len(db.migrations) - 1,), [('gh-1',)]))
         db.ready.clear()
         with self.assertRaisesRegex(RuntimeError, 'newer version'):
             pipeline.load()

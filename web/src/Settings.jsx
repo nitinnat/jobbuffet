@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { post, useResource } from './api'
+import Gmail from './Gmail'
 import Info from './Info'
 import LinkedInImport from './LinkedInImport'
 import Modal, { Close, input, Notice } from './Modal'
@@ -18,6 +19,7 @@ const sections = [
   ['profile', 'Profile & targets', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20.5a8 8 0 0 1 16 0'],
   ['work', 'Work authorization', 'M4 8h16v12H4ZM9 8V5h6v3M4 13h16'],
   ['ai', 'AI', 'm12 3 2 6.5L20.5 12 14 14.5 12 21l-2-6.5L3.5 12 10 9.5Z'],
+  ['email', 'Email', 'M4 6h16v12H4ZM4 7.5l8 6 8-6'],
   ['voice', 'Voice', 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3'],
   ['data', 'Data & privacy', 'M12 3 5 6v5.5c0 4.5 3 7.7 7 9.5 4-1.8 7-5 7-9.5V6Z'],
   ['advanced', 'Advanced', 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5'],
@@ -177,8 +179,8 @@ function Provider({ provider, role, signIn, desktop, test, save }) {
           Send your data
           <Info label={`what ${provider.label} receives`}>
             {provider.decides
-              ? 'Your role titles and dates, skills and work authorization line, with each posting. Also messages you paste to check and commands you type or say.'
-              : 'The fit-read profile and postings, your résumé when you ask for an edit, messages you paste to check, which it may look up on the web, and commands you type or say. Data & privacy shows the exact profile.'}
+              ? 'Your role titles and dates, skills and work authorization line, with each posting. Also messages you paste, job emails the app can’t sort, and commands you type or say.'
+              : 'The fit-read profile and postings, your résumé when you ask for an edit, messages you paste to check, which it may look up on the web, job emails the app can’t sort, and commands you type or say. Data & privacy shows the exact profile.'}
           </Info>
         </span>
         <Segmented
@@ -580,7 +582,7 @@ function Outbound() {
             What an AI provider receives
           </h2>
           <p className="mt-1 max-w-[62ch] text-muted">
-            The profile below, postings, messages you paste to check, and commands you type or say, only if you allowed that provider. A story draft also sends that line and its notes.
+            The profile below, postings, messages you paste to check, job emails the app can’t sort, and commands you type or say, only if you allowed that provider. A story draft also sends that line and its notes.
           </p>
         </div>
         <Segmented
@@ -645,6 +647,7 @@ const views = {
   ),
   work: WorkAuthorization,
   ai: Ai,
+  email: Gmail,
   voice: VoiceSettings,
   data: Privacy,
   advanced: () => (

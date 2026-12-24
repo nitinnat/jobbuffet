@@ -933,10 +933,10 @@ def replies(kind, person, title, plan, new, facts):
     return {name: dict(text=draft, gate=gate(draft, 'note', None, facts['status'])) for name, draft in found.items()}
 
 
-def read(text, sender='', subject='', received=None, now=None, kind=None, lead=None):
+def read(text, sender='', subject='', received=None, now=None, kind=None, lead=None, ask=True):
     """Reads one message and changes nothing: its kind (None when not sure), the application it is about and the step
     that fits. `received` is a datetime, an ISO time or a Date header, by default the message's own Date line or now. A
-    `kind` or `lead` (an id, '' for none) the user picked replaces the one read."""
+    `kind` or `lead` (an id, '' for none) the user picked replaces the one read. Without `ask` no provider is asked."""
     now = now or datetime.now(timezone.utc)
     pasted, body = messages.headers(messages.plain(text))
     sender, subject = sender or pasted.get('from', ''), subject or pasted.get('subject', '')
@@ -947,7 +947,7 @@ def read(text, sender='', subject='', received=None, now=None, kind=None, lead=N
     extracted, _ = extract(new)
     found = messages.classify(new, subject, sender, extracted['title']['confidence'] >= config['low_confidence'])
     by = 'you' if kind else 'rules'
-    if not kind and not found['kind'] and (kind := settled(f'{subject}\n{new}', found)):
+    if ask and not kind and not found['kind'] and (kind := settled(f'{subject}\n{new}', found)):
         by = 'ai'
     kind = kind or found['kind']
     evidence = found['evidence'].get(kind, '')

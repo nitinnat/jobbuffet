@@ -19,7 +19,7 @@ import store
 Store = namedtuple('Store', 'load files tables')
 stores = {}
 # what stays a file: secrets, the user's own copies of the shipped lists, documents, downloads and the app's folders
-staying = {'llm-settings.json', 'jobbasaur.db', 'resumes', 'uploads', 'models', 'backups', 'research', 'skill-logos',
+staying = {'llm-settings.json', 'gmail.key', 'jobbasaur.db', 'resumes', 'uploads', 'models', 'backups', 'research', 'skill-logos',
            *(path.name for path in paths.defaults.iterdir())}
 unexpected = AttributeError, KeyError, TypeError, ValueError, RecursionError, sqlite3.IntegrityError
 

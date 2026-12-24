@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { post } from './api'
 import { moment, unlogged, upcoming } from './Interviews'
+import { kinds } from './MessageStep'
 import { input } from './Modal'
-import { daysSince, rounds } from './stages'
+import { daysSince, rounds, short } from './stages'
 import { copyText, Failure } from './ui'
 import { Chip, Label, Tile } from './ui/bento'
 
@@ -52,7 +53,10 @@ const count = (number) => `${number} ${number === 1 ? 'day' : 'days'}`
 const until = (iso) => (days(iso) < 0 ? `${count(-days(iso))} overdue` : days(iso) === 0 ? 'due today' : `by ${shortDate(iso)}`)
 
 // what waits on the user, most pressing first: each move's order, whether it is due now, and how it reads
-function moves(due, leads) {
+const pressing = ['interview', 'offer', 'assessment', 'reply', 'rejection']
+const senderOf = (item) => item.sender.replace(/\s*<.*/, '').replaceAll('"', '') || item.sender.replace(/[<>]/g, '')
+
+function moves(due, leads, mail) {
   const offers = (leads ?? []).filter((lead) => lead.stage === 'Offer')
   return [
     ...upcoming(leads)
@@ -62,18 +66,36 @@ function moves(due, leads) {
       .filter((item) => !(item.kind === 'planned' && offers.some((lead) => lead.id === item.lead.id)))
       .map((item) => ({ key: `${item.lead.id}-${item.kind}-${item.person?.id}`, order: item.reply ? 1 : item.kind === 'planned' ? 3 : 6, day: item.due, now: true, kind: 'due', lead: item.lead, item })),
     ...offers.map((lead) => ({ key: `${lead.id}-offer`, order: 2, day: lead.due || '9999', now: Boolean(lead.due) && days(lead.due) <= 0, kind: 'offer', lead })),
+    ...mail.map((item) => ({ key: `mail-${item.id}`, order: pressing.includes(item.kind) ? 1.5 : 5.5, day: item.received, now: false, kind: 'mail', item })),
     ...unlogged(leads).map(({ lead, round }) => ({ key: `${round.id}-log`, order: 5, day: round.at, now: false, kind: 'log', lead, round })),
   ].sort((a, b) => a.order - b.order || a.day.localeCompare(b.day))
 }
 
-function Move({ dot, href, title, note, children, below }) {
+const cross = 'flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-page hover:text-ink disabled:opacity-50 pointer-coarse:size-11'
+
+function Cross() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <path d="m2 2 8 8m0-8-8 8" />
+    </svg>
+  )
+}
+
+function Move({ dot, href, onOpen, title, note, children, below }) {
+  const name = 'block max-w-full truncate text-left font-bold hover:underline'
   return (
     <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-2">
       <i aria-hidden="true" className={`size-2.5 flex-none rounded-full ${dot}`} />
       <span className="min-w-0 flex-1 basis-32">
-        <a href={href} className="block truncate font-bold hover:underline">
-          {title}
-        </a>
+        {onOpen ? (
+          <button type="button" onClick={onOpen} className={name}>
+            {title}
+          </button>
+        ) : (
+          <a href={href} className={name}>
+            {title}
+          </a>
+        )}
         <span className="block truncate text-meta text-muted">{note}</span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5">{children}</span>
@@ -82,11 +104,11 @@ function Move({ dot, href, title, note, children, below }) {
   )
 }
 
-export default function FollowUps({ followups, leads, title = 'Follow up', className = '', notify, onChange }) {
+export default function FollowUps({ followups, leads, mail, title = 'Follow up', className = '', notify, onChange, onMail }) {
   const [busy, setBusy] = useState({})
   const [noted, setNoted] = useState(null)
   const [all, setAll] = useState(false)
-  const list = moves(followups.data?.due ?? [], leads)
+  const list = moves(followups.data?.due ?? [], leads, mail?.data?.mail ?? [])
   const now = list.filter((move) => move.now).length
 
   function send({ lead, person, version }, route, body, failure, done) {
@@ -163,18 +185,39 @@ export default function FollowUps({ followups, leads, title = 'Follow up', class
             onClick={() => send(item, 'followup', { action: 'dismiss' }, 'dismiss the reminder for', 'Dismissed the reminder for')}
             aria-label={`Dismiss the reminder for ${item.lead.company}`}
             title="Dismiss"
-            className="flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-page hover:text-ink disabled:opacity-50 pointer-coarse:size-11"
+            className={cross}
           >
-            <svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-              <path d="m2 2 8 8m0-8-8 8" />
-            </svg>
+            <Cross />
           </button>
         )}
       </Move>
     )
   }
 
+  function dismiss(item) {
+    setBusy((all) => ({ ...all, [item.id]: true }))
+    post('/gmail/dismiss', { id: item.id })
+      .then(mail.reload, () => notify('Couldn’t dismiss that email.'))
+      .finally(() => setBusy(({ [item.id]: _, ...rest }) => rest))
+  }
+
   const rows = {
+    mail: ({ key, item }) => (
+      <Move
+        key={key}
+        dot="bg-people"
+        onOpen={() => onMail(item)}
+        title={`${item.company || senderOf(item)} · ${kinds[item.kind] ?? 'Not sure what this is'}`}
+        note={[short(item.received), item.subject || item.title].filter(Boolean).join(' · ')}
+      >
+        <button onClick={() => onMail(item)} aria-label={`Review the email from ${senderOf(item)}`} className={`${link} bg-decide text-page hover:bg-decide/85`}>
+          Review
+        </button>
+        <button disabled={busy[item.id]} onClick={() => dismiss(item)} aria-label={`Dismiss the email from ${senderOf(item)}`} title="Dismiss" className={cross}>
+          <Cross />
+        </button>
+      </Move>
+    ),
     interview: ({ key, lead, round }) => (
       <Move key={key} dot="bg-warm" href={at(lead)} title={`${lead.company} · ${rounds[round.kind]}`} note={[moment(round.at), ...round.interviewers].join(' · ')}>
         <a href={`#prep?job=${encodeURIComponent(lead.id)}`} aria-label={`Prep for the ${lead.company} ${rounds[round.kind].toLowerCase()} round`} className={`${link} bg-warm hover:brightness-95`}>
@@ -199,7 +242,8 @@ export default function FollowUps({ followups, leads, title = 'Follow up', class
     due: ({ key, item }) => due(item, key),
   }
 
-  if (!list.length && !followups.error) return null
+  const ended = mail?.data?.ended
+  if (!list.length && !followups.error && !ended) return null
   return (
     <Tile className={`flex flex-col ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
@@ -207,6 +251,14 @@ export default function FollowUps({ followups, leads, title = 'Follow up', class
         {now > 0 && <Chip tone="urgent">{now} due</Chip>}
       </div>
       {followups.error && <Failure what="follow-ups" retry={followups.retry} />}
+      {ended && (
+        <p className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-page px-3 py-2 font-medium">
+          Gmail is disconnected
+          <a href="#settings/email" className="font-bold underline underline-offset-2">
+            Reconnect
+          </a>
+        </p>
+      )}
       <ol className="-mx-2 mt-2 divide-y divide-line">{(all ? list : list.slice(0, shown)).map((move) => rows[move.kind](move))}</ol>
       {list.length > shown && (
         <button onClick={() => setAll(!all)} className="mt-1 self-start rounded-[8px] py-1.5 text-meta font-bold text-muted hover:text-ink pointer-coarse:min-h-11">

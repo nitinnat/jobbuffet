@@ -55,6 +55,7 @@ import db
 import importer
 import voice_commands
 import websearch
+import gmail
 
 scan_lock = Lock()
 tests = {}
@@ -364,9 +365,14 @@ class Dashboard(BaseHTTPRequestHandler):
         except resume.Damaged as error:
             self.send_json(dict(error='damaged_pdf', reason=str(error)), 500)
 
+    def log_request(self, code='-', size='-'):
+        if gmail.returned(self.path):
+            self.requestline = 'GET (back from Google)'  # it holds the sign-in code
+        super().log_request(code, size)
+
     def answer(self):
         if self.allowed() and (found := people.get(self.path) or pipeline.get(self.path) or prep.get(self.path) or companies.fetch(self.path) or application.get(self.path) or immigration.get(self.path)
-                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path)):
+                                  or insights.get(self.path) or editor.get(self.path, stored) or studio.get(self.path) or vet.get(self.path) or setup.get(self.path) or voice.get(self.path) or research.get(self.path) or gmail.get(self.path)):
             return self.send_json(*found)
         if self.allowed() and self.path.startswith('/resume-target/'):
             url=urlsplit(self.path)
@@ -467,6 +473,13 @@ class Dashboard(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body.encode())
             return
+        if self.allowed() and self.path == '/gmail/connect' and (location := gmail.begin(f'http://127.0.0.1:{port}')):
+            self.send_response(302)
+            self.send_header('Location', location)
+            self.send_header('Cache-Control', 'no-store')
+            return self.end_headers()
+        if self.allowed() and gmail.returned(self.path):
+            return self.send_body(gmail.page(gmail.finish(self.path)), 'text/html; charset=utf-8', 'no-store')
         if self.allowed() and self.path in web_files and web_files[self.path].is_file():
             return self.send_web()
         if self.allowed() and 'text/html' in (self.headers['Accept'] or ''):
@@ -541,7 +554,7 @@ class Dashboard(BaseHTTPRequestHandler):
             except Refused as error:
                 self.close_connection = True
                 return self.send_error(error.args[0])
-        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands) if m.route.fullmatch(self.path)), None)
+        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, gmail) if m.route.fullmatch(self.path)), None)
         if not self.allowed() or not (self.path in ('/leads','/preferences','/refresh','/document','/kit','/decision','/settings','/settings/test','/settings/codex-login','/settings/web-search','/profile') or module) or self.headers.get('Origin') != 'http://' + self.headers['Host'] or self.headers.get('Content-Type') != 'application/json':
             return self.send_error(403)
         try:
@@ -682,6 +695,7 @@ if __name__ == '__main__':
     Thread(target=warm, daemon=True, name='warm').start()
     if not demo.active():
         Thread(target=housekeeping, daemon=True, name='housekeeping').start()
+        Thread(target=gmail.watch, daemon=True, name='gmail-watch').start()
     start_scheduler(start_scan)
     judge.start(judge_pool, judge_feed)
     httpd.serve_forever()

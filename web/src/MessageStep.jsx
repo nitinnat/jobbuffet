@@ -71,7 +71,7 @@ export function KindPicker({ kind, guesses = [], disabled, onPick }) {
 }
 
 // a message that is not a pitch: what it is, the application it is about, and the one step it calls for, which runs on a click
-export default function MessageStep({ text, result, leads, loading, error, onRead, onEdit, onOpen, onClose, onDone }) {
+export default function MessageStep({ text, result, leads, loading, error, onRead, onEdit, onOpen, onClose, onDone, onDismiss }) {
   const { message } = result
   const plan = message.action
   const own = ownZone()
@@ -171,9 +171,11 @@ export default function MessageStep({ text, result, leads, loading, error, onRea
             <details className="mt-3 text-[12.5px]">
               <summary className="cursor-pointer font-medium text-muted hover:text-ink">Whole message</summary>
               <p className="mt-2 max-h-56 overflow-y-auto rounded-xl bg-page px-3 py-2.5 leading-[1.5] wrap-anywhere whitespace-pre-wrap">{text}</p>
-              <button type="button" onClick={onEdit} className="mt-2 font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink">
-                Edit message
-              </button>
+              {onEdit && (
+                <button type="button" onClick={onEdit} className="mt-2 font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink">
+                  Edit message
+                </button>
+              )}
             </details>
           </section>
 
@@ -347,6 +349,11 @@ export default function MessageStep({ text, result, leads, loading, error, onRea
               <button type="button" onClick={onClose} className={quiet}>
                 {plan ? 'Cancel' : 'Close'}
               </button>
+              {!plan && onDismiss && (
+                <button type="button" onClick={() => onDismiss().catch(() => setNotice('Couldn’t remove that. Try again.'))} className={primary}>
+                  Remove from Your move
+                </button>
+              )}
               {plan && (
                 <button type="button" disabled={!ready || saving || loading} onClick={save} className={`${primary} disabled:cursor-default disabled:opacity-50`}>
                   {saving ? 'Saving…' : again ? 'Save message' : verb}

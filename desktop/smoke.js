@@ -1,5 +1,5 @@
 // Checks an installed app: node smoke.js <executable> [--voice <16 kHz mono wav>] [--sandbox off]. On a Mac it is opened as
-// Finder would open it, so Gatekeeper has its say.
+// Finder would open it, so Gatekeeper has its say. Never run it on a computer you use: it works on the app's real data.
 const { execFileSync, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -43,14 +43,36 @@ const gone = (what) =>
     throw Error(`${error.message}; left behind:\n${processes().join('\n')}`)
   })
 
-async function launch() {
+const own = (page) => page.waitForURL(/^http:\/\/127\.0\.0\.1:/, { timeout: 120_000 })
+const shared = (page) => page.waitForURL('http://localhost:8741/**', { timeout: 60_000 })
+const running = () => fetch('http://127.0.0.1:8741/health').then((response) => response.ok, () => false)
+
+// a second Jobbuffet where Docker's would be, from the build's server folder, with data of its own
+async function another() {
+  const files = path.join(__dirname, 'dist', 'server')
+  const python = path.join(files, 'python', windows ? 'python.exe' : 'bin/python3.12')
+  const child = spawn(python, ['-E', '-s', '-B', '-X', 'utf8', path.join(files, 'backend', 'server.py')], {
+    cwd: fs.mkdtempSync(path.join(os.tmpdir(), 'jobbuffet-')),
+    env: { ...process.env, DESKTOP: '1', PORT: '8741', ALLOWED_HOSTS: 'localhost:8741,127.0.0.1:8741', WEB_ROOT: path.join(files, 'web') },
+    stdio: ['pipe', 'ignore', 'ignore'],
+  })
+  await until('another Jobbuffet', running)
+  return child
+}
+
+function quit(pid) {
+  if (windows) execFileSync('taskkill', ['/PID', String(pid)])
+  else process.kill(pid, 'SIGTERM')
+}
+
+async function launch(ready = own) {
   const began = Date.now()
   const flags = ['--remote-debugging-port=9333', '--use-fake-device-for-media-stream', ...forms.flags, ...(values.sandbox === 'off' ? ['--no-sandbox'] : [])]
   const app = mac ? spawn('open', ['-n', '-a', folder, '--args', ...flags], { stdio: 'inherit' }) : spawn(executable, flags, { stdio: 'inherit' })
   const browser = await until('the window', () => chromium.connectOverCDP('http://127.0.0.1:9333'))
   const page = await until('a page', () => browser.contexts()[0].pages()[0])
   report('window shown after', Date.now() - began, 'ms')
-  await page.waitForURL(/^http:\/\/127\.0\.0\.1:/, { timeout: 120_000 })
+  await ready(page)
   await page.getByRole('link', { name: 'Jobbuffet' }).waitFor()
   report('page ready after', Date.now() - began, 'ms')
   const pid = mac ? Number.parseInt(processes().find((line) => line.includes(`${executable} --`))) : app.pid
@@ -58,6 +80,7 @@ async function launch() {
 }
 
 async function main() {
+  if (await running()) throw Error('a Jobbuffet already runs at localhost:8741')
   fs.mkdirSync(shots, { recursive: true })
   const { pid, page, browser, origin } = await launch()
   const get = (url) => fetch(origin + url).then((response) => response.json())
@@ -124,11 +147,10 @@ async function main() {
 
   await forms.check({ page, browser, origin, get, post, until, report, shots })
 
-  const quit = Date.now()
-  if (windows) execFileSync('taskkill', ['/PID', String(pid)])
-  else process.kill(pid, 'SIGTERM')
+  const asked = Date.now()
+  quit(pid)
   await gone('a clean quit')
-  report('quit in', Date.now() - quit, 'ms, no process left')
+  report('quit in', Date.now() - asked, 'ms, no process left')
 
   const again = await launch()
   if (again.origin !== origin) throw Error('the address changed')
@@ -136,6 +158,36 @@ async function main() {
   process.kill(again.pid, 'SIGKILL')
   await gone('the server stopping after the app was killed')
   report('killed the app, and its server stopped by itself')
+
+  const other = await another()
+  // one too busy to answer for a while is still found, not passed over for an empty Jobbuffet
+  if (!windows) {
+    other.kill('SIGSTOP')
+    setTimeout(() => other.kill('SIGCONT'), 8000)
+  }
+  const joined = await launch(async (page) => {
+    await page.getByRole('link', { name: 'The one running at localhost:8741' }).waitFor({ timeout: 60_000 })
+    await page.screenshot({ path: path.join(shots, 'which.png') })
+    await page.getByRole('link', { name: 'The one running at localhost:8741' }).click({ noWaitAfter: true })
+    await shared(page)
+  })
+  await joined.page.getByRole('button', { name: 'Try with demo data' }).waitFor()
+  if (processes().some((line) => line.includes('server.py'))) throw Error('the app started a server beside the running one')
+  quit(joined.pid)
+  await gone('quitting beside another Jobbuffet')
+  if (!(await running())) throw Error('quitting stopped the other Jobbuffet')
+  report('asked once, joined the running Jobbuffet and left it running')
+  const rejoined = await launch(shared)
+  other.kill('SIGKILL')
+  await until('the notice that it stopped', () => rejoined.page.evaluate(() => getComputedStyle(document.body, '::after').content.includes('stopped')), 30)
+  const back = await another()
+  await until('the notice going', () => rejoined.page.evaluate(() => !getComputedStyle(document.body, '::after').content.includes('stopped')), 30)
+  quit(rejoined.pid)
+  await gone('quitting after it came back')
+  back.kill('SIGKILL')
+  // the next check starts without a choice
+  fs.rmSync(path.join(profile, 'Jobbuffet', 'choice.json'))
+  report('joined it again without asking, and it was missed and found again')
 }
 
 main().then(

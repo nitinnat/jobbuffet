@@ -46,6 +46,8 @@ irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1 |
 The app opens when it is done. It starts empty, takes you through a short setup and keeps everything on your computer. You need no account, no AI and no administrator password. Choose **Try with demo data** to look around first.
 
 - **Open it later** from Applications in your home folder on a Mac, or from the Start or applications menu.
+- **Use it in your browser too:** Data → Open in Browser, while the app is open.
+- **Already running it with Docker?** The app opens that one, with the same data. [How it chooses](docs/desktop.md#one-jobbuffet-with-docker-or-a-browser).
 - **Update it** by running the same line again. Your data stays.
 - **Remove it**, or read about the warnings if you download it in a browser instead: [docs/desktop.md](docs/desktop.md#installing-without-paid-signing).
 

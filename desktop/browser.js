@@ -214,5 +214,5 @@ module.exports = function browser({ window, origin, unsaved }) {
     if (!senderFrame || senderFrame !== window().webContents.mainFrame || senderFrame.origin !== origin() || !Object.hasOwn(actions, action)) throw Error('refused')
     return actions[action](value)
   })
-  return { close: () => actions.close(true) }
+  return { close: () => actions.close(true), open: () => form !== null }
 }

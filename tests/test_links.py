@@ -206,6 +206,12 @@ class Feed(Store):
         self.assertLessEqual(linked, {job['id'] for job in score.today(copy.deepcopy(POSTINGS), {}, [], NOW)['jobs']})
         self.assertFalse(linked & {job['id'] for job in score.today(copy.deepcopy(POSTINGS), {}, leads, NOW)['jobs']})
 
+    def test_a_lead_says_whether_its_posting_is_live(self):
+        own = [dict(POSTINGS[2]), lead('hand', 'Contoso', 'Engineer', 'https://contoso.example.com/1'), lead('bare', 'Contoso', 'Engineer', '')]
+        self.assertEqual([row['posting'] for row in links.scored(own, self.jobs, NOW.date())], ['live', 'unchecked', None])
+        gone = [dict(job, stale=True) for job in self.jobs]
+        self.assertEqual(links.scored([dict(POSTINGS[2])], gone, NOW.date())[0]['posting'], 'closed')
+
     def test_a_linked_lead_scores_as_its_posting(self):
         leads = links.scored(list(self.leads().values()), self.jobs, NOW.date())
         rows = {row['id']: row['score'] for row in score.rows(score.feed(copy.deepcopy(POSTINGS), {}, leads, NOW), {}, leads)}

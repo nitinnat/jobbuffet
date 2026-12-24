@@ -63,7 +63,7 @@ def points(item, name):
 
 class Pinned(unittest.TestCase):
     def test_scores(self):
-        for item, expected in [(AGENT_PLATFORM, 100), (OLD_BACKEND, 41), (ANDROID, 63), (GENOMICS, 64), (AGENTS, 77),
+        for item, expected in [(AGENT_PLATFORM, 98), (OLD_BACKEND, 41), (ANDROID, 60), (GENOMICS, 64), (AGENTS, 76),
                                (DATA_PLATFORM, 40)]:
             total, factors = score.score(item, TODAY)
             self.assertEqual(total, expected, item['title'])
@@ -116,13 +116,13 @@ class RoleFamily(unittest.TestCase):
     def test_other_domain_word_does_not_demote_a_backed_core_title(self):
         for title in ['Machine Learning Engineer, Enterprise Brain', 'Staff Software Engineer, Agentic Analytics']:
             self.assertEqual(points(job(title), 'Role family'), 5, title)
-            self.assertEqual(points(job(title, description=EVIDENCE), 'Role family'), 30, title)
+            self.assertEqual(points(job(title, description=EVIDENCE), 'Role family'), 28, title)
         self.assertEqual(points(job('Frontend Engineer, Agents', description=EVIDENCE), 'Role family'), 5)
 
     def test_research_engineer_on_agent_systems_drops_one_tier_when_backed(self):
         for title in ['Research Engineer, Agentic Systems', 'Staff Research Engineer, Multi-Agent Scaling']:
             self.assertEqual(points(job(title), 'Role family'), 10, title)
-            self.assertEqual(points(job(title, description=EVIDENCE), 'Role family'), 22, title)
+            self.assertEqual(points(job(title, description=EVIDENCE), 'Role family'), 20, title)
 
     def test_developer_relations_posting_is_not_core(self):
         text = EVIDENCE + ' Technical writing is a core part of the job, alongside developer relations.'
@@ -130,14 +130,19 @@ class RoleFamily(unittest.TestCase):
 
     def test_description_adds_within_cap(self):
         self.assertEqual(points(job('Applied AI Engineer', description='Build agents and evals for agents.'), 'Role family'), 25)
-        self.assertEqual(points(job('Applied AI Engineer', description=EVIDENCE), 'Role family'), 30)
-        self.assertEqual(points(job('Software Engineer, Inference Platform', description=EVIDENCE), 'Role family'), 22)
+        self.assertEqual(points(job('Applied AI Engineer', description=EVIDENCE), 'Role family'), 28)
+        self.assertEqual(points(job('Software Engineer, Inference Platform', description=EVIDENCE), 'Role family'), 20)
         self.assertEqual(points(job('Senior Backend Engineer', description=EVIDENCE), 'Role family'), 5)
+
+    def test_strong_postings_do_not_all_reach_the_cap(self):
+        scores = [score.score(dict(AGENT_PLATFORM, description='Build agents. ' * count, posted=posted), TODAY)[0]
+                  for count, posted in ((40, '2026-12-15'), (20, '2026-12-15'), (10, '2026-12-15'), (10, '2026-12-01'), (10, '2026-11-20'))]
+        self.assertEqual(scores, [100, 99, 98, 97, 96])
 
     def test_core_title_needs_a_posting_that_backs_it(self):
         finance = 'Own the financial planning platform, dashboards and close cycles for the finance team. ' * 15
         self.assertEqual(points(job('AI Engineer', description=finance), 'Role family'), 16)
-        self.assertEqual(points(job('AI Engineer', description=finance + EVIDENCE), 'Role family'), 30)
+        self.assertEqual(points(job('AI Engineer', description=finance + EVIDENCE), 'Role family'), 28)
 
     def test_supply_chain_halves(self):
         self.assertEqual(points(job('Applied AI Engineer, Supply Chain'), 'Role family'), 12)
@@ -266,8 +271,8 @@ class Others(unittest.TestCase):
         self.assertEqual(score.location(job('AI Engineer', location='Remote', cities=['Remote'], description=hybrid))[0], 2)
         self.assertEqual(score.location(job('AI Engineer', cities=['Seattle', 'Bay Area', 'Boston']))[1], 'Seattle, Bay Area or Boston')
 
-    def test_freshness_decays_to_zero_at_90_days_and_goes_negative_after_120(self):
-        for posted, expected in [('2026-12-15', 15), ('2026-11-15', 15), ('2026-10-16', 8), ('2026-09-16', 0),
+    def test_freshness_loses_a_point_every_ten_days_then_decays_to_zero_at_90_and_goes_negative_after_120(self):
+        for posted, expected in [('2026-12-15', 15), ('2026-12-06', 15), ('2026-12-05', 14), ('2026-11-15', 12), ('2026-10-16', 8), ('2026-09-16', 0),
                                  ('2026-08-17', 0), ('2026-08-16', -15), ('2025-01-01', -15), ('', 4)]:
             self.assertEqual(points(job('AI Engineer', posted=posted), 'Freshness'), expected, posted)
         self.assertEqual(score.freshness(job('AI Engineer'), TODAY)[1], 'Posted 1 day ago')
@@ -508,7 +513,7 @@ class Collapse(unittest.TestCase):
         self.assertEqual([(row['id'], row['similar'], row['similarTo']) for row in rows],
                          [('c1', 2, None), ('c5', 0, None), ('c4', 0, None), ('o1', 0, None), ('c2', 0, 'c1'), ('c3', 0, 'c1')])
         again = score.ranked([row for row in rows if row['id'] != 'c1'])
-        self.assertEqual([(row['id'], row['similar'], row['similarTo']) for row in again][::4], [('c2', 1, None), ('c3', 0, 'c2')])
+        self.assertEqual([(row['id'], row['similar'], row['similarTo']) for row in again if row['id'] in ('c2', 'c3')], [('c2', 1, None), ('c3', 0, 'c2')])
 
     def test_today_takes_one_per_group_and_the_next_when_it_is_passed(self):
         picked = score.today(self.jobs, {}, [], NOW)['jobs']

@@ -10,14 +10,14 @@ import sponsors
 import user
 
 config = dict(
-    role=dict(max=30, core=24, adjacent=16, ml=10, general=5, far=0, evidence=6, mentions_per_point=2, corroboration=3,
+    role=dict(max=30, core=24, adjacent=16, ml=10, general=5, far=0, evidence=(2, 4, 6, 8, 16, 32), corroboration=3,
               strong_corroboration=8),
     seniority=dict(max=20, full=20, unlevelled=16, stretch=12, mid=10, far_stretch=6, junior=4, distinguished=5, management=0,
                    senior_years=5, stretch_years=10),
     sponsor=dict(max=20, strong=20, some=14, thin=9, unknown=6, none=0, transfer=5, offered=3, conditional=0, doubt=-5, denied=-5,
                  caution=-3, cap_exempt=5, lca=dict(history=10, points=3, none=-2)),
     location=dict(max=user.most),
-    freshness=dict(max=15, full_days=30, zero_days=90, unknown=4, stale_days=120, stale=-15),
+    freshness=dict(max=15, full_days=30, zero_days=90, point_days=10, unknown=4, stale_days=120, stale=-15),
     pay=dict(max=5, unknown=3, ratio=0.6),  # ratio: floor to target, when the profile gives only one of them
     connections=dict(boost=3),
     today=dict(size=10, per_company=2),
@@ -87,8 +87,9 @@ def role(job):
         tier = 'adjacent'
         reason += said['thin']
     score = points[tier]
-    if tier in ('core', 'adjacent', 'ml') and mentions >= points['mentions_per_point']:
-        score += min(points['evidence'], mentions // points['mentions_per_point'])
+    if tier in ('core', 'adjacent', 'ml') and mentions >= points['evidence'][0]:
+        # one point at each count: the last two are far apart, so strong postings still differ
+        score += sum(mentions >= least for least in points['evidence'])
         reason += '; posting covers ' + ', '.join(sorted(filter(hits.get, hits), key=hits.get, reverse=True)[:3])
     avoided = found(roles['avoidTitle'], title) or len(re.findall(roles['avoidText'], text, re.I)) > 1 and found(roles['avoidText'], text)
     if avoided:
@@ -230,7 +231,8 @@ def freshness(job, today):
     if days > points['stale_days']:
         return points['stale'], f'Posted {days} days ago: likely evergreen or filled'
     span = points['zero_days'] - points['full_days']
-    score = round(points['max'] * min(1, max(0, (points['zero_days'] - days) / span)))
+    # even a recent posting loses a point every few days, so the top of the list is not one long tie
+    score = min(points['max'] - max(0, days) // points['point_days'], round(points['max'] * max(0, (points['zero_days'] - days) / span)))
     return score, 'Posted today' if days <= 0 else f"Posted {days} day{'s' * (days > 1)} ago"
 
 

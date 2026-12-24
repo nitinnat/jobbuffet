@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { get, post, reloadImmigration, useImmigration, useResource } from './api'
+import { get, post, reloadExtras, reloadImmigration, useImmigration, useResource } from './api'
 import { input } from './Modal'
 import { AutoInput, FieldError, Status, useQueue } from './Saved'
 import { Row } from './Targets'
-import { Failure } from './ui'
+import { Failure, Segmented } from './ui'
 import { Tile } from './ui/bento'
 
 const messages = {
@@ -132,6 +132,21 @@ export function WorkAuthorization() {
   )
 }
 
+function Switch({ name, preferences }) {
+  const extras = preferences.data.extras ?? []
+  return (
+    <Segmented
+      label={name}
+      value={extras.includes(name)}
+      options={[
+        [true, 'On'],
+        [false, 'Off'],
+      ]}
+      onChange={(on) => preferences.save({ extras: on ? [...extras, name] : extras.filter((other) => other !== name) }).then(reloadExtras, () => {})}
+    />
+  )
+}
+
 export function Routine() {
   const preferences = usePreferences()
   if (!preferences.data) return <Loading what="your routine" retry={preferences.retry} error={preferences.error} />
@@ -140,9 +155,12 @@ export function Routine() {
     <Tile aria-labelledby="routine-title">
       <Heading id="routine-title" title="Routine" />
       <div className="mt-3">
-        <Row label="Applications a day">
-          <AutoInput label="Daily application goal" value={stored.goal ?? 5} format={String} parse={whole} save={(goal) => preferences.save({ goal })} inputMode="numeric" className="max-w-24 tabular-nums" />
+        <Row label="Daily goal and apply sprint">
+          <Switch name="goal" preferences={preferences} />
         </Row>
+        {stored.extras?.includes('goal') && <Row label="Applications a day">
+          <AutoInput label="Daily application goal" value={stored.goal ?? 5} format={String} parse={whole} save={(goal) => preferences.save({ goal })} inputMode="numeric" className="max-w-24 tabular-nums" />
+        </Row>}
         <Row label="Days before a follow-up" hint="With no reply after this many days you get a reminder, and a second one at twice that.">
           <AutoInput label="Days before a follow-up" value={stored.followUpDays ?? 7} format={String} parse={whole} save={(followUpDays) => preferences.save({ followUpDays })} inputMode="numeric" className="max-w-24 tabular-nums" />
         </Row>
@@ -156,6 +174,9 @@ export function Routine() {
             placeholder="e.g. State University, Tech Institute"
             maxLength={500}
           />
+        </Row>
+        <Row label="Market tab">
+          <Switch name="market" preferences={preferences} />
         </Row>
       </div>
     </Tile>

@@ -97,7 +97,7 @@ Jobbuffet is a job-search app you run on your own computer. It scans over 200 pu
     </td>
     <td valign="top">
       <img src="docs/screenshots/market.png" alt="Market: where the roles are, what they pay and skills in demand"><br>
-      <b>Market insights.</b> Where your roles are, what they pay, which skills they ask for, and what a salary is worth after tax and local prices.
+      <b>Market insights, if you want them.</b> Where your roles are, what they pay, which skills they ask for, and what a salary is worth after tax and local prices. Switch the tab on in Settings.
     </td>
   </tr>
 </table>

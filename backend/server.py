@@ -161,12 +161,13 @@ def tailor(job, **options):
     return pdf,info
 
 
-preference_fields = ('schools', 'answers', 'goal', 'followUpDays', 'immigration', 'secContact', *visa.fields)
+preference_fields = ('schools', 'answers', 'goal', 'followUpDays', 'extras', 'immigration', 'secContact', *visa.fields)
+extras = {'goal', 'market'}
 
 
 def preferences(item):
     """The fields something reads: schools for referrals, the daily application goal, the days before a follow-up, the
-    immigration status, the visa dates and the contact SEC lookups send. Markets and the pay floor live in the profile."""
+    extras switched on, the immigration status, the visa dates and the contact SEC lookups send. Markets and the pay floor live in the profile."""
     item = {key: value for key, value in item.items() if key in ('version', *preference_fields)}
     visa.clean(item, datetime.now(timezone.utc))
     if 'immigration' in item:
@@ -177,6 +178,8 @@ def preferences(item):
         item['answers'] = application.clean(item['answers'])
     if 'goal' in item and not (type(item['goal']) is int and 1 <= item['goal'] <= 30):
         raise ValueError('goal must be a whole number from 1 to 30')
+    if 'extras' in item and not (isinstance(item['extras'], list) and all(isinstance(name, str) for name in item['extras']) and set(item['extras']) <= extras):
+        raise ValueError('extras must be from ' + ', '.join(sorted(extras)))
     if 'secContact' in item:
         if not (isinstance(item['secContact'], str) and re.fullmatch(r'(?:[ -~]{0,150}\S+@\S+\.\w+[ -~]{0,50})?', item['secContact'].strip())):
             raise ValueError('secContact must be a name and an email address')

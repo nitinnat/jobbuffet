@@ -432,6 +432,7 @@ export default function Pipeline() {
   const modal = find(open) || find(applying) || find(tailoring) || adding || triaging
   const tab = mobileStage ?? active.find((stage) => summary.stages[stage]) ?? 'Saved'
   const openRole = (lead) => (lead.link?.live ? (location.hash = `#role/${encodeURIComponent(lead.link.id)}`) : setOpen(lead.id))
+  const goal = preferences.data?.extras?.includes('goal')
   const weekGoal = (preferences.data?.goal ?? 5) * 5
   const stats = metrics.data
 
@@ -554,11 +555,10 @@ export default function Pipeline() {
         </Tile>
         <Tile tone="progress">
           <Label as="h2">Applied this week</Label>
-          <BigNumber value={summary.week.applied} unit={`/${weekGoal}`} size="md" className="mt-2" />
+          <BigNumber value={summary.week.applied} unit={goal ? `/${weekGoal}` : undefined} size="md" className="mt-2" />
         </Tile>
       </div>
       <FollowUps
-        hideEmpty
         className="mt-3"
         followups={{ data: followups, reload: load }}
         notify={(error) => setNotice({ id: Date.now(), error })}

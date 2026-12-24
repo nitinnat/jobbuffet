@@ -165,6 +165,9 @@ class Facts(unittest.TestCase):
     resume_text = '\n'.join([rag, sound, 'Staff Engineer  /  Billing Systems', 'Northwind Analytics', 'Senior Engineer, Example Utility',
                              'Mar 2022 – Present', '<b>Languages:</b> Python, SQL', 'Cut cost 40K a year.'])
 
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+
     def found(self, kind, before, after, instruction='Make it stronger'):
         return [issue.split('"')[1] for issue in editor.invented(after, kind, before, self.resume_text, instruction)]
 

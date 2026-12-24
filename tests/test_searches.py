@@ -6,6 +6,7 @@ from unittest import mock
 
 import demo
 import discover
+import fixtures
 import score
 import searches
 import test_integrity

@@ -259,8 +259,8 @@ def on_board(job):
 
 
 def same_role(a, b):
-    first, second = a.get('description') or '', b.get('description') or ''
-    return first == second or SequenceMatcher(None, first, second, autojunk=False).ratio() >= .8
+    """By words: by letters, two long texts take a second to compare."""
+    return SequenceMatcher(None, (a.get('description') or '').split(), (b.get('description') or '').split(), autojunk=False).ratio() >= .8
 
 
 def dedupe(jobs):

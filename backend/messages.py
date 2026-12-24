@@ -389,7 +389,6 @@ def slots(text, subject, today, moving=False):
                 unsure = True
             elif away.search(line[:token[1]]) or until.search(line[:token[1]]):
                 skip.add(token)
-        used = set()
         for index, token in enumerate(row):
             kind, start, end, value = token
             if kind == 'date' and token not in skip:
@@ -411,10 +410,7 @@ def slots(text, subject, today, moving=False):
                     continue
                 if value is None:
                     unsure = True
-                used.add(target)
                 found.append([on, value, near, line])
-        if spots and day in used:
-            found = [slot for slot in found if slot[1] or slot[0] != day[3]] if any(slot[0] == day[3] and slot[1] for slot in found) else found
     only = everywhere.pop() if len(everywhere) == 1 else None
     rows = []
     for on, time, near, line in found:

@@ -20,7 +20,8 @@ reference = json.loads(paths.config('insights-reference.json').read_text())
 route = re.compile(r'/insights/calculate')
 bands = [(85, '85+'), (70, '70-84'), (50, '50-69'), (0, 'Under 50')]
 levels = [('Principal', r'principal|senior staff|sr\.? staff|distinguished'), ('Staff', r'\bstaff\b'),
-          ('Senior', r'\bsenior\b|\bsr\b|\blead\b|founding|technical staff')]
+          ('Senior', r'\bsenior\b|\bsr\b|\blead\b|founding|technical staff'),
+          ('Mid', r'\bII\b|\bmid-?level\b'), ('Entry', r'new[- ]?grad|early[- ]career|entry[- ]level|\bjunior\b|\bassociate\b|\bintern(?:ship)?\b|\bI\b')]
 config = dict(strong=70, family=16, top=40, learn=8, employers=6, companies=10)
 offer_fields = ('base', 'bonus', 'equity', 'years', 'signOn')
 move_fields = ('current', 'offered', 'spending', 'cost')

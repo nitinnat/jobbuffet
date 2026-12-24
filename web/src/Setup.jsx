@@ -48,8 +48,9 @@ function Welcome({ setup, next, close }) {
     <>
       <h1 className={heading}>{setup.profile.saved ? 'Run setup again' : 'Set up Jobbuffet'}</h1>
       <p className="mt-2 max-w-[58ch] text-muted">
-        A few questions decide which roles reach your queue and how your résumé is tailored: the roles and places you want, your pay
-        target, your work authorization and your résumé. Everything stays on this computer, and you can change any of it later in Settings.
+        A few questions decide which software, data and ML roles reach your queue and how your résumé is tailored: the roles and places you
+        want, your pay target, your work authorization and your résumé. Everything stays on this computer, and you can change any of it later
+        in Settings.
       </p>
       {setup.profile.saved && (
         <p className="mt-3 max-w-[58ch] text-[12px] text-muted">
@@ -152,6 +153,8 @@ function Roles({ setup, values, set, back, next }) {
   const [state, setState] = useState(null)
   const [city, setCity] = useState('')
   const track = setup.tracks.find((item) => item.key === values.track)
+  const uncovered = values.track === 'other'
+  const [opening, setOpening] = useState(false)
   const toggle = (list, item) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item])
   const addCity = () => {
     if (city.trim() && !values.markets.includes(city.trim())) set({ markets: [...values.markets, city.trim()] })
@@ -195,24 +198,47 @@ function Roles({ setup, values, set, back, next }) {
           </button>
         ))}
       </div>
+      {uncovered ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Notice>Only software, data and ML roles are covered today.</Notice>
+          {setup.needed && (
+            <button
+              type="button"
+              disabled={opening}
+              onClick={() => {
+                setOpening(true)
+                switchDemo(true)
+              }}
+              className={`${quiet} disabled:opacity-50`}
+            >
+              {opening ? 'Opening the demo…' : 'Look at the demo'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="mt-5 font-medium">
+            Role families <span className="font-normal text-muted">each one you pick gets its own tailored résumé</span>
+          </p>
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {track.targets.map((target) => (
+              <label key={target.key} className="flex items-baseline gap-2.5 rounded-xl bg-page px-3 py-2">
+                <input
+                  type="checkbox"
+                  checked={values.targets.includes(target.key)}
+                  onChange={() => set({ targets: toggle(values.targets, target.key) })}
+                />
+                <span>
+                  <b className="font-semibold">{target.name}</b> <span className="text-muted">{target.detail}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
       <p className="mt-5 font-medium">
-        Role families <span className="font-normal text-muted">each one you pick gets its own tailored résumé</span>
+        Level {!values.level && <span className="font-normal text-muted">pick one</span>}
       </p>
-      <div className="mt-1.5 flex flex-col gap-1.5">
-        {track.targets.map((target) => (
-          <label key={target.key} className="flex items-baseline gap-2.5 rounded-xl bg-page px-3 py-2">
-            <input
-              type="checkbox"
-              checked={values.targets.includes(target.key)}
-              onChange={() => set({ targets: toggle(values.targets, target.key) })}
-            />
-            <span>
-              <b className="font-semibold">{target.name}</b> <span className="text-muted">{target.detail}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      <p className="mt-5 font-medium">Level</p>
       <div className="mt-1.5">
         <Segmented
           label="Level"
@@ -262,7 +288,13 @@ function Roles({ setup, values, set, back, next }) {
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      <Footer back={back} next={save} busy={state?.busy} disabled={!values.targets.length || (!values.remote && !values.markets.length)} />
+      <Footer
+        back={back}
+        next={save}
+        label={uncovered ? 'Continue anyway' : undefined}
+        busy={state?.busy}
+        disabled={!values.targets.length || !values.level || (!values.remote && !values.markets.length)}
+      />
     </form>
   )
 }
@@ -543,7 +575,7 @@ export default function Setup({ setup, close }) {
     github: profile.github,
     track: setup.tracks[0].key,
     targets: setup.tracks[0].targets.map((target) => target.key),
-    level: setup.levels.includes(profile.level) ? profile.level : setup.levels[0],
+    level: profile.saved && setup.levels.includes(profile.level) ? profile.level : '',
     markets: profile.saved ? profile.markets : [],
     remote: profile.remote,
     target: String(profile.pay.target ?? ''),

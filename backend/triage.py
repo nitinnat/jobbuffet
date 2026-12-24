@@ -488,10 +488,10 @@ def recommend(values, sure, raised, joined, facts, text=''):
         elif points:
             note('good' if points >= score.config['role']['adjacent'] else 'unknown', reason)
         points, reason = score.seniority(dict(title=title))
-        if points <= score.config['seniority']['far_stretch'] and 'People-management title' not in said():
+        if points <= score.scale()['far_stretch'] and 'People-management title' not in said():
             note('bad', reason, "the level isn't what I'm looking for", blocks)
-        elif points > score.config['seniority']['far_stretch']:
-            note('good' if points == score.config['seniority']['full'] else 'unknown', reason)
+        elif points > score.scale()['far_stretch']:
+            note('good' if points == score.scale()['full'] else 'unknown', reason)
     else:
         note('unknown', 'The message names no role', into=asks)
     offered = values['sponsorship'] == 'Offered'

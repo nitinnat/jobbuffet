@@ -89,7 +89,7 @@ class Cascade(Jev):
         self.assertEqual(([item['title'] for item in kept], [item['title'] for item in excluded]), ([MANAGER['title']], [LEAD['title'], SALES['title']]))
         self.assertEqual(kept[0]['rescued'], ['People-management title'])
         self.assertEqual(score.seniority(kept[0]), (score.config['seniority']['full'], 'Rescued by Jev: its title was excluded, but it reads '
-                                                    'as a senior IC engineering role (90%)'))
+                                                    'as an IC engineering role at senior or staff level (90%)'))
         self.assertEqual([item['id'] for item in score.unclaimed(score.rate(kept, NOW.date()), {}, [], NOW)], [MANAGER['id']])
         self.fill('cascade_reads', {})
         self.jev.answer = reads(level=0.75)
@@ -97,7 +97,7 @@ class Cascade(Jev):
 
     def test_an_unlevelled_title_is_only_ever_lifted(self):
         base = score.seniority(UNLEVELLED)
-        self.assertEqual(base, (score.config['seniority']['unlevelled'], 'No level in the title, open to senior engineers'))
+        self.assertEqual(base, (score.config['seniority']['unlevelled'], 'No level in the title, open to senior or staff engineers'))
         self.jev.answer = reads(level=0.95)
         found, _ = self.review(UNLEVELLED)
         self.assertEqual(score.seniority(found[0]), (score.config['seniority']['full'],

@@ -111,6 +111,7 @@ async function main() {
   for (const name of ['Work authorization', 'The roles you want', 'AI provider', 'Your résumé']) {
     await press('Continue')
     await step(name)
+    if (name === 'The roles you want') await press('Entry')
   }
   await press('Skip for now')
   await step('Your LinkedIn network')

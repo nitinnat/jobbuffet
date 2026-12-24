@@ -12,7 +12,7 @@ import user
 from jev_client import choice, noul
 
 # Jev's second opinion on the scan's regex decisions. It never excludes a role: it reads the visa stance of a posting the
-# rules found silent, and it can keep a role the rules excluded on its title alone, or lift an unlevelled title to senior
+# rules found silent, and it can keep a role the rules excluded on its title alone, or lift an unlevelled title to the user's level
 VERSION = 'cascade-v1'
 config = dict(workers=4, chars=4000, keep_days=120, sure=0.8, rescue=0.8)
 stances = dict(
@@ -45,7 +45,7 @@ def asks(job, status):
     if (eligible or rescuable) and not eligibility.sponsorship(body)[0] and (said := eligibility.visa_sentences(body)):
         wanted['stance'], state['visa_sentences'] = questions['stance'], said
     # the level the rules read off the title, or off the years a posting asks for, stands; Jev reads only a posting that states neither
-    if rescuable or eligible and score.seniority(job)[0] == score.config['seniority']['unlevelled'] and not score.asked_years(job):
+    if rescuable or eligible and score.seniority(job)[0] == score.scale()['unlevelled'] and not score.asked_years(job):
         company, title, location, posting = judge.posting(job)
         wanted['level'] = questions['level']
         state.update(title=title, target_level=user.level(), posting=' '.join(posting.split())[:config['chars']])

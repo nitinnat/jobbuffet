@@ -26,6 +26,8 @@ The server is Python standard library (`backend/server.py` and one module per fe
 
 ## Tests
 
+`scripts/check.sh` runs everything CI runs, on your own computer. Run it before you open a pull request.
+
 Unit tests run in the image with the network off; LLM and Jev providers are faked, and fixtures use the fictional persona in `backend/fixtures/persona/`.
 
 ```sh

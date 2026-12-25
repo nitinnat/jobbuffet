@@ -164,7 +164,8 @@ class Publish(Editing):
 
 class Facts(unittest.TestCase):
     resume_text = '\n'.join([rag, sound, 'Staff Engineer  /  Billing Systems', 'Northwind Analytics', 'Senior Engineer, Example Utility',
-                             'Mar 2022 – Present', '<b>Languages:</b> Python, SQL', 'Cut cost 40K a year.'])
+                             'Mar 2022 – Present', '<b>Languages:</b> Python, SQL', 'Cut cost 40K a year.',
+                             'Cut lookups from 45 minutes to 12.', 'Worked on Python search. It cut lookups from 45 minutes to 12.'])
 
     def setUp(self):
         self.enterContext(fixtures.workdir())
@@ -185,6 +186,10 @@ class Facts(unittest.TestCase):
             ('experience bullet', sound, sound.replace('Cut invoice run time', 'Halved invoice run time'), ['halved']),
             ('experience bullet', sound, sound.replace('by partitioning', 'by a third by partitioning'), ['a third']),
             ('experience bullet', sound, sound + ' Saved 18% of regressions.', ['18%']),
+            ('experience bullet', rag, 'Built Boeing search: chunking, hybrid retrieval and reranking over 10,000 documents.', ['Boeing']),
+            ('experience bullet', rag, 'Red Hat search: chunking and reranking over 10,000 documents.', ['Red Hat']),
+            ('experience bullet', 'Cut lookups from 45 minutes to 12.', 'Cut lookups from 45 minutes to 12 weeks.', ['12 weeks']),
+            ('summary', 'Engineer for billing.', 'Engineer for billing over 11,000 documents.', ['11,000']),
             ('experience role', 'Senior Engineer, Example Utility', 'Staff Engineer, Example Utility', ['Staff']),
             ('experience role', 'Senior Engineer, Example Utility', 'Senior Engineer / tech lead, Example Utility', ['tech', 'lead']),
             ('experience employer', 'Northwind Analytics', 'Bluefin Payments', ['Bluefin', 'Payments']),
@@ -202,9 +207,20 @@ class Facts(unittest.TestCase):
             ('experience role', 'Senior Engineer, Example Utility', 'Example Utility  /  Senior Engineer'),
             ('contact', '+1 555-010-0199', '+1 (555) 010-0199'),
             ('date', 'Mar 2022 – Present', 'Mar 2022 to Present'),
+            ('experience bullet', rag, rag.replace('Owned', 'Rebuilt')),
+            ('experience bullet', rag, rag.replace('Owned', 'Co-developed')),
+            ('experience bullet', 'Worked on Python search. It cut lookups from 45 minutes to 12.', 'Wrote Python search, cutting lookups from 45 minutes to 12 minutes.'),
+            ('summary', 'Engineer for billing.', 'Engineer for billing. Owned search over 10,000 documents.'),
         ]
         for kind, before, after in cases:
             self.assertEqual(self.found(kind, before, after), [], after)
+
+    def test_a_bigger_part_in_the_work_is_pointed_out(self):
+        doc = dict(name='A', headline='', contact=[], summary='', sections=[dict(title='EXPERIENCE', blocks=[
+            dict(kind='paragraph', text='Helped the data team move 60 jobs to Airflow.', date='', bullet=True)])])
+        for after, asks in (('Led the move of 60 data team jobs to Airflow.', True), ('Contributed to moving 60 data team jobs to Airflow.', False)):
+            change, = editor.review(doc, [dict(op='rewrite', line='0.0', text=after, lines=[], after='')], 'Fix it')
+            self.assertEqual(('check' in change, change['issues']), (asks, []), after)
 
     def test_the_instruction_counts_as_a_source(self):
         self.assertEqual(self.found('experience bullet', rag, 'Owned RAG on Kafka and langchain across 12 regions.',

@@ -21,7 +21,12 @@ shapes = {'draft': dict(document=dict), 'edit': dict(document=dict, instruction=
 saves = (('base', 'restore'), ('base', 'reset'), ('base', 'label', 'document'))
 fields = dict(base=int, restore=int, reset=bool, label=str, document=dict, requestId=(str, type(None)))
 word = re.compile(r"[A-Za-z][A-Za-z0-9+#.&']*[A-Za-z0-9+#]|[A-Za-z]")
-verb = re.compile(r'[A-Z][a-z]+ed')
+# a sentence's opening verb is capitalised but no name
+verb = re.compile(r'(?:^|(?<=[.!?;:] ))(?=[A-Z][a-z-]+\b)(?=(?:co-?|re)?(?:[a-z]{3,}ed|used|built|led|wrote|ran|cut|made|set|won|grew|drove|kept|held|took|gave|brought|taught|'
+                  r'chose|found|oversaw|sped|shrank|spoke|sold|began)\b)\w', re.I)
+# a small part in the work, and the words that still say so
+minor = re.compile(r'\b(?:work(?:ed|ing) on|help(?:ed|ing)|assist(?:ed|ing)|participat(?:ed|ing)|contribut(?:ed|ing)|support(?:ed|ing)|involved in|part of|co-?\w+ed|'
+                   r'joined|collaborat(?:ed|ing)|partnered)\b', re.I)
 glue = {'and', 'or', 'of', 'the', 'a', 'an', 'in', 'for', 'at', 'to', 'on', 'with'}
 # lines whose facts are their own: a title, a date or an employer can only be reworded from what that line already says
 own = {'role', 'date', 'employer', 'headline', 'contact'}
@@ -60,6 +65,9 @@ weakest, oldest and repeated lines first and keep the strongest results.
 - Never add a number, employer, job title, date, school, degree or technology that is not already in the résumé or the \
 instruction, also when you merge lines. Rewording is allowed; new facts are not. If the instruction needs a fact you do \
 not have, leave that line alone and say so in the note.
+- Never make the person's part bigger than the line says. "Worked on", "helped", "assisted" and "participated in" do not \
+become "built", "led", "managed" or "guided": say what the line shows they did themselves, or "Contributed to", \
+"Supported" or "Joined".
 - Keep the <b>...</b> bold markup where it marks the same claim. Use no other markup.
 - Bullets start with a past-tense verb, state what was built or changed and the result, and stay under 240 characters.
 - No filler: no "seamless", "leverage", "utilize", "robust", "cutting-edge", "passionate", "spearheaded", "responsible \
@@ -123,22 +131,28 @@ def draft(item, copy=None):
 
 def invented(text, kind, before, resume_text, instruction):
     """What a proposed line states that the résumé and the instruction do not. A title, date, employer, headline or contact
-    line may only reuse its own words; a bullet, the summary or a skills row keeps its own numbers and may only name what
-    the résumé or the instruction names, through the shared claims gate. A bullet may open with an -ed verb it did not
-    use before, and catalogued employers count in any case."""
+    line may only reuse its own words; a bullet or a skills row keeps its own numbers, the summary may use any the résumé
+    states, and all may only name what the résumé or the instruction names, through the shared claims gate. A sentence may
+    open with a verb it did not use before, and catalogued employers count in any case."""
     plain, before = quality.plain(text), quality.plain(before)
     if kind.split()[-1] in own:
         mine = {term.lower() for term in word.findall(f'{before} {instruction}')} | set(claims.figure.findall(f'{before} {instruction}'))
         line = [term for term in [*word.findall(plain), *claims.figure.findall(plain)] if term.lower() not in mine | glue]
     else:
         quantity = lambda found: claims.figure.fullmatch(found) or claims.spelled.fullmatch(found)
-        stated = set(quality.number.findall(f'{before} {instruction}'))
+        own_words = quality.plain(resume_text) if kind == 'summary' else before
+        stated = set(quality.number.findall(f'{own_words} {instruction}'))
         line = [found for found in quality.number.findall(plain) if found not in stated]
-        line += [found for found in claims.unsupported(plain, [before, instruction]) if quantity(found)]
-    openers = {sentence.split()[0] for sentence in re.split(r'(?<=[.!?;:])\s+', plain) if sentence.split()}
+        line += [found for found in claims.unsupported(plain, [own_words, instruction]) if quantity(found)]
     sources = f'{quality.plain(resume_text)}\n{instruction}'
-    named = [found for found in claims.unsupported(plain, [sources]) if not claims.figure.fullmatch(found)
-             and not claims.spelled.fullmatch(found) and not (found in openers and verb.fullmatch(found))]
+    said = claims.quantities(before)
+
+    def implied(found):
+        # "from 45 minutes to 12" also says "12 minutes"
+        amounts = claims.quantities(found)
+        return amounts and all((value, '') in said and unit in {other for _, other in said} for value, unit in amounts)
+    named = [found for found in claims.unsupported(verb.sub(lambda first: first[0].lower(), plain), [sources])
+             if not claims.figure.fullmatch(found) and not claims.spelled.fullmatch(found) and not implied(found)]
     known = employers + [source['name'] for source in discover.listed() if source.get('name')]
     named += [name for name in known if kit.says(name, plain.lower()) and not kit.says(name, sources.lower())]
     return ([f'Adds "{term}", which is not in this line or your instruction' for term in dict.fromkeys(line)]
@@ -263,6 +277,8 @@ def review(doc, proposed, instruction, old=None, target=None):
         return issues
 
     def add(op, at, before, after, issues, **more):
+        if op in ('rewrite', 'merge') and after and not issues and (part := minor.search(quality.plain(before))) and not minor.search(quality.plain(after)):
+            more['check'] = f'It said “{part[0]}”. Is this still what you did?'
         found.append(dict(op=op, line=at, kind=current[at][0] if at in current else 'line', before=before, after=after, issues=issues, **more))
 
     def removed(at):

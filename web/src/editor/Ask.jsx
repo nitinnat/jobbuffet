@@ -86,6 +86,7 @@ function Change({ change, doc, onAccept, onReject }) {
       {change.state === 'open' && (
         <Issues issues={stale ? ['This line was edited after the proposal, so it can’t be applied'] : change.issues} />
       )}
+      {change.state === 'open' && !stale && change.check && <p className="mt-2 text-[12.5px] font-medium text-amber-900">{change.check}</p>}
     </li>
   )
 }

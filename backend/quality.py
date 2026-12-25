@@ -124,6 +124,12 @@ def wording(text, bullet=False):
     return found
 
 
+def worse(before, after, bullet):
+    """What the rules refuse in a reworded line: filler always, and a bad shape only when the line did not have it before."""
+    had = {found.split(':')[0] for found in wording(before, bullet)}
+    return [found for found in wording(after, bullet) if found.startswith('Banned') or found.split(':')[0] not in had]
+
+
 def message(text, kind, sources=None, status=None):
     """The wording gate for a note to a person. `kind` picks the limits: a reply to a recruiter, a referral request or
     an answer on an application form. A reply must state what the immigration status needs, when it needs anything."""

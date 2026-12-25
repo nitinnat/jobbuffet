@@ -41,8 +41,10 @@ schema = dict(
                             lines=dict(type='array', items=dict(type='string')), after=dict(type='string')),
             required=['op', 'line', 'text', 'lines', 'after'], additionalProperties=False)),
         note=dict(type='string'),
+        pages=dict(type='string', enum=['any', 'one', 'two']),
+        fix_wording=dict(type='boolean'),
     ),
-    required=['changes', 'note'],
+    required=['changes', 'note', 'pages', 'fix_wording'],
     additionalProperties=False,
 )
 system = """You edit one person's résumé at their request. You receive the résumé as lines (id, kind, text) and the owner's \
@@ -59,6 +61,11 @@ with its bullets. A bullet stays under its own role, or goes to a section that h
 to reword it. A new line must state what the instruction says.
 
 Rules:
+- Say in `pages` how many pages the instruction wants the résumé to fit: `one` or `two` when it is about length in any way (too long, \
+shorter, trim it, fit it), with the number of pages chosen now unless it names another, and `any` when it is not. Say in `fix_wording` whether \
+it asks to fix weak wording or the problems shown in general. Judge by what the person means, in any words or language.
+- What you are told about the page and the problems is background. Act on it only when the instruction is about it. When the \
+app fits the résumé by its layout, take nothing out for length: tighten wording at most.
 - Change what the instruction asks for and nothing else. When it asks for less text, choose the changes yourself: cut the \
 weakest, oldest and repeated lines first and keep the strongest results.
 - Never remove a role, employer, degree, date or contact detail unless the instruction names it.
@@ -73,12 +80,6 @@ become "built", "led", "managed" or "guided": say what the line shows they did t
 - No filler: no "seamless", "leverage", "utilize", "robust", "cutting-edge", "passionate", "spearheaded", "responsible \
 for", "worked on", "helped", "various", "etc." and no team sizes.
 - One operation per line. A line may also move."""
-# what a request is about decides what it is told: the page, the suggestions, the lines left out of the document
-about_page = re.compile(r'\bpages?\b|\bfits?\b(?! for)|squeez|overflow|'
-                        r'\b(?:short|trim|cut|condens|tighten)\w*\b.{0,40}\b(?:everything|whole|all|résumé|resume|cv)\b', re.I)
-about_wording = re.compile(r'\b(?:problems?|issues?|suggestions?|warnings?|errors?)\b', re.I)
-about_left_out = re.compile(r'\b(?:add|back|restore|bring|include|missing|again|fill)\b', re.I)
-asks_pages = {1: re.compile(r'\b(?:one|single|1)[ -]page', re.I), 2: re.compile(r'\b(?:two|2)[ -]pages?|\bsecond page', re.I)}
 # "the 19 problems" is not a figure the résumé may now state
 counted = re.compile(r'\b\d+\s+(?:\w+\s+)?(?:problems?|issues?|suggestions?|lines?|rows?|pages?|bullets?|words?|characters?)\b', re.I)
 # one request makes at most this many calls, each inside the daily limits: a second and third only while the page is over
@@ -135,6 +136,13 @@ def invented(text, kind, before, resume_text, instruction):
     states, and all may only name what the résumé or the instruction names, through the shared claims gate. A sentence may
     open with a verb it did not use before, and catalogued employers count in any case."""
     plain, before = quality.plain(text), quality.plain(before)
+    said, says = claims.quantities(before), {unit for _, unit in claims.quantities(plain)}
+
+    def implied(found):
+        # "from 45 minutes to 12" may also be told as "from 45 to 12 minutes"
+        amounts = claims.quantities(found)
+        return amounts and all((value, '') in said and unit in {other for _, other in said} or not unit and any(
+            (value, other) in said for other in says - {''}) for value, unit in amounts)
     if kind.split()[-1] in own:
         mine = {term.lower() for term in word.findall(f'{before} {instruction}')} | set(claims.figure.findall(f'{before} {instruction}'))
         line = [term for term in [*word.findall(plain), *claims.figure.findall(plain)] if term.lower() not in mine | glue]
@@ -143,14 +151,8 @@ def invented(text, kind, before, resume_text, instruction):
         own_words = quality.plain(resume_text) if kind == 'summary' else before
         stated = set(quality.number.findall(f'{own_words} {instruction}'))
         line = [found for found in quality.number.findall(plain) if found not in stated]
-        line += [found for found in claims.unsupported(plain, [own_words, instruction]) if quantity(found)]
+        line += [found for found in claims.unsupported(plain, [own_words, instruction]) if quantity(found) and not implied(found)]
     sources = f'{quality.plain(resume_text)}\n{instruction}'
-    said = claims.quantities(before)
-
-    def implied(found):
-        # "from 45 minutes to 12" also says "12 minutes"
-        amounts = claims.quantities(found)
-        return amounts and all((value, '') in said and unit in {other for _, other in said} for value, unit in amounts)
     named = [found for found in claims.unsupported(verb.sub(lambda first: first[0].lower(), plain), [sources])
              if not claims.figure.fullmatch(found) and not claims.spelled.fullmatch(found) and not implied(found)]
     known = employers + [source['name'] for source in discover.listed() if source.get('name')]
@@ -268,7 +270,7 @@ def review(doc, proposed, instruction, old=None, target=None):
     within = lambda at: at in current and at not in taken and (not target or at in target)
 
     def reworded(kind, before, after, bullet):
-        issues = invented(after, kind, before, resume_text, facts) + quality.wording(after, bullet) + resume.markup(after)
+        issues = invented(after, kind, before, resume_text, facts) + quality.worse(before, after, bullet) + resume.markup(after)
         issues += lost(kind, before, after, instruction)
         if not after:
             issues.append('Empties the line')
@@ -398,8 +400,26 @@ def squash(text):
     return fence.sub('(', re.sub(r'[^\S ]+', ' ', text))
 
 
-def briefing(doc, instruction, old, pages, target):
-    """What the model is shown: the lines, and what bears on this request."""
+def page_fact(doc, pages):
+    """How the résumé stands to this many pages, for the model."""
+    name = resume.counts[pages]
+    try:
+        if not resume.measured(resume.laid(doc, pages=pages))['over']:
+            return f'Page: the résumé fits on {name} as it is.'
+        tight = resume.measured(resume.laid(doc, pages=pages, tight=len(resume.looks) - 1))
+    except ValueError:
+        return f'Page: whether the résumé fits on {name} is not known.'
+    if not tight['over']:
+        return f'Page: the app fits the résumé on {name} by tightening the layout. Cut nothing for space.'
+    rows = ' '.join(f'{at}={count}' for at, count in tight['line'].items() if at[0].isdigit() and not at.endswith('.date') or at == 'summary')
+    return (f'Page: even in the tightest layout, which the app sets by itself, the résumé runs {tight["over"]} rows past {name}. To fit it there, '
+            f'free at least {tight["over"]} rows by removing, merging and shortening lines. A row holds about 115 characters, and shortening '
+            f'helps only when a line then takes fewer rows. Rows each line takes: {rows}')
+
+
+def briefing(doc, instruction, old, target):
+    """What the model is shown: the lines, how they stand to the page, and the problems the person sees. The model judges
+    which of it the request is about, since people ask in their own words and languages."""
     listed = '\n'.join('\t'.join(map(squash, line)) for line in lines(doc))
     found = [f'Résumé lines:\n<resume>\n{listed}\n</resume>']
     if old:
@@ -407,19 +427,8 @@ def briefing(doc, instruction, old, pages, target):
             f' with its {len(entry["blocks"]) - 1} lines' if len(entry['blocks']) > 1 else f' (goes under {entry["under"]})' if entry['under'] else '')
                 for at, entry in old.items() for block in entry['blocks'][:1]]
         found.append('Lines of the published résumé that this one leaves out:\n<left-out>\n' + '\n'.join(rows) + '\n</left-out>')
-    if pages:
-        try:
-            tight = resume.measured(resume.laid(doc, pages=pages, tight=len(resume.looks) - 1))
-        except ValueError:
-            tight = None
-        if tight and tight['over']:
-            rows = ' '.join(f'{at}={count}' for at, count in tight['line'].items() if at[0].isdigit() and not at.endswith('.date') or at == 'summary')
-            found.append(f'Page: even in the tightest layout, which the app sets by itself, the résumé runs {tight["over"]} rows past '
-                         f'{resume.counts[pages]}. Free at least {tight["over"]} rows by removing, merging and shortening lines. A row holds about 115 '
-                         f'characters, and shortening helps only when a line then takes fewer rows. Rows each line takes: {rows}')
-        elif tight:
-            found.append(f'Page: the app fits the résumé on {resume.counts[pages]} by tightening the layout. Cut nothing for space.')
-    if about_wording.search(instruction) and (rows := quality.suggestions(doc) + resume.problems(doc)):
+    found += [page_fact(doc, pages) for pages in range(resume.layout(doc)['pages'], resume.most_pages + 1)]
+    if rows := quality.suggestions(doc) + resume.problems(doc):
         found.append('Problems shown to the person, by line:\n<resume>\n' + '\n'.join(f'{row["at"]}\t{squash(row["text"])}' for row in rows) + '\n</resume>')
     if target:
         found.append(f'Change only these lines: {", ".join(target)}')
@@ -434,12 +443,8 @@ def edit(item):
     if not isinstance(instruction, str) or not 0 < len(instruction.strip()) <= instruction_limit:
         raise ValueError('instruction')
     target = item.get('lines')
-    pages = None
-    if about_page.search(instruction) and not target:
-        pages = next((count for count, pattern in asks_pages.items() if pattern.search(instruction)), resume.layout(doc)['pages'])
-    wording = bool(about_wording.search(instruction)) and not target
-    old = left_out(doc) if about_left_out.search(instruction) else {}
-    user, again, best = briefing(doc, instruction, old, pages, target), '', None
+    old = left_out(doc)
+    user, again, best = briefing(doc, instruction, old, target), '', None
     for turn in range(rounds):
         try:
             found = llm.ask(system, user + again, schema, 'resume-edit')
@@ -451,6 +456,7 @@ def edit(item):
             refused = bool(error.failures) and all(reason == llm.not_allowed for _, reason in error.failures)
             return dict(reason=str(error), allowed=not refused), 503
         changes = review(doc, found['data']['changes'], instruction, old, target)
+        pages, wording = (0, False) if target else (dict(any=0, one=1, two=2)[found['data']['pages']], found['data']['fix_wording'])
         if pages:
             changes = set_in(doc, changes, pages)
         result = outcome(doc, changes)

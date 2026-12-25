@@ -189,6 +189,7 @@ class Facts(unittest.TestCase):
             ('experience bullet', rag, 'Built Boeing search: chunking, hybrid retrieval and reranking over 10,000 documents.', ['Boeing']),
             ('experience bullet', rag, 'Red Hat search: chunking and reranking over 10,000 documents.', ['Red Hat']),
             ('experience bullet', 'Cut lookups from 45 minutes to 12.', 'Cut lookups from 45 minutes to 12 weeks.', ['12 weeks']),
+            ('experience bullet', 'Cut lookups from 45 minutes to 12.', 'Cut lookups from 45 to 12.', ['45']),
             ('summary', 'Engineer for billing.', 'Engineer for billing over 11,000 documents.', ['11,000']),
             ('experience role', 'Senior Engineer, Example Utility', 'Staff Engineer, Example Utility', ['Staff']),
             ('experience role', 'Senior Engineer, Example Utility', 'Senior Engineer / tech lead, Example Utility', ['tech', 'lead']),
@@ -210,6 +211,7 @@ class Facts(unittest.TestCase):
             ('experience bullet', rag, rag.replace('Owned', 'Rebuilt')),
             ('experience bullet', rag, rag.replace('Owned', 'Co-developed')),
             ('experience bullet', 'Worked on Python search. It cut lookups from 45 minutes to 12.', 'Wrote Python search, cutting lookups from 45 minutes to 12 minutes.'),
+            ('experience bullet', 'Cut lookups from 45 minutes to 12.', 'Cut lookups from 45 to 12 minutes.'),
             ('summary', 'Engineer for billing.', 'Engineer for billing. Owned search over 10,000 documents.'),
         ]
         for kind, before, after in cases:
@@ -271,14 +273,14 @@ class Ask(Editing):
         self.assertEqual(body['system'][0]['text'], editor.system)
         sent = body['messages'][0]['content']
         self.assertEqual(sent, 'Résumé lines:\n<resume>\n' + '\n'.join('\t'.join(line) for line in editor.lines(resume.clean(master())))
-                         + '\n</resume>\n\nInstruction:\nMake the RAG bullet stronger')
+                         + '\n</resume>\n\nPage: the résumé fits on one page as it is.\n\nPage: the résumé fits on two pages as it is.\n\nInstruction:\nMake the RAG bullet stronger')
         self.assertIn('0.0.date\tdate\t2020 – 2024', sent)
         self.assertNotIn('mailto:', sent)
         self.assertNotIn('Ada Example', sent)
         self.assertNotIn('Secret', sent)
 
     def test_unknown_lines_unchanged_lines_and_gate_failures(self):
-        self.fake.script.append(json.dumps(dict(note='n', changes=[
+        self.fake.script.append(json.dumps(dict(note='n', pages='any', fix_wording=False, changes=[
             canned.change('rewrite', '9.9', 'Anything'), canned.change('rewrite', 'summary', master()['summary']),
             canned.change('rewrite', '0.3', 'Moved meter ingestion to a queue that seamlessly bills late readings.'),
             canned.change('rewrite', 'headline', '<b>Staff Engineer')])))

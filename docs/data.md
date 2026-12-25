@@ -30,7 +30,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Company reports | `reports` |
 | Résumé | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
 | Job boards | document `sources`: `added` boards and the ones turned `off` (id prefixes), over the shipped list or your `sources.json`. The feed keeps the postings of a board that is off, unseen |
-| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from) |
+| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
 | Research (imported from its files) | `research_jobs`, `community_notes`; not shown yet: `research_sources`, `research_updates`, `feedback`, `opportunity_evidence` |
 
 ## Résumé PDFs
@@ -41,6 +41,8 @@ A row of `pdfs` names a file in `resumes/` and holds its SHA-256. `resume.keepin
 - `<hash>.pdf` is the résumé sent with one application. `lead_events.resumePdf` on its `applied` event names it, and `lead_resumes` holds its file name, target and master version and the posting as it was. Undoing the application or deleting the role deletes it, unless something else refers to it.
 
 Versions of a target's or a role's own edits are rows of `resume_layers`; their PDFs are rendered when asked for.
+
+A document may have a `layout`: `pages`, 1 or 2, and `tight`, a step of `resume.looks` from 0 to the tightest (9 pt text, 0.44 in side margins). Without one it is drawn on one page at step 0, exactly as before layouts existed; `tests/fakes/golden.json` holds the hashes that prove it, so never change step 0. A layer keeps a layout only once that copy was given its own.
 
 ## Importing
 

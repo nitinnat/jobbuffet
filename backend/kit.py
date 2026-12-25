@@ -237,10 +237,19 @@ def coverage(text, doc, cut=False):
     return dict(source=source, cut=bool(cut), items=items)
 
 
-def gate(violations, lines=None):
+def compared(text, before, after):
+    """The must-haves covered by a copy before and after an edit, as [covered, checked], and the ones that changed."""
+    rows = [[item for item in coverage(text, doc)['items'] if item['kind'] == 'required'] for doc in (before, after)]
+    covered = [{item['text'] for item in items if item['status'] == 'covered'} for items in rows]
+    count = [[len(found), sum(item['status'] != 'unchecked' for item in items)] for found, items in zip(covered, rows)]
+    return dict(before=count[0], after=count[1], lost=sorted(covered[0] - covered[1]), gained=sorted(covered[1] - covered[0])) if any(rows) else None
+
+
+def gate(violations, **found):
+    """Whether a text passes, and for a résumé the lines behind its violations and its suggestions."""
     violations = list(dict.fromkeys(violations))
     return dict(passed=not violations, violations=violations,
-                **({} if lines is None else dict(lines=[dict(line=found['line'], text=found['text']) for found in lines])))
+                **{name: [dict(line=row['line'], text=row['text']) for row in rows] for name, rows in found.items()})
 
 
 def pages(pdf):
@@ -251,20 +260,20 @@ def pages(pdf):
 def library():
     latest = resume.latest()
     entry = resume.read(latest)
-    located = quality.located(entry['document'])
     items = [dict(key='master', name='Master résumé', detail=entry['label'], version=latest, created=entry['created'], fileName=user.file_stem('Resume') + '.pdf',
-                  pages=pages(resume.pdf(latest)), gate=gate([v['text'] for v in located], located))]
+                  pages=pages(resume.pdf(latest)), gate=gate([], lines=[], suggestions=quality.suggestions(entry['document'])))]
     for key, profile in profiles.items():
-        item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], None
+        suggestions = []
+        item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], []
         for length, field in (('short', 'pages'), ('long', 'longPages')):
             try:
                 pdf, info = tailor(dict(title=profile['name'], target=key, length=length), latest)
                 item[field], item['edits'] = pages(pdf), info['edits']
                 found += info['gate']['violations']
-                lines = lines or info['gate']['lines']
+                lines, suggestions = info['gate']['lines'], info['gate']['suggestions']
             except ValueError as error:
                 found.append(str(error))
-        items.append(dict(item, gate=gate(found, lines)))
+        items.append(dict(item, gate=gate(found, lines=lines, suggestions=suggestions)))
     return items
 
 
@@ -344,9 +353,9 @@ def compose(job, version=None, edited=None, layer=None):
 
     def fits():
         try:
-            return resume.render(doc)
+            return resume.draw(doc)[1] >= 0
         except ValueError:
-            return None
+            return False
 
     rows = sections.get('TECHNICAL SKILLS', [])
     if job.get('description') or job.get('notes'):
@@ -379,6 +388,9 @@ def compose(job, version=None, edited=None, layer=None):
         if not fits():
             dropped.append(block)
     experience[:] = arrange(dropped)
+    # a master set tight can overflow by the lines a target's own headline and summary add; only then is it set tighter
+    if 'layout' in doc and not fits():
+        doc = resume.tightened(doc)
     doc, edits = layers.over(doc, target, job.get('id'), edited, layer)
     experience = next((s['blocks'] for s in doc['sections'] if s['title']=='EXPERIENCE'), [])
     stories = sorted((quality.plain(b['text']) for b in experience if b.get('bullet')),key=score,reverse=True)
@@ -393,12 +405,20 @@ def compose(job, version=None, edited=None, layer=None):
     if manager and not ic:
         question='How would you set engineering priorities, coach the team and decide what work to own personally?'
     scope = 'Individual contributor' if ic else 'People management indicated' if manager else 'Team scope unconfirmed'
-    return doc, dict(selected=selected, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
+    return doc, dict(selected=selected, master=sources, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
                      project=project['name'] if featured and any(s['title']==featured['title'] for s in doc['sections']) else None,
                      info=dict(target=target,targetName=profile['name'],targetReason=reason,scope=scope,version=latest,
                                matches=matches,targets=targets,stories=stories[:2],question=question,
                                edits=dict(number=edits['entry']['number'] if edits['entry'] else 0,
                                           conflicts=len(edits['conflicts']))))
+
+
+def flaws(doc, made):
+    """What keeps a tailored copy from being used: a claim its sources do not hold, and wording the rules refuse in a line
+    the app wrote. A line of the master or one the person edited only gets suggestions."""
+    base = [quality.bag(text) for text in quality.strings(made['edits']['base'])]
+    edited = [text for text in quality.strings(doc) if quality.bag(text) not in base]
+    return quality.located(doc, made['sources']) + quality.written(doc, made['master'] + edited)
 
 
 def tailor(job, version=None):
@@ -408,7 +428,7 @@ def tailor(job, version=None):
         raise ValueError('Unknown résumé length')
     posting = job.get('description') or ''
     cut = job.get('descriptionCut', 5990 <= len(posting) <= 6000)
-    located = quality.located(doc,made['sources'])
+    located = flaws(doc, made)
     violations = [v['text'] for v in located]
     pdf, whole = resume.render(doc), doc
     if length == 'long' and made['selected']:
@@ -418,7 +438,8 @@ def tailor(job, version=None):
         pdf = with_projects(pdf,doc['name'],made['selected'])
     return pdf,dict(made['info'],project=portfolio[made['selected'][0]]['name'] if length=='long' and made['selected'] else made['project'],length=length,
                     fileName=file_name(doc['name'],job.get('company'),job['title']),document=whole,
-                    headline=doc['headline'],summary=doc['summary'],gate=gate(violations,located),
+                    headline=doc['headline'],summary=doc['summary'],
+                    gate=gate(violations,lines=located,suggestions=[found for found in quality.suggestions(doc) if found not in located]),
                     coverage=coverage(posting,doc,cut))
 
 

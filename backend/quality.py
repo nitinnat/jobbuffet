@@ -1,6 +1,9 @@
 import re
 from decimal import Decimal
 
+import db
+import store
+
 filler = [
     r'seamless(?:ly)?', r'without manual intervention', r'in a timely manner', r'day-to-day', r'as needed',
     r'a (?:wide )?(?:variety|range) of', r'various', r'and more\b(?! than)', r'\betc\b',
@@ -187,12 +190,48 @@ def line(doc, at):
     return key + '.date' * at.endswith('.date') if key else at
 
 
-def located(doc, sources=None):
-    found = [dict(at=at, text=violation) for at, text, bullet in lines(doc) for violation in wording(text, bullet)]
-    if sources is not None:
-        found += [dict(fact, text=f'{fact["text"]} ({fact["where"]}: "{fact["quote"]}")') for fact in facts(doc, sources)]
-    return [dict(found, line=line(doc, found['at'])) for found in found]
+def located(doc, sources):
+    """What a tailored copy claims that its sources do not say. Only these stop a download; wording never does."""
+    return [dict(fact, text=f'{fact["text"]} ({fact["where"]}: "{fact["quote"]}")', line=line(doc, fact['at'])) for fact in facts(doc, sources)]
 
 
-def check(doc, sources=None):
+def advice(doc):
+    """The wording and bullet-shape rules a document breaks, line by line: suggestions for the person's own text, and a
+    gate for text the app writes."""
+    return [dict(at=at, text=violation, line=line(doc, at)) for at, text, bullet in lines(doc) for violation in wording(text, bullet)]
+
+
+def check(doc, sources):
     return [violation['text'] for violation in located(doc, sources)]
+
+
+def bag(text):
+    return sorted(re.findall(r'[^\s,]+', plain(text)))
+
+
+def written(doc, own):
+    """The suggestions about lines the app wrote: those the person's own texts do not hold. A skills row in another order is
+    still theirs."""
+    theirs = [bag(text) for text in own]
+    texts = {at: text for at, text, _ in lines(doc)}
+    return [found for found in advice(doc) if bag(texts[found['at']]) not in theirs]
+
+
+kept = 500
+
+
+def dismissed():
+    return db.document('dismissed-suggestions', [])
+
+
+def suggestions(doc):
+    """What could read better in a document and was not dismissed."""
+    gone = set(dismissed())
+    return [found for found in advice(doc) if found['text'] not in gone]
+
+
+@store.locked
+def dismiss(text, gone):
+    """A suggestion quotes the words it is about, so a dismissed one comes back once they change."""
+    found = [other for other in dismissed() if other != text]
+    db.put_document('dismissed-suggestions', ([*found, text] if gone else found)[-kept:])

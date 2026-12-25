@@ -11,8 +11,8 @@ import Versions from './Versions'
 import Editor from './editor/Editor'
 import { Resume as Import } from './Setup'
 
-const lengths = [
-  ['one-page', 'One page'],
+const lengths = (item) => [
+  ['one-page', item.pages > 1 ? 'Two pages' : 'One page'],
   ['with-projects', 'With projects'],
 ]
 const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
@@ -22,7 +22,7 @@ const lineLink = (item, violation) => {
   return found && `#resume?edit=${item.key}&line=${encodeURIComponent(found.line)}`
 }
 const images = (item, length) =>
-  item.key === 'master' ? get('/document').then((master) => [master.image]) : get(`${source(item, length)}&preview=1`)
+  item.key === 'master' ? get('/document').then((master) => master.images) : get(`${source(item, length)}&preview=1`)
 const pages = (count) => `${count} ${count === 1 ? 'page' : 'pages'}`
 const issues = (gate) => `${gate.violations.length} ${gate.violations.length === 1 ? 'problem' : 'problems'} to fix`
 // the targets' tiles take the bento colours in turn, as on the phone mockup
@@ -54,7 +54,7 @@ function Preview({ item, onClose }) {
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-5 py-3.5">
           <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{item.name}</h2>
           <div className="order-last flex w-full items-center justify-between gap-3 sm:order-none sm:w-auto">
-            {item.key !== 'master' && <Segmented label="Length" value={length} options={lengths} onChange={setLength} />}
+            {item.key !== 'master' && <Segmented label="Length" value={length} options={lengths(item)} onChange={setLength} />}
             {item.gate.passed && (
               <a href={source(item, length)} download className={button('primary')}>
                 Download
@@ -146,7 +146,7 @@ function Item({ item, marked, onPreview, onEdit }) {
       <div className="mt-auto pt-4 max-sm:pt-3">
         <div className="flex flex-wrap items-center gap-2 border-t border-tile-line pt-3.5 max-sm:pt-3">
           <span className="mr-auto text-[12px] text-muted tabular-nums">
-            {item.pages ? `One page: ${pages(item.pages)}${item.longPages ? ` · With projects: ${pages(item.longPages)}` : ''}` : 'Not rendered'}
+            {item.pages ? `${lengths(item)[0][1]}: ${pages(item.pages)}${item.longPages ? ` · With projects: ${pages(item.longPages)}` : ''}` : 'Not rendered'}
           </span>
           <Button variant="quiet" onClick={onPreview} className="sm:hidden">
             Preview
@@ -160,7 +160,7 @@ function Item({ item, marked, onPreview, onEdit }) {
             <Label as="span" className="mr-auto">
               Download
             </Label>
-            {lengths.map(([length, label]) => (
+            {lengths(item).map(([length, label]) => (
               <a key={length} href={source(item, length)} download aria-label={`Download ${item.name}, ${label.toLowerCase()}`} className={button('quiet')}>
                 {label}
               </a>
@@ -189,7 +189,7 @@ function Overview({ library, editing, onEdit }) {
     <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:flex lg:gap-3">
       <Tile tone="decide" className="col-span-2 flex flex-col sm:col-span-3 lg:w-[34%] lg:flex-none">
         <Label as="h2">Master · v{master.version}</Label>
-        <p className="mt-2 text-heading leading-tight font-black tracking-[-0.03em]">{master.gate.passed ? 'Passes every check ✓' : issues(master.gate)}</p>
+        <p className="mt-2 text-heading leading-tight font-black tracking-[-0.03em]">{!master.gate.passed ? issues(master.gate) : master.gate.suggestions.length ? `${master.gate.suggestions.length} ${master.gate.suggestions.length === 1 ? 'suggestion' : 'suggestions'}` : 'Passes every check ✓'}</p>
         <p className="mt-1 text-[#c8c8c2]">
           Published {short(master.created)} · {pages(master.pages)}
         </p>

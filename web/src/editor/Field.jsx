@@ -18,7 +18,28 @@ export function Issues({ id, issues }) {
   )
 }
 
-export default function Field({ name, value, label, onChange, bold, issues, changed, marked, unsure, onSeen, onEnter, onKeyDown, placeholder, className = '', inline }) {
+const advice = (hint) => short(hint).replace(/^Banned/, 'Weak')
+
+// how a line could read better; it never stops a publish, and each can be dismissed
+export function Hints({ id, hints, onDismiss }) {
+  return (
+    hints?.length > 0 && (
+      <ul id={id} className="mt-1 space-y-0.5 text-[12px] text-muted">
+        {hints.map((hint) => (
+          <li key={hint} className="flex items-baseline gap-1.5">
+            <i className="relative -top-px size-1.5 flex-none rounded-full bg-muted/50" />
+            {advice(hint)}
+            <button type="button" onClick={() => onDismiss(hint)} aria-label={`Dismiss: ${advice(hint)}`} className="tap font-semibold underline decoration-pill underline-offset-2 hover:text-ink">
+              Dismiss
+            </button>
+          </li>
+        ))}
+      </ul>
+    )
+  )
+}
+
+export default function Field({ name, value, label, onChange, bold, issues, hints, changed, marked, unsure, onSeen, onEnter, onKeyDown, placeholder, className = '', inline }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     if (toMarkup(ref.current) !== value) ref.current.innerHTML = toHtml(value)
@@ -34,7 +55,7 @@ export default function Field({ name, value, label, onChange, bold, issues, chan
       tabIndex={0}
       aria-label={label}
       aria-invalid={issues?.length > 0 || undefined}
-      aria-describedby={issues?.length ? `issues-${name}` : unsure ? 'unsure-help' : undefined}
+      aria-describedby={issues?.length ? `issues-${name}` : hints?.length ? `hints-${name}` : unsure ? 'unsure-help' : undefined}
       data-bold={bold || undefined}
       data-placeholder={placeholder}
       spellCheck

@@ -69,16 +69,17 @@ export function useStudio(shown) {
   }
 }
 
-export function Marked({ studio, image, stale, tools }) {
+export function Marked({ studio, images, stale, tools }) {
   const surface = useRef(null)
   const start = useRef(null)
   const { tool, layout, targets, drawn } = studio
-  if (!image || !tools) return <Pages images={image ? [image] : null} label="Draft résumé" stale={stale} />
+  const all = height * (images?.length ?? 1)
+  if (!images || !tools) return <Pages images={images} label="Draft résumé" stale={stale} />
 
   function point(x, y) {
     const box = surface.current.getBoundingClientRect()
     const clamp = (value, top) => Math.min(top, Math.max(0, value))
-    return [clamp(((x - box.left) * width) / box.width, width), clamp(((y - box.top) * height) / box.height, height)]
+    return [clamp(((x - box.left) * width) / box.width, width), clamp(((y - box.top) * all) / box.height, all)]
   }
   const rect = ([a, b], [c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)].map(Math.round)
 
@@ -125,10 +126,11 @@ export function Marked({ studio, image, stale, tools }) {
         )}
       </div>
       <div className="relative">
-        <Pages images={[image]} label="Draft résumé" stale={stale} />
+        <Pages images={images} label="Draft résumé" stale={stale} />
+        {images.length > 1 && <i aria-hidden="true" className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 bg-page" />}
         <svg
           ref={surface}
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`0 0 ${width} ${all}`}
           aria-hidden="true"
           onPointerDown={down}
           onPointerMove={move}
@@ -170,7 +172,7 @@ export function Marked({ studio, image, stale, tools }) {
         {marked.length > 0 && (
           <div
             className="absolute z-10 flex max-w-[90%] items-center gap-2 rounded-full bg-ink py-1 pr-1 pl-3 text-[11.5px] text-white shadow-[0_8px_20px_-8px_#000a]"
-            style={{ left: `${(100 * left) / width}%`, top: `calc(${(100 * bottom) / height}% + 6px)` }}
+            style={{ left: `${(100 * left) / width}%`, top: `calc(${(100 * bottom) / all}% + 6px)` }}
           >
             <span className="min-w-0 truncate">{summarize(targets, layout.doc)}</span>
             <button

@@ -3,26 +3,46 @@ import json
 import re
 
 
+def change(op, line, text='', lines=(), after=''):
+    return dict(op=op, line=line, text=text, lines=list(lines), after=after)
+
+
 def edit(prompt):
     """Brackets a phone area code when asked; for "stronger", rewords the first bullet naming the instruction's acronym and
-    pads the next bullet with a number the résumé does not have, so the invented-fact check has something to catch."""
+    pads the next bullet with a number the résumé does not have, so the invented-fact check has something to catch. Asked for
+    a page, it takes out bullets from the last one up until enough rows are free, never a role's only one; asked about
+    suggestions, it takes the refused words out of the lines named."""
     rows = re.findall(r'^(\S+)\t([^\t\n]+)\t(.*)$', prompt, re.M)
-    instruction = prompt.rpartition('Instruction:\n')[2]
+    instruction = prompt.split('Instruction:\n')[-1].split('\n\nYour last answer')[0]
     changes = []
     if re.search(r'bracket|parenthes', instruction, re.I):
         for line, kind, text in rows:
             phone = re.sub(r'\b(\d{3})[ .-](\d{3})[ .-](\d{4})\b', r'(\1) \2-\3', text)
             if kind == 'contact' and phone != text:
-                changes.append(dict(line=line, text=phone))
+                changes.append(change('rewrite', line, phone))
     bullets = [(line, text) for line, kind, text in rows if kind.endswith('bullet')]
     named = re.findall(r'\b[A-Z]{2,}\b', instruction)
     found = next((i for i, (_, text) in enumerate(bullets) if named and named[0] in text), None)
     if re.search(r'stronger', instruction, re.I) and found is not None:
         line, text = bullets[found]
-        changes.append(dict(line=line, text='Designed and ' + text[0].lower() + text[1:]))
+        changes.append(change('rewrite', line, 'Designed and ' + text[0].lower() + text[1:]))
         if found + 1 < len(bullets):
             line, text = bullets[found + 1]
-            changes.append(dict(line=line, text=text.rstrip('.') + ' across 12 regions.'))
+            changes.append(change('rewrite', line, text.rstrip('.') + ' across 12 regions.'))
+    if over := re.search(r'Free at least (\d+) rows', prompt):
+        free, takes = int(over[1]), dict(re.findall(r'(\d+\.\d+)=(\d+)', prompt))
+        for line, _ in reversed(bullets):
+            s, b = map(int, line.split('.'))
+            if free > 0 and any(other == f'{s}.{b - 1}' for other, _ in bullets):
+                changes.append(change('remove', line))
+                free -= int(takes.get(line, 1))
+    if re.search(r'suggestion|problem', instruction, re.I):
+        gone = {found['line'] for found in changes}
+        texts = dict((line, text) for line, _, text in rows)
+        for line, phrase in re.findall(r'^(\S+)\tBanned phrase "([^"]+)"', prompt, re.M):
+            if line in texts and line not in gone:
+                texts[line] = re.sub(rf'\s*{re.escape(phrase)}\s*', ' ', texts[line]).strip()
+        changes += [change('rewrite', line, texts[line][:1].upper() + texts[line][1:]) for line, _, text in rows if texts[line] != text]
     return dict(changes=changes, note=f'[fake provider] {len(changes)} deterministic edits, not a model\'s.')
 
 

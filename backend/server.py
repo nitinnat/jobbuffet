@@ -237,7 +237,7 @@ libraries = {}
 
 def library():
     """The targets' previews change only with the résumé history and, through "present" in a role's dates, the day."""
-    key = (tuple(row for row in importer.stamp('resumes') if row[0] != 'pdfs'), repr(importer.stamp('resume-targets')), date.today())
+    key = (tuple(row for row in importer.stamp('resumes') if row[0] != 'pdfs'), repr(importer.stamp('resume-targets')), tuple(quality.dismissed()), date.today())
     if (found := libraries.get(key)) is None:
         found = kit.library() if resume.versions() else []
         libraries.clear()
@@ -290,7 +290,7 @@ lengths = (('one-page', 'short'), ('with-projects', 'long'))
 port = os.environ.get('PORT') or '8741'
 hosts = os.environ.get('ALLOWED_HOSTS', f'localhost:{port},127.0.0.1:{port},dashboard:8000').split(',')
 no_master = dict(error='no_master', reason='There is no résumé yet. Add one on the Résumé tab.')
-demo_reads = ('/kit', '/document/draft', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
+demo_reads = ('/kit', '/document/draft', '/document/fit', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
 web = Path(os.environ.get('WEB_ROOT','/srv/web'))
 web_files = {'/'+path.relative_to(web).as_posix(): path for path in web.rglob('*') if path.is_file()}
 web_files['/'] = web/'index.html'

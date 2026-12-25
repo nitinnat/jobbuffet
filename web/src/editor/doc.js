@@ -1,6 +1,6 @@
 const session = Math.random().toString(36).slice(2, 7)
 let next = 0
-const fresh = () => `b${session}${++next}`
+export const fresh = () => `b${session}${++next}`
 
 export const withIds = (doc) => ({
   ...doc,
@@ -19,6 +19,11 @@ export const blank = (name = '') => ({
     { title: 'EDUCATION', blocks: [role()] },
   ],
 })
+// the default layout is no layout at all, as in the documents made before there were any
+export function set(doc, { pages = 1, tight = 0 }) {
+  const { layout, ...rest } = doc
+  return pages === 1 && tight === 0 ? rest : { ...rest, layout: { pages, tight } }
+}
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 export const toHtml = (markup) =>
@@ -42,6 +47,7 @@ export function toMarkup(node) {
     .replace(/<\/b><b>/g, '')
 }
 
+export const lines = (count) => `${count} ${count === 1 ? 'line' : 'lines'}`
 export const plain = (markup) => markup.replace(/<\/?b>/g, '')
 
 // a server line address ("0.3", "0.3.date", "contact.1", "summary") as a key on the client's copy that survives reordering
@@ -147,16 +153,16 @@ export function summarize(keys, doc) {
 
 // a first label for a publish: "Edited summary and 2 lines, removed 1 line"
 export function changes(before, after) {
-  const count = (number) => `${number} ${number === 1 ? 'line' : 'lines'}`
   const old = new Map(before.sections.flatMap((section) => section.blocks).map((block) => [block.id, block]))
   const now = after.sections.flatMap((section) => section.blocks)
   const fields = ['name', 'headline', 'summary'].filter((key) => before[key] !== after[key])
   if (!same(before.contact, after.contact)) fields.push('contact')
+  if (!same(before.layout, after.layout)) fields.push('layout')
   const edited = now.filter((block) => old.has(block.id) && (old.get(block.id).text !== block.text || old.get(block.id).date !== block.date)).length
   const added = now.filter((block) => !old.has(block.id)).length
   const removed = old.size - (now.length - added)
-  if (edited) fields.push(count(edited))
-  const parts = [fields.length && `edited ${fields.join(', ').replace(/, ([^,]*)$/, ' and $1')}`, added && `added ${count(added)}`, removed && `removed ${count(removed)}`].filter(Boolean)
+  if (edited) fields.push(lines(edited))
+  const parts = [fields.length && `edited ${fields.join(', ').replace(/, ([^,]*)$/, ' and $1')}`, added && `added ${lines(added)}`, removed && `removed ${lines(removed)}`].filter(Boolean)
   const label = parts.join(', ') || 'reordered lines'
   return (label[0].toUpperCase() + label.slice(1)).slice(0, 80)
 }

@@ -1,5 +1,6 @@
 import base64
 import ctypes
+import math
 import os
 import re
 from contextlib import contextmanager
@@ -180,11 +181,7 @@ def preview(number=None):
     entry = read(number)
     entry['latest'] = numbers[0]
     entry['history'] = [{k:v for k,v in row.items() if k != 'document'} for row in db.rows('resume_versions', 'ORDER BY number DESC')]
-    content = pdf(number)
-    with pdf_lock, pdfium.PdfDocument(content) as file:
-        page = file[0]
-        entry['image'] = page_image(page)
-        entry['lines'] = [span for span in spans(page) if span['text'].strip()]
+    entry['images'] = page_images(pdf(number))
     return entry
 
 
@@ -201,41 +198,105 @@ def contact_width(contact):
     return sum(stringWidth(label, 'Helvetica', 10.2) for label, _ in contact) + 16*(len(contact)-1)
 
 
+# how the page is set, from the roomy default to the tightest: side margins, line height, the share of the default spacing
+# and the share of the default text size. Body text is 10.6 pt at first; nothing is ever set under `smallest`
+looks = tuple(dict(margin=margin, lead=lead, gap=gap, size=size) for margin, lead, gap, size in (
+    (40, 14, 1, 1), (40, 13.3, .8, 1), (40, 12.6, .6, 1), (36, 12.6, .6, 1), (32, 12.6, .5, 1),
+    (32, 12, .5, .96), (32, 11.8, .5, .925), (32, 11.4, .5, .89), (32, 11, .5, .85)))
+smallest = 9
+body = 10.6
+most_pages = 2
+bottom = 9
+counts = {1: 'one page', 2: 'two pages'}
+
+
+def layout(doc):
+    return dict(pages=1, tight=0) | doc.get('layout', {})
+
+
+def laid(doc, **changes):
+    """The document with its layout changed; the default layout is no layout at all, as in every document made before."""
+    found = layout(doc) | changes
+    doc = {key: value for key, value in doc.items() if key != 'layout'}
+    return dict(doc, layout=found) if found != layout({}) else doc
+
+
 def draw(doc, boxes=None):
-    """The page and the points left above the bottom margin, negative when the content runs past it. Given a list,
-    boxes gets each editor line's address and its [left, top, right, bottom] on the page, in points from the top left."""
+    """The PDF and the points left above the bottom margin of its last page, negative when the content runs past the pages
+    the document may have. Given a list, boxes gets each editor line's address, its [left, top, right, bottom] in points
+    from the top left, each page below the one before it, and how many rows it takes."""
     buf = BytesIO()
     canvas = Canvas(buf,pagesize=(612,792))
     canvas.setTitle(doc['name']+' | Résumé')
-    y = 749
+    chosen = layout(doc)
+    look = looks[chosen['tight']]
+    left, gap = look['margin'], look['gap']
+    right = 612-left
+    wide = right-left
+    y, page = 749, 1
 
-    def place(key, left, top, right, bottom):
+    def pt(size):
+        return max(smallest,size*look['size'])
+
+    def place(key, x0, top, x1, end, rows=1):
         if boxes is not None and key:
-            boxes.append(dict(line=key, box=[round(v, 1) for v in (left, 792-top, right, 792-bottom)]))
+            boxes.append(dict(line=key, rows=rows, box=[round(v, 1) for v in (x0, 792*page-top, x1, 792*page-end)]))
 
-    def text(value, size, bold=False, color=navy, x=40, width=532, show_logos=False, key=None):
-        nonlocal y
+    def made(value, size, bold=False, color=navy, width=wide, show_logos=False):
+        size = pt(size)
         markup = re.sub(r'&lt;(/?[bi])&gt;',r'<\1>',escape(value))
         if show_logos:
             markup = re.sub(r'\b\w+\b', skill_logo, markup)
         style = ParagraphStyle('resume',fontName='Helvetica-Bold' if bold else 'Helvetica',
-                               fontSize=size,leading=max(14,size+2),textColor=color)
+                               fontSize=size,leading=max(look['lead'],size+2),textColor=color)
         para = Paragraph(markup,style)
-        _,height = para.wrap(width,792)
+        return para, para.wrap(width,792)[1], size
+
+    def text(*args, x=left, key=None, **options):
+        nonlocal y
+        para, height, size = made(*args, **options)
         para.drawOn(canvas,x,y+size-height)
-        place(key, x, y+size, x+max(para.getActualLineWidths0(), default=0), y+size-height)
+        widths = para.getActualLineWidths0()
+        place(key, x, y+size, x+max(widths, default=0), y+size-height, len(widths))
         y -= height
 
+    def styled(section, block):
+        """How a block's text is set, and the space after it."""
+        if block['kind']=='role':
+            return dict(size=11.6,bold=True,width=wide-10-canvas.stringWidth(block['date'],'Helvetica',pt(10))), 2*gap
+        if block['kind']=='line':
+            return dict(size=14,bold=True), 3*gap
+        skills = section['title']=='TECHNICAL SKILLS'
+        return dict(size=10 if skills else body,width=wide-14 if block.get('bullet') else wide,
+                    show_logos=skills and section.get('logos')), gap if skills else 3*gap
+
+    def tall(section, b):
+        """The height of a block with what may not be parted from it: a heading keeps the first line under it."""
+        block = section['blocks'][b]
+        options, after = styled(section, block)
+        height = made(block['text'],**options)[1]+after
+        return height+tall(section, b+1) if block['kind']!='paragraph' and b+1<len(section['blocks']) else height
+
+    def turned(height):
+        """Starts the next page when this height does not fit above the bottom margin and there is a page left."""
+        nonlocal y, page
+        if page==chosen['pages'] or y-height>=bottom:
+            return False
+        canvas.showPage()
+        y, page = 750, page+1
+        return True
+
     text(doc['name'],26,True)
-    y += 9
+    y += 9*look['size']
     text(doc['headline'],12,True,teal,key='headline')
-    y -= 6
-    x = 40
-    canvas.setFont('Helvetica',10.2)
+    y -= 6*gap
+    x = left
+    contact = pt(10.2)
+    canvas.setFont('Helvetica',contact)
     for i,(label,url) in enumerate(doc['contact']):
-        width=canvas.stringWidth(label,'Helvetica',10.2)
+        width=canvas.stringWidth(label,'Helvetica',contact)
         place(f'contact.{i}', x, y+10, x+width, y-3)
-        if x+width>574:
+        if x+width>right+2:
             raise ValueError('Contact row exceeds page width')
         canvas.setFillColor(teal if url else navy)
         canvas.drawString(x,y,label)
@@ -244,44 +305,73 @@ def draw(doc, boxes=None):
                 raise ValueError('Unsupported contact URL')
             canvas.linkURL(url,(x,y-2,x+width,y+11))
         x+=width+16
-    y-=21
-    text(doc['summary'],10.6,key='summary')
+    y-=look['lead']+7*gap
+    text(doc['summary'],body,key='summary')
     for s,section in enumerate(doc['sections']):
-        y-=14
+        blocks = section['blocks']
+        if not turned(22*gap+made(section['title'],10,True)[1]+(tall(section,0) if blocks else 0)):
+            y-=14*gap
         text(section['title'],10,True,teal)
         canvas.setStrokeColor('#AAC7C6')
-        canvas.line(40,y+9,572,y+9)
-        y-=8
-        for b,block in enumerate(section['blocks']):
+        canvas.line(left,y+look['lead']-5,right,y+look['lead']-5)
+        y-=8*gap
+        for b,block in enumerate(blocks):
+            if b:
+                turned(tall(section,b))
+            options, after = styled(section, block)
+            key = f'{s}.{b}'
             if block['kind']=='role':
                 date=block['date']
-                canvas.setFont('Helvetica',10)
+                canvas.setFont('Helvetica',pt(10))
                 canvas.setFillColor(navy)
-                canvas.drawRightString(572,y,date)
-                place(f'{s}.{b}.date', 572-canvas.stringWidth(date,'Helvetica',10), y+10, 572, y-3)
-                text(block['text'],11.6,True,width=522-canvas.stringWidth(date,'Helvetica',10),key=f'{s}.{b}')
-                y-=2
-            elif block['kind']=='line':
-                text(block['text'],14,True,key=f'{s}.{b}')
-                y-=3
-            else:
-                bullet=block.get('bullet')
-                if bullet:
-                    canvas.setFillColor(teal)
-                    canvas.setFont('Helvetica',11)
-                    canvas.drawString(40,y,'•')
-                skills = section['title']=='TECHNICAL SKILLS'
-                text(block['text'],10 if skills else 10.6,x=53 if bullet else 40,width=518 if bullet else 532,
-                     show_logos=skills and section.get('logos'),key=f'{s}.{b}')
-                y-=1 if skills else 3
+                canvas.drawRightString(right,y,date)
+                place(f'{key}.date', right-canvas.stringWidth(date,'Helvetica',pt(10)), y+10, right, y-3)
+            elif block.get('bullet') and block['kind']=='paragraph':
+                canvas.setFillColor(teal)
+                canvas.setFont('Helvetica',pt(11))
+                canvas.drawString(left,y,'•')
+            text(block['text'],x=left+13 if block.get('bullet') and block['kind']=='paragraph' else left,key=key,**options)
+            y-=after
     canvas.save()
-    return buf.getvalue(),y-9
+    return buf.getvalue(),y-bottom
+
+
+def measured(doc):
+    """What the page holds: the pages used, the rows of text on them, how many rows run past the last page allowed, and
+    the rows each line takes."""
+    boxes = []
+    _, room = draw(doc, boxes)
+    look = looks[layout(doc)['tight']]
+    rows = {box['line']: box['rows'] for box in boxes}
+    over = math.ceil(-room/max(look['lead'], max(smallest, body*look['size'])+2)) if room < 0 else 0
+    return dict(room=round(room), over=over, pages=min(1+int(max(box['box'][1] for box in boxes)//792), layout(doc)['pages']), line=rows,
+                rows=2+len(doc['sections'])+sum(count for at, count in rows.items() if not at.startswith('contact') and not at.endswith('.date')))
+
+
+def described(doc):
+    """The layout in the terms a person knows: pages, body text in points and side margins in inches."""
+    found = layout(doc)
+    look = looks[found['tight']]
+    return dict(found, text=round(max(smallest, body*look['size']), 1), margin=round(look['margin']/72, 2))
+
+
+def tightened(doc):
+    """The document in the first layout, from its own towards the tightest, that holds all of it, else in the tightest."""
+    for tight in range(layout(doc)['tight'], len(looks)):
+        found = laid(doc, tight=tight)
+        if draw(found)[1] >= 0:
+            break
+    return found
+
+
+def overflow(doc):
+    return f'Content exceeds {counts[layout(doc)["pages"]]}. Shorten the edit and retry.'
 
 
 def render(doc):
     content,room=draw(doc)
     if room<0:
-        raise ValueError('Content exceeds one page. Shorten the edit and retry.')
+        raise ValueError(overflow(doc))
     return content
 
 
@@ -293,21 +383,46 @@ def text_field(value, limit=5000):
 
 limits = dict(name=80, headline=200, summary=800, label=120, url=300, title=60, text=600, date=60)
 schemes = ('https://', 'mailto:', 'tel:')
+pair = re.compile(r'<([bi])>[^<>]*</\1>')
+tag = re.compile(r'</?[bi]>')
+
+
+def fields(doc):
+    yield from [('name', doc['name'], 'name'), ('headline', doc['headline'], 'headline'), ('summary', doc['summary'], 'summary')]
+    for i, (label, url) in enumerate(doc['contact']):
+        yield from [(f'contact.{i}', label, 'label'), (f'contact.{i}.url', url, 'url')]
+    for s, section in enumerate(doc['sections']):
+        yield f'section.{s}', section['title'], 'title'
+        for b, block in enumerate(section['blocks']):
+            yield from [(f'{s}.{b}', block['text'], 'text'), (f'{s}.{b}.date', block['date'], 'date')]
+
+
+def markup(text):
+    while pair.search(text):
+        text = pair.sub('', text)
+    return ['A bold tag is not closed'] if tag.search(text) else []
+
+
+def links(doc):
+    """A contact label whose address or number no longer matches its mailto: or tel: link."""
+    for i, (label, url) in enumerate(doc['contact']):
+        email = re.search(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', label)
+        digits, dialled = re.sub(r'\D', '', label), re.sub(r'\D', '', url)
+        if (url.startswith('mailto:') and email and email.group(0).lower() != url[7:].split('?')[0].lower()
+                or url.startswith('tel:') and len(digits) >= 7 and not (digits.endswith(dialled) or dialled.endswith(digits))):
+            yield dict(at=f'contact.{i}.url', text='The link still points to the old value. Edit the link too.')
 
 
 def problems(doc):
-    """Fields of a cleaned document the page cannot take: over their length limit, or a link the renderer refuses."""
-    fields = [('name', doc['name'], 'name'), ('headline', doc['headline'], 'headline'), ('summary', doc['summary'], 'summary')]
-    for i, (label, url) in enumerate(doc['contact']):
-        fields += [(f'contact.{i}', label, 'label'), (f'contact.{i}.url', url, 'url')]
-    for s, section in enumerate(doc['sections']):
-        fields.append((f'section.{s}', section['title'], 'title'))
-        for b, block in enumerate(section['blocks']):
-            fields += [(f'{s}.{b}', block['text'], 'text'), (f'{s}.{b}.date', block['date'], 'date')]
-    found = [dict(at=at, text=f'Too long: {len(value)} of {limits[kind]} characters')
-             for at, value, kind in fields if len(value) > limits[kind]]
-    return found + [dict(at=f'contact.{i}.url', text='A link must start with https://, mailto: or tel:')
-                    for i, (_, url) in enumerate(doc['contact']) if url and not url.startswith(schemes)]
+    """What keeps a cleaned document from being published, whatever its wording. Those marked `stops` keep it from being
+    drawn too."""
+    found = [dict(at=f'contact.{i}.url', text='A link must start with https://, mailto: or tel:', stops=True)
+             for i, (_, url) in enumerate(doc['contact']) if url and not url.startswith(schemes)]
+    found += [dict(at=at, text=problem, stops=True) for at, value, kind in fields(doc) if kind != 'url' for problem in markup(value)]
+    # a long paragraph still draws; the other fields share a row with something and have to be short
+    long = [dict(at=at, text=f'Too long: {len(value)} of {limits[kind]} characters') for at, value, kind in fields(doc)
+            if kind not in ('headline', 'summary', 'text') and len(value) > limits[kind]]
+    return long + found + list(links(doc))
 
 
 def clean(doc):
@@ -339,8 +454,13 @@ def clean(doc):
                 kept['key'] = text_field(block['key'], 80)
             blocks.append(kept)
         sections.append(dict(title=text_field(section.get('title')), blocks=blocks))
-    return dict(name=text_field(doc.get('name')), headline=text_field(doc.get('headline')), contact=contact,
-                summary=text_field(doc.get('summary')), sections=sections)
+    chosen = doc.get('layout', {})
+    if not isinstance(chosen, dict) or set(chosen) - {'pages', 'tight'} or not all(type(value) is int for value in chosen.values()):
+        raise ValueError('layout')
+    if not (1 <= chosen.get('pages', 1) <= most_pages and 0 <= chosen.get('tight', 0) < len(looks)):
+        raise ValueError('layout')
+    return laid(dict(name=text_field(doc.get('name')), headline=text_field(doc.get('headline')), contact=contact,
+                     summary=text_field(doc.get('summary')), sections=sections), **chosen)
 
 
 def publish(item):
@@ -357,8 +477,10 @@ def publish(item):
         label=text_field(item['label'],80).strip()
         if not label:
             raise ValueError('label')
-        violations=[problem['text'] for problem in problems(document)]+quality.check(document)
+        violations=[problem['text'] for problem in problems(document)]
         if violations:
             raise quality.Rejected(violations)
-        content=render(document)
+        content,room=draw(document)
+        if room<0:
+            raise quality.Rejected([overflow(document)])
     return record(latest+1,document,label,content,item.get('requestId'))

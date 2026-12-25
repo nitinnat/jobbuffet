@@ -121,9 +121,10 @@ def built(lead, choice):
     pdf, info = kit.tailor(dict(lead, target=target, length=length) if kind == 'tailored' else
                            dict(title=kit.profiles[target]['name'], target=target, length=length), version)
     if not info['gate']['passed']:
-        raise ValueError('this résumé fails the wording gate')
+        raise ValueError('this résumé fails the checks')
     return (pdf, info['fileName'] if kind == 'tailored' else user.file_stem(target, 'one-page' if length == 'short' else 'with-projects') + '.pdf',
-            {key: info[key] for key in ('version', 'target', 'targetName', 'length')})
+            {key: info[key] for key in ('version', 'target', 'targetName', 'length')} | (
+                dict(pages=count) if length == 'short' and (count := kit.pages(pdf)) > 1 else {}))
 
 
 def keep(lead, choice, request):
@@ -145,7 +146,7 @@ def keep(lead, choice, request):
 
 
 def note(record):
-    parts = [record['targetName'], dict(short='one page', long='with projects').get(record.get('length')), f'master v{record["version"]}']
+    parts = [record['targetName'], dict(short=resume.counts[record.get('pages', 1)], long='with projects').get(record.get('length')), f'master v{record["version"]}']
     return 'Résumé: ' + ', '.join(filter(None, parts))
 
 

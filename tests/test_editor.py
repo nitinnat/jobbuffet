@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'fakes'))
 
 import anthropic_api
+import canned
 import db
 import editor
 import fixtures
@@ -63,8 +64,9 @@ class Draft(Editing):
         status, found = self.request('/document/draft', dict(document=doc))
         self.assertEqual((status, found['latest'], found['problem']), (200, 1, None))
         self.assertGreater(found['room'], 0)
-        self.assertTrue(base64.b64decode(found['image']).startswith(b'\x89PNG'))
-        self.assertEqual(found['violations'], [dict(at='0.2', line='0.2', text=quality.wording(doc['sections'][0]['blocks'][2]['text'], True)[0])])
+        self.assertTrue(base64.b64decode(found['images'][0]).startswith(b'\x89PNG'))
+        self.assertEqual((found['violations'], found['over'], found['pages']), ([], 0, 1))
+        self.assertEqual(found['suggestions'], [dict(at='0.2', line='0.2', text=quality.wording(doc['sections'][0]['blocks'][2]['text'], True)[0])])
         self.assertEqual(resume.versions(), [1])
 
     def test_overflow_is_measured_not_refused(self):
@@ -72,7 +74,8 @@ class Draft(Editing):
         doc['sections'][0]['blocks'] += [bullet(plainer)] * 40
         found = self.request('/document/draft', dict(document=doc))[1]
         self.assertLess(found['room'], -100)
-        self.assertTrue(found['image'])
+        self.assertEqual((len(found['images']), found['pages']), (1, 1))
+        self.assertGreater(found['over'], 7)
         with self.assertRaises(ValueError):
             resume.render(doc)
 
@@ -80,11 +83,11 @@ class Draft(Editing):
         doc = master()
         doc['summary'] = '<b>Builds billing systems for 40 regional utilities.'
         found = self.request('/document/draft', dict(document=doc))[1]
-        self.assertEqual((found['image'], found['violations']), (None, [dict(at='summary', text='A bold tag is not closed')]))
+        self.assertEqual((found['images'], found['violations']), (None, [dict(at='summary', text='A bold tag is not closed')]))
         doc = master()
         doc['contact'][2][0] = 'a-very-long-address-for-the-contact-row@example.com ' * 2
         found = self.request('/document/draft', dict(document=doc))[1]
-        self.assertEqual((found['image'], found['problem']), (None, 'Contact row exceeds page width'))
+        self.assertEqual((found['images'], found['problem']), (None, 'Contact row exceeds page width'))
 
     def test_long_fields_and_bad_links_are_located_not_refused(self):
         doc = master()
@@ -94,10 +97,9 @@ class Draft(Editing):
         status, found = self.request('/document/draft', dict(document=doc))
         self.assertEqual(status, 200)
         self.assertEqual([v for v in found['violations'] if v['text'].startswith(('Too long', 'A link'))], [
-            dict(at='summary', text=f'Too long: {len(doc["summary"])} of 800 characters'),
             dict(at='0.0.date', text='Too long: 61 of 60 characters'),
             dict(at='contact.2.url', text='A link must start with https://, mailto: or tel:')])
-        self.assertIsNone(found['image'])
+        self.assertIsNone(found['images'])
         status, refused = self.request('/document', dict(base=1, label='Long', document=doc))
         self.assertEqual(status, 422)
         self.assertIn('Too long: 61 of 60 characters', refused['violations'])
@@ -152,13 +154,12 @@ class Publish(Editing):
         self.assertEqual(self.request('/document', dict(base=1, label='Stale', document=doc))[0], 409)
         self.assertEqual(resume.versions(), [2, 1])
 
-    def test_gate_violations_are_located(self):
+    def test_suggestions_are_located(self):
         doc = master()
         doc['headline'] = 'Passionate engineer'
         doc['sections'][0]['blocks'][3]['text'] = 'Worked on search.'
-        self.assertEqual([(found['at'], found['text'][:20]) for found in quality.located(doc)],
+        self.assertEqual([(found['at'], found['text'][:20]) for found in quality.advice(doc)],
                          [('headline', 'Banned phrase "Passi'), ('0.3', 'Banned phrase "Worke'), ('0.3', 'Bullet is under 8 wo')])
-        self.assertEqual(quality.check(doc), [found['text'] for found in quality.located(doc)])
 
 
 class Facts(unittest.TestCase):
@@ -253,8 +254,8 @@ class Ask(Editing):
         body = self.fake.seen[0]['body']
         self.assertEqual(body['system'][0]['text'], editor.system)
         sent = body['messages'][0]['content']
-        self.assertEqual(sent, 'Résumé lines:\n' + '\n'.join('\t'.join(line) for line in editor.lines(resume.clean(master())))
-                         + '\n\nInstruction:\nMake the RAG bullet stronger')
+        self.assertEqual(sent, 'Résumé lines:\n<resume>\n' + '\n'.join('\t'.join(line) for line in editor.lines(resume.clean(master())))
+                         + '\n</resume>\n\nInstruction:\nMake the RAG bullet stronger')
         self.assertIn('0.0.date\tdate\t2020 – 2024', sent)
         self.assertNotIn('mailto:', sent)
         self.assertNotIn('Ada Example', sent)
@@ -262,9 +263,9 @@ class Ask(Editing):
 
     def test_unknown_lines_unchanged_lines_and_gate_failures(self):
         self.fake.script.append(json.dumps(dict(note='n', changes=[
-            dict(line='9.9', text='Anything'), dict(line='summary', text=master()['summary']),
-            dict(line='0.3', text='Moved meter ingestion to a queue that seamlessly bills late readings.'),
-            dict(line='headline', text='<b>Staff Engineer')])))
+            canned.change('rewrite', '9.9', 'Anything'), canned.change('rewrite', 'summary', master()['summary']),
+            canned.change('rewrite', '0.3', 'Moved meter ingestion to a queue that seamlessly bills late readings.'),
+            canned.change('rewrite', 'headline', '<b>Staff Engineer')])))
         found = self.ask('Tighten the last bullet')[1]
         self.assertEqual([(change['line'], len(change['issues'])) for change in found['changes']], [('0.3', 1), ('headline', 1)])
         self.assertIn('seamlessly', found['changes'][0]['issues'][0])

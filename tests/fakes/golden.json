@@ -1,0 +1,37 @@
+{
+ "persona": [
+  "6bb385bc08ab5c59b8011336953282589273300153eb53763b359560a5db250b",
+  115
+ ],
+ "master": [
+  "4333b2cc60ca0762b082873437c6055204c43487f94a80711a1a34c89529d2b1",
+  512
+ ],
+ "career": [
+  "ff5f9cac1d82cfc6e8c637bcf0db76d2938486e157e933451cb46cc22c781038",
+  463
+ ],
+ "long": [
+  "ebf9388a6d8f3404af12538c1c9c97e6cf6fe8465fcf3551a6f50a84b3cde63a",
+  -508
+ ],
+ "varied": [
+  "fbcb6681d9296919af50ef111cc7677d17846392afd6ab49cc9719048854e95e",
+  352
+ ],
+ "genai": [
+  "5a3f880708a9dd37baecf55c0654f496bcd2d9d38ecb3970c411e238188e7be0"
+ ],
+ "retrieval": [
+  "4c20d430da4bedd124e54f47c2ba1258eec2c00a621313ed3cf6e3fd9a2aa025"
+ ],
+ "platform": [
+  "48ed74647d760073a1d03fbbfb5d73c89f23e5a832d78e5fcd3db00befeedcc0"
+ ],
+ "applied-ml": [
+  "2e46a0fa99682656bfe8970d89b4cf2746717a2778ed0065f52ce3d153557363"
+ ],
+ "founding-ai": [
+  "1c63b95f0415b143017fd138db4bcf06d317105bd85dc885bc0ee26edc4183aa"
+ ]
+}

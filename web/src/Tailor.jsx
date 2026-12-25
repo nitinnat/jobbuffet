@@ -8,8 +8,8 @@ import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
 import { Failure, Initial, Pages, Segmented, heading } from './ui'
 
-const lengths = [
-  ['short', 'One page'],
+const lengths = (pages) => [
+  ['short', pages > 1 ? 'Two pages' : 'One page'],
   ['long', 'With projects'],
 ]
 const arrow = (
@@ -64,7 +64,7 @@ function Requirement({ item }) {
   )
 }
 
-function Coverage({ coverage }) {
+function Coverage({ coverage, before }) {
   const count = (rows) => rows.filter((item) => item.status === 'covered').length
   const checked = coverage.items.filter((item) => item.status !== 'unchecked')
   const musts = checked.filter((item) => item.kind === 'required')
@@ -82,6 +82,7 @@ function Coverage({ coverage }) {
         </h3>
         {musts.length > 0 && (
           <span className="text-[12px] text-muted tabular-nums">
+            {before && before.after[0] === count(musts) && `${before.before[0]} → `}
             <b className="text-[15px] font-semibold text-ink">{count(musts)}</b> of {musts.length} on the résumé
           </span>
         )}
@@ -141,6 +142,8 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
   const [recording, setRecording] = useState(null)
   const [open, setOpen] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
+  // the must-haves covered before and after the last edit of this role's copy
+  const [edited, setEdited] = useState(null)
 
   const health = useResource('/health')
   const resume = health.data?.resume ?? (health.error ? true : null)
@@ -231,7 +234,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                     ? 'Tailoring…'
                     : `${kit.edits.number ? `Your copy for this role (v${kit.edits.number}) of the ${kit.targetName} target` : `${kit.targetName} target`}, from master v${kit.version} · ${kit.pages.length} ${kit.pages.length === 1 ? 'page' : 'pages'}`}
                 </p>
-                <Segmented label="Length" value={choice.length} options={lengths} onChange={(length) => setChoice({ ...choice, length })} />
+                <Segmented label="Length" value={choice.length} options={lengths(kit ? kit.pages.length - (kit.length === 'long' ? 1 : 0) : 1)} onChange={(length) => setChoice({ ...choice, length })} />
               </div>
               <div className={`relative flex flex-col gap-4 ${open ? '' : 'max-lg:max-h-[300px] max-lg:overflow-hidden'}`}>
                 <Pages images={kit?.pages} label="Tailored résumé" stale={loading} />
@@ -284,7 +287,12 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                 (kit.gate.passed ? (
                   <p className="mt-3 flex items-center gap-2 text-[12px] text-muted">
                     <i className="size-1.5 rounded-full bg-lime" />
-                    Passes the wording checks
+                    Passes the checks
+                    {kit.gate.suggestions.length > 0 && (
+                      <a href={`#resume?edit=${kit.target}&line=${encodeURIComponent(kit.gate.suggestions[0].line)}`} onClick={onClose} className="font-semibold underline underline-offset-2">
+                        {kit.gate.suggestions.length} {kit.gate.suggestions.length === 1 ? 'suggestion' : 'suggestions'}
+                      </a>
+                    )}
                   </p>
                 ) : (
                   <div role="alert" className="mt-3 rounded-xl bg-amber-50 px-3.5 py-3 text-[12.5px] text-amber-900 ring-1 ring-amber-200">
@@ -314,11 +322,11 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                     {kit.edits.number > 0 && <p className="mt-2">A line you changed only for this role is fixed with “Edit copy” below.</p>}
                   </div>
                 ))}
-              {kit && <Copy id={id} kit={kit} company={job.company} onSaved={() => setAttempt((count) => count + 1)} />}
+              {kit && <Copy id={id} kit={kit} company={job.company} onSaved={(coverage) => (setEdited(coverage), setAttempt((count) => count + 1))} />}
             </section>
 
             {kit ? (
-              <Coverage coverage={kit.coverage} />
+              <Coverage coverage={kit.coverage} before={edited} />
             ) : (
               <div aria-busy="true" aria-label="Checking must-haves">
                 <div className="skeleton h-4 w-24" />

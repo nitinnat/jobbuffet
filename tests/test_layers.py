@@ -115,7 +115,7 @@ class Copies(Editing):
         self.assertEqual(self.request('/document/copy', dict(target='genai', base=2, restore=1, requestId='r1'))[1]['number'], 3)
         self.assertEqual(kit.tailor(dict(title='x', target='genai'))[1]['headline'], doc['headline'])
         found = self.get('target=genai&version=2')
-        self.assertTrue(found['image'])
+        self.assertEqual(len(found['images']), 1)
         self.assertEqual([entry['number'] for entry in self.get('target=genai')['history']], [3, 2, 1])
 
     def test_master_edits_reach_untouched_lines_and_conflicts_are_reported(self):
@@ -139,7 +139,7 @@ class Copies(Editing):
         doc['sections'][0]['blocks'][1]['text'] = 'Cut invoice run time by 75% with a ledger that seamlessly partitions by region.'
         status, found = self.save(doc)
         self.assertEqual(status, 422)
-        self.assertEqual(found['violations'][0][:31], 'Banned phrase "seamlessly" in "')
+        self.assertFalse(any('seamlessly' in text and 'Banned' in text for text in found['violations']))
         self.assertIn('"75%" is not in the master résumé (Experience, bullet 1 under Example Utility  /  Engineer: '
                       '"… invoice run time by 75% with a ledger that …")', found['violations'])
         status, found = self.request('/document/copy/draft', dict(target='genai', document=doc))

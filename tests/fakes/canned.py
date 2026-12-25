@@ -29,21 +29,26 @@ def edit(prompt):
         if found + 1 < len(bullets):
             line, text = bullets[found + 1]
             changes.append(change('rewrite', line, text.rstrip('.') + ' across 12 regions.'))
-    if over := re.search(r'Free at least (\d+) rows', prompt):
-        free, takes = int(over[1]), dict(re.findall(r'(\d+\.\d+)=(\d+)', prompt))
+    pages = 0
+    if re.search(r'page|fit|shorter', instruction, re.I):
+        pages = 2 if re.search(r'two|2 page', instruction, re.I) else 1
+    fact = re.search(rf'past {("", "one page", "two pages")[pages]}\. To fit it there, free at least (\d+) rows(.*)', prompt) if pages else None
+    if fact:
+        free, takes = int(fact[1]), dict(re.findall(r'(\d+\.\d+)=(\d+)', fact[2]))
         for line, _ in reversed(bullets):
             s, b = map(int, line.split('.'))
             if free > 0 and any(other == f'{s}.{b - 1}' for other, _ in bullets):
                 changes.append(change('remove', line))
                 free -= int(takes.get(line, 1))
-    if re.search(r'suggestion|problem', instruction, re.I):
+    fix = bool(re.search(r'suggestion|problem', instruction, re.I))
+    if fix:
         gone = {found['line'] for found in changes}
         texts = dict((line, text) for line, _, text in rows)
         for line, phrase in re.findall(r'^(\S+)\tBanned phrase "([^"]+)"', prompt, re.M):
             if line in texts and line not in gone:
                 texts[line] = re.sub(rf'\s*{re.escape(phrase)}\s*', ' ', texts[line]).strip()
         changes += [change('rewrite', line, texts[line][:1].upper() + texts[line][1:]) for line, _, text in rows if texts[line] != text]
-    return dict(changes=changes, note=f'[fake provider] {len(changes)} deterministic edits, not a model\'s.')
+    return dict(changes=changes, note=f'[fake provider] {len(changes)} deterministic edits, not a model\'s.', pages=('any', 'one', 'two')[pages], fix_wording=fix)
 
 
 def outline(prompt):

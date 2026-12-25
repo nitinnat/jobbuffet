@@ -13,7 +13,7 @@ function Preview({ version, address, current, restoring, onRestore, onClose }) {
   const [images, setImages] = useState(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    get(address(version.number)).then((found) => setImages([found.image]), () => setFailed(true))
+    get(address(version.number)).then((found) => setImages(found.images), () => setFailed(true))
   }, [version.number])
   const label = `Version ${version.number}`
   return (

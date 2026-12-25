@@ -1,0 +1,1195 @@
+{
+ "document": {
+  "name": "Ada Example",
+  "headline": "Staff Engineer  /  Billing Systems",
+  "contact": [
+   [
+    "Springfield",
+    ""
+   ],
+   [
+    "+1 555-010-0199",
+    "tel:+15550100199"
+   ],
+   [
+    "ada@example.com",
+    "mailto:ada@example.com"
+   ]
+  ],
+  "summary": "Builds billing systems for 40 regional utilities.",
+  "sections": [
+   {
+    "title": "EXPERIENCE",
+    "blocks": [
+     {
+      "kind": "role",
+      "text": "Senior Engineer, Example Utility",
+      "date": "Mar 2020 – Present",
+      "bullet": false
+     },
+     {
+      "kind": "paragraph",
+      "text": "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+      "date": "",
+      "bullet": true
+     },
+     {
+      "kind": "paragraph",
+      "text": "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+      "date": "",
+      "bullet": true
+     },
+     {
+      "kind": "paragraph",
+      "text": "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+      "date": "",
+      "bullet": true
+     },
+     {
+      "kind": "paragraph",
+      "text": "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+      "date": "",
+      "bullet": true
+     },
+     {
+      "kind": "role",
+      "text": "Data Engineer, Contoso Freight",
+      "date": "Jun 2015 – Feb 2020",
+      "bullet": false
+     },
+     {
+      "kind": "paragraph",
+      "text": "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+      "date": "",
+      "bullet": true
+     },
+     {
+      "kind": "paragraph",
+      "text": "Built an alert that flags late loads 6 hours ahead from carrier pings.",
+      "date": "",
+      "bullet": true
+     }
+    ]
+   },
+   {
+    "title": "TECHNICAL SKILLS",
+    "blocks": [
+     {
+      "kind": "paragraph",
+      "text": "<b>Languages:</b> Python, SQL",
+      "date": "",
+      "bullet": false
+     },
+     {
+      "kind": "paragraph",
+      "text": "<b>Tools:</b> Airflow, Postgres",
+      "date": "",
+      "bullet": false
+     }
+    ]
+   },
+   {
+    "title": "EDUCATION",
+    "blocks": [
+     {
+      "kind": "role",
+      "text": "BS Computer Science, Springfield University",
+      "date": "2011 – 2015",
+      "bullet": false
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "reorder within a role",
+   "changes": [
+    {
+     "op": "move",
+     "line": "0.4",
+     "kind": "experience bullet",
+     "before": "Experience, bullet 4 under Senior Engineer, Example Utility",
+     "after": "Experience, bullet 1 under Senior Engineer, Example Utility",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [
+       "0.0"
+      ],
+      "top": false
+     },
+     "text": "Wrote the runbook the on-call rotation follows for failed invoice runs."
+    },
+    {
+     "op": "move",
+     "line": "0.3",
+     "kind": "experience bullet",
+     "before": "Experience, bullet 3 under Senior Engineer, Example Utility",
+     "after": "Experience, bullet 2 under Senior Engineer, Example Utility",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [
+       "0.4",
+       "0.0"
+      ],
+      "top": false
+     },
+     "text": "Added alerts that page the on-call engineer when 3 invoice runs fail in a row."
+    },
+    {
+     "op": "move",
+     "line": "0.1",
+     "kind": "experience bullet",
+     "before": "Experience, bullet 1 under Senior Engineer, Example Utility",
+     "after": "Experience, bullet 4 under Senior Engineer, Example Utility",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [
+       "0.2",
+       "0.3",
+       "0.4",
+       "0.0"
+      ],
+      "top": false
+     },
+     "text": "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region."
+    }
+   ],
+   "all": [
+    "Builds billing systems for 40 regional utilities.",
+    [
+     "Springfield",
+     "+1 555-010-0199",
+     "ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Senior Engineer, Example Utility",
+       "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+       "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Data Engineer, Contoso Freight",
+       "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+       "Built an alert that flags late loads 6 hours ahead from carrier pings."
+      ]
+     ],
+     [
+      "TECHNICAL SKILLS",
+      [
+       "<b>Languages:</b> Python, SQL",
+       "<b>Tools:</b> Airflow, Postgres"
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "merge, remove and move together",
+   "changes": [
+    {
+     "op": "merge",
+     "line": "0.3",
+     "kind": "experience bullet",
+     "before": "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.\nWrote the runbook the on-call rotation follows for failed invoice runs.",
+     "after": "Added alerts that page the on-call engineer when 3 invoice runs fail in a row, with the runbook the rotation follows.",
+     "issues": [],
+     "lines": [
+      "0.3",
+      "0.4"
+     ]
+    },
+    {
+     "op": "remove",
+     "line": "0.2",
+     "kind": "experience bullet",
+     "before": "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+     "after": "",
+     "issues": [],
+     "lines": [
+      "0.2"
+     ]
+    }
+   ],
+   "all": [
+    "Builds billing systems for 40 regional utilities.",
+    [
+     "Springfield",
+     "+1 555-010-0199",
+     "ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Senior Engineer, Example Utility",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row, with the runbook the rotation follows.",
+       "Data Engineer, Contoso Freight",
+       "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+       "Built an alert that flags late loads 6 hours ahead from carrier pings."
+      ]
+     ],
+     [
+      "TECHNICAL SKILLS",
+      [
+       "<b>Languages:</b> Python, SQL",
+       "<b>Tools:</b> Airflow, Postgres"
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row, with the runbook the rotation follows.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a job goes when it is named",
+   "changes": [
+    {
+     "op": "remove",
+     "line": "0.5",
+     "kind": "experience role",
+     "before": "Data Engineer, Contoso Freight\nReplaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.\nBuilt an alert that flags late loads 6 hours ahead from carrier pings.",
+     "after": "",
+     "issues": [],
+     "lines": [
+      "0.5",
+      "0.6",
+      "0.7"
+     ]
+    }
+   ],
+   "all": [
+    "Builds billing systems for 40 regional utilities.",
+    [
+     "Springfield",
+     "+1 555-010-0199",
+     "ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Senior Engineer, Example Utility",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+       "Wrote the runbook the on-call rotation follows for failed invoice runs."
+      ]
+     ],
+     [
+      "TECHNICAL SKILLS",
+      [
+       "<b>Languages:</b> Python, SQL",
+       "<b>Tools:</b> Airflow, Postgres"
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a role moves with its bullets",
+   "changes": [
+    {
+     "op": "move",
+     "line": "0.5",
+     "kind": "experience role",
+     "before": "Experience, role 2",
+     "after": "Experience, role 1",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [],
+      "top": true
+     },
+     "text": "Data Engineer, Contoso Freight"
+    },
+    {
+     "op": "move",
+     "line": "0.7",
+     "kind": "experience bullet",
+     "before": "Experience, bullet 2 under Data Engineer, Contoso Freight",
+     "after": "Experience, bullet 1 under Data Engineer, Contoso Freight",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [
+       "0.5"
+      ],
+      "top": false
+     },
+     "text": "Built an alert that flags late loads 6 hours ahead from carrier pings."
+    }
+   ],
+   "all": [
+    "Builds billing systems for 40 regional utilities.",
+    [
+     "Springfield",
+     "+1 555-010-0199",
+     "ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Data Engineer, Contoso Freight",
+       "Built an alert that flags late loads 6 hours ahead from carrier pings.",
+       "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+       "Senior Engineer, Example Utility",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+       "Wrote the runbook the on-call rotation follows for failed invoice runs."
+      ]
+     ],
+     [
+      "TECHNICAL SKILLS",
+      [
+       "<b>Languages:</b> Python, SQL",
+       "<b>Tools:</b> Airflow, Postgres"
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings.",
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings.",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a new line and an empty section",
+   "changes": [
+    {
+     "op": "remove",
+     "line": "1.0",
+     "kind": "technical skills line",
+     "before": "<b>Languages:</b> Python, SQL",
+     "after": "",
+     "issues": [],
+     "lines": [
+      "1.0"
+     ]
+    },
+    {
+     "op": "remove",
+     "line": "1.1",
+     "kind": "technical skills line",
+     "before": "<b>Tools:</b> Airflow, Postgres",
+     "after": "",
+     "issues": [],
+     "lines": [
+      "1.1"
+     ]
+    },
+    {
+     "op": "add",
+     "line": "new.2",
+     "kind": "line",
+     "before": "",
+     "after": "Set up the on-call rotation for the billing services team.",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [
+       "0.2",
+       "0.0"
+      ],
+      "top": false
+     },
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "Set up the on-call rotation for the billing services team.",
+       "date": "",
+       "bullet": true,
+       "at": "new.2"
+      }
+     ],
+     "text": "Set up the on-call rotation for the billing services team.",
+     "where": "Experience, bullet 2 under Senior Engineer, Example Utility"
+    },
+    {
+     "op": "move",
+     "line": "0.1",
+     "kind": "experience bullet",
+     "before": "Experience, bullet 1 under Senior Engineer, Example Utility",
+     "after": "Experience, bullet 4 under Senior Engineer, Example Utility",
+     "issues": [],
+     "to": {
+      "section": "EXPERIENCE",
+      "after": [
+       "0.3",
+       "new.2",
+       "0.2",
+       "0.0"
+      ],
+      "top": false
+     },
+     "text": "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region."
+    }
+   ],
+   "all": [
+    "Builds billing systems for 40 regional utilities.",
+    [
+     "Springfield",
+     "+1 555-010-0199",
+     "ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Senior Engineer, Example Utility",
+       "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+       "Set up the on-call rotation for the billing services team.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+       "Data Engineer, Contoso Freight",
+       "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+       "Built an alert that flags late loads 6 hours ahead from carrier pings."
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Set up the on-call rotation for the billing services team.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "contact details and texts",
+   "changes": [
+    {
+     "op": "remove",
+     "line": "contact.1",
+     "kind": "contact",
+     "before": "+1 555-010-0199",
+     "after": "",
+     "issues": [],
+     "lines": [
+      "contact.1"
+     ]
+    },
+    {
+     "op": "rewrite",
+     "line": "summary",
+     "kind": "summary",
+     "before": "Builds billing systems for 40 regional utilities.",
+     "after": "Builds billing systems for utilities.",
+     "issues": []
+    },
+    {
+     "op": "rewrite",
+     "line": "contact.2",
+     "kind": "contact",
+     "before": "ada@example.com",
+     "after": "Ada@example.com",
+     "issues": []
+    }
+   ],
+   "all": [
+    "Builds billing systems for utilities.",
+    [
+     "Springfield",
+     "Ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Senior Engineer, Example Utility",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+       "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+       "Data Engineer, Contoso Freight",
+       "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+       "Built an alert that flags late loads 6 hours ahead from carrier pings."
+      ]
+     ],
+     [
+      "TECHNICAL SKILLS",
+      [
+       "<b>Languages:</b> Python, SQL",
+       "<b>Tools:</b> Airflow, Postgres"
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ],
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "Ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly.",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres"
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a skill row from a job",
+   "changes": [
+    {
+     "op": "move",
+     "line": "0.7",
+     "kind": "experience bullet",
+     "before": "Experience, bullet 2 under Data Engineer, Contoso Freight",
+     "after": "Technical skills, row 3",
+     "issues": [],
+     "to": {
+      "section": "TECHNICAL SKILLS",
+      "after": [
+       "1.1",
+       "1.0"
+      ],
+      "top": true
+     },
+     "bullet": false,
+     "text": "Built an alert that flags late loads 6 hours ahead from carrier pings."
+    }
+   ],
+   "all": [
+    "Builds billing systems for 40 regional utilities.",
+    [
+     "Springfield",
+     "+1 555-010-0199",
+     "ada@example.com"
+    ],
+    [
+     [
+      "EXPERIENCE",
+      [
+       "Senior Engineer, Example Utility",
+       "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+       "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+       "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+       "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+       "Data Engineer, Contoso Freight",
+       "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly."
+      ]
+     ],
+     [
+      "TECHNICAL SKILLS",
+      [
+       "<b>Languages:</b> Python, SQL",
+       "<b>Tools:</b> Airflow, Postgres",
+       "Built an alert that flags late loads 6 hours ahead from carrier pings."
+      ]
+     ],
+     [
+      "EDUCATION",
+      [
+       "BS Computer Science, Springfield University"
+      ]
+     ]
+    ]
+   ],
+   "alone": [
+    [
+     "Builds billing systems for 40 regional utilities.",
+     [
+      "Springfield",
+      "+1 555-010-0199",
+      "ada@example.com"
+     ],
+     [
+      [
+       "EXPERIENCE",
+       [
+        "Senior Engineer, Example Utility",
+        "Cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.",
+        "Moved meter ingestion to a queue so late readings are billed in the next cycle.",
+        "Added alerts that page the on-call engineer when 3 invoice runs fail in a row.",
+        "Wrote the runbook the on-call rotation follows for failed invoice runs.",
+        "Data Engineer, Contoso Freight",
+        "Replaced a spreadsheet tracker with a warehouse that 30 dispatchers query directly."
+       ]
+      ],
+      [
+       "TECHNICAL SKILLS",
+       [
+        "<b>Languages:</b> Python, SQL",
+        "<b>Tools:</b> Airflow, Postgres",
+        "Built an alert that flags late loads 6 hours ahead from carrier pings."
+       ]
+      ],
+      [
+       "EDUCATION",
+       [
+        "BS Computer Science, Springfield University"
+       ]
+      ]
+     ]
+    ]
+   ]
+  }
+ ]
+}

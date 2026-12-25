@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 
 import db
+import resume
 import store
 
 fields = ('headline', 'summary')
@@ -117,6 +118,8 @@ def apply(base, layer):
     for section in doc['sections']:
         if stored := layer.get('sections', {}).get(section['title']):
             section['blocks'] = rebuild(section['blocks'], stored, conflicts)
+    if 'layout' in layer:
+        doc = resume.laid(doc, **layer['layout'])
     doc['sections'] = [section for section in doc['sections'] if section['blocks']]
     return doc, conflicts
 
@@ -126,8 +129,11 @@ def shape(blocks):
 
 
 def diff(base, edited):
-    """The layer that turns base into edited. Name and contact always come from the master."""
+    """The layer that turns base into edited. Name and contact always come from the master, and so does the layout until the
+    copy has its own."""
     layer = dict(fields={name: dict(was=base[name], now=edited[name]) for name in fields if edited[name] != base[name]}, sections={})
+    if resume.layout(edited) != resume.layout(base):
+        layer['layout'] = resume.layout(edited)
     for section in edited['sections']:
         old = next((s['blocks'] for s in base['sections'] if s['title'] == section['title']), None)
         if old is None or shape(old) == shape(section['blocks']):

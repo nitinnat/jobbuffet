@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, useAi } from '../api'
 import Modal, { Close, Notice, input } from '../Modal'
-import { Failure, NoAi, heading } from '../ui'
+import Info from '../Info'
+import { Failure, Segmented, heading } from '../ui'
 import Ask from './Ask'
-import { blank, changes, describe, keyAt, paragraph, plain, read, role, same, withIds, write } from './doc'
-import Field, { Issues } from './Field'
+import { blank, changes, describe, keyAt, lines, paragraph, plain, read, role, same, set, withIds, write } from './doc'
+import Field, { Hints, Issues } from './Field'
 import { Marked, Request, useStudio } from './Studio'
 import { button } from '../ui/bento'
 
 const stored = 'resume-editor-draft'
-const leading = 14
-const lines = (points) => `${points} ${points === 1 ? 'line' : 'lines'}`
+const span = ['', 'one page', 'two pages']
+const lengths = [
+  [1, 'One page'],
+  [2, 'Two pages'],
+]
+const keyed = (rows, doc) => {
+  const found = {}
+  for (const row of rows) (found[keyAt(row.at, doc)] ??= []).push(row.text)
+  return found
+}
 
 function groups(blocks) {
   const found = []
@@ -226,27 +235,41 @@ function Contact({ doc, base, issues, problem, update }) {
   )
 }
 
-function Preview({ check, current, doc, number, studio, ai, length, className, onApply }) {
+function Preview({ check, current, doc, number, studio, ai, className, onApply, onLayout }) {
   const [open, setOpen] = useState(false)
   const room = check?.room
   return (
     <section id="editor-preview" aria-labelledby="preview-title" className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset p-[18px] sm:p-[22px] lg:sticky lg:top-[88px] ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="preview-title" className="text-[15px] font-semibold tracking-[-0.01em]">
-          Live preview{length && <span className="font-normal text-muted"> · {length}</span>}
+          Live preview
         </h2>
         <Fit check={check} current={current} />
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Segmented label="Length" value={doc.layout?.pages ?? 1} options={lengths} onChange={(pages) => onLayout({ pages })} />
+        <span className="flex items-center text-[12px] text-muted">
+          {check?.look?.tight > 0 && (
+            <>
+              {check.look.text} pt text
+              <button type="button" onClick={() => onLayout({ pages: check.look.pages })} aria-label="Reset the layout" className="tap ml-2 font-semibold text-ink underline decoration-pill underline-offset-2">
+                Reset
+              </button>
+            </>
+          )}
+          <Info label="the layout">Fitting tightens the spacing, then the margins, then the text: never under 9 pt text or 0.44 in side margins.</Info>
+        </span>
       </div>
       <div className="mt-3 rounded-[14px] bg-page p-3 sm:p-4">
         {check?.problem ? (
           <p className="py-16 text-center text-muted">{check.problem}. Shorten it to see the page.</p>
-        ) : check && !check.image ? (
+        ) : check && !check.images ? (
           <p className="py-16 text-center text-muted">
             {check.failed ? 'Couldn’t check this draft, so there is no page to show.' : 'Fix the marked lines to see the page.'}
           </p>
         ) : (
           <div className={`relative ${open ? '' : 'max-lg:max-h-[340px] max-lg:overflow-hidden'}`}>
-            <Marked studio={studio} image={check?.image} stale={!current} tools={ai !== false} />
+            <Marked studio={studio} images={check?.images} stale={!current} tools={ai !== false} />
             {room < 0 && (
               <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[8%] items-end justify-end bg-gradient-to-t from-rose-500/20 to-transparent p-2">
                 <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">Page ends here</span>
@@ -266,7 +289,7 @@ function Preview({ check, current, doc, number, studio, ai, length, className, o
 
 function Fit({ check, current, compact }) {
   if (!check || check.failed || check.room === null || check.room === undefined) return null
-  const over = check.room < 0
+  const { over, pages, look } = check
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap ${
@@ -274,8 +297,29 @@ function Fit({ check, current, compact }) {
       } ${current ? '' : 'opacity-60'}`}
     >
       <i className={`size-1.5 rounded-full ${over ? 'bg-rose-500' : 'bg-lime'}`} />
-      {compact && <span className="sm:hidden">{over ? `+${lines(Math.ceil(-check.room / leading))}` : '1 page'}</span>}
-      <span className={compact ? 'max-sm:hidden' : ''}>{over ? `Over one page by about ${lines(Math.ceil(-check.room / leading))}` : 'Fits one page'}</span>
+      {compact && <span className="sm:hidden">{over ? `+${lines(over)}` : pages === 1 ? '1 page' : '2 pages'}</span>}
+      <span className={compact ? 'max-sm:hidden' : ''}>{over ? `Over ${span[look.pages]} by about ${lines(over)}` : `Fits ${span[pages]}`}</span>
+    </span>
+  )
+}
+
+// the must-haves a role's own copy covers, before and after an edit
+function Covered({ coverage: { before, after, lost, gained } }) {
+  return (
+    <span className="mt-1 block text-[12.5px]">
+      <b className="font-semibold">
+        Must-haves covered: {before[0]} of {before[1]} → {after[0]} of {after[1]}
+      </b>
+      {lost.map((text) => (
+        <span key={text} className="block font-medium text-amber-900">
+          No longer covered: {text}
+        </span>
+      ))}
+      {gained.map((text) => (
+        <span key={text} className="block">
+          Now covered: {text}
+        </span>
+      ))}
     </span>
   )
 }
@@ -392,26 +436,33 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const shown = useRef(null)
   const bold = useBoldState()
   const ai = useAi()
-  const studio = useStudio(ai !== false && check?.image && check.doc)
+  const studio = useStudio(ai !== false && check?.images && check.doc)
 
-  function undelete(entry) {
+  const [task, setTask] = useState(null)
+
+  function undelete({ s, index, blocks }) {
     setDoc((previous) => ({
       ...previous,
-      sections: previous.sections.map((section, i) =>
-        i === entry.s ? { ...section, blocks: [...section.blocks.slice(0, entry.index), ...entry.blocks, ...section.blocks.slice(entry.index)] } : section,
-      ),
+      sections: previous.sections.map((section, i) => (i === s ? { ...section, blocks: [...section.blocks.slice(0, index), ...blocks, ...section.blocks.slice(index)] } : section)),
     }))
-    setUndo(null)
-    setSaid(`${entry.label} restored.`)
   }
+  function takeBack(entry) {
+    entry.run()
+    setUndo(null)
+    setSaid(`${entry.verb} ${entry.label}, undone.`)
+  }
+  // accepted changes can be taken back until the next edit
+  useEffect(() => {
+    if (undo?.after && undo.after !== doc) setUndo(null)
+  }, [doc, undo])
   useEffect(() => {
     if (!undo) return
-    const timer = setTimeout(() => setUndo(null), 10000)
+    const timer = undo.after ? null : setTimeout(() => setUndo(null), 10000)
     const onKey = (event) => {
       const typing = event.target.closest?.('input, textarea, [contenteditable]')
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z' && !typing) {
         event.preventDefault()
-        undelete(undo)
+        takeBack(undo)
       }
     }
     addEventListener('keydown', onKey)
@@ -482,11 +533,9 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       post(copy ? '/document/copy/draft' : '/document/draft', { ...copy, document: doc }).then(
         (found) => {
           if (sent !== sequence.current) return
-          const issues = {}
-          for (const violation of found.violations) (issues[keyAt(violation.at, doc)] ??= []).push(violation.text)
-          setCheck({ ...found, doc, issues })
+          setCheck({ ...found, doc, issues: keyed(found.violations, doc), hints: keyed(found.suggestions, doc) })
         },
-        () => sent === sequence.current && setCheck((previous) => ({ ...previous, doc, failed: true, room: null, issues: {} })),
+        () => sent === sequence.current && setCheck((previous) => ({ ...previous, doc, failed: true, room: null, issues: {}, hints: {} })),
       )
     }, 400)
     return () => clearTimeout(timer)
@@ -540,6 +589,41 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const unchecked = check?.doc === doc && check.failed
   const issues = current ? check.issues : {}
   const issueCount = Object.values(issues).flat().length
+  const hints = current ? check.hints : {}
+  const hintCount = Object.values(hints).flat().length
+  const over = current && check.over > 0
+  const length = span[doc.layout?.pages ?? 1]
+  const layout = (chosen) => setDoc((previous) => set(previous, chosen))
+  function apply(next, label, restore) {
+    setUndo({ verb: 'Accepted', label, after: next, run: () => (setDoc(doc), restore()) })
+    setDoc(next)
+    setSaid(`Accepted ${label}. Undo or ⌘Z takes it back.`)
+  }
+  function dismiss(text, gone = true) {
+    post('/document/dismiss', { text, gone }).then(() => setRound((previous) => previous + 1), () => {})
+    if (gone) setUndo({ verb: 'Dismissed', label: 'a suggestion', run: () => dismiss(text, false) })
+  }
+  // the layout first; with a provider on, the lines to cut are its to propose, else the oldest and longest ones
+  const fit = (cut) => (current) =>
+    post('/document/fit', { document: current }).then((found) => {
+      if (!found.result?.over) return found
+      if (cut) return { changes: [...found.changes, ...found.cuts], result: found.cut, note: 'These are the oldest and longest lines.' }
+      const instruction = `Fit the résumé on ${length} by cutting, merging and shortening lines.`
+      return { ...found, more: { label: 'Propose cuts with AI', send: (current) => post('/document/edit', { document: current, instruction }), instead: fit(true) } }
+    })
+  function startFit() {
+    setView('edit')
+    setTask(() => fit(ai === false))
+    requestAnimationFrame(() => document.getElementById('editor-ask')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+  const goToFirst = (found) => {
+    setView('edit')
+    requestAnimationFrame(() => {
+      const element = root.current.querySelector(`[id="field-${Object.keys(found)[0]}"]`)
+      element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      element?.focus({ preventScroll: true })
+    })
+  }
   const update = (key, text) => setDoc((previous) => write(previous, key, text))
   const blocks = (s, change) => setDoc((previous) => ({ ...previous, sections: previous.sections.map((section, i) => (i === s ? { ...section, blocks: change(section.blocks) } : section)) }))
   const line = (key) => {
@@ -578,6 +662,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
           value={read(doc, key)}
           onChange={(text) => update(key, text)}
           issues={issues[key]}
+          hints={hints[key]}
           changed={base.number > 0 && read(base.doc, key) !== read(doc, key)}
           marked={studio.targets.includes(key)}
           unsure={left.includes(key)}
@@ -585,6 +670,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
           {...options}
         />
         <Issues id={`issues-${key}`} issues={issues[key]} />
+        <Hints id={`hints-${key}`} hints={hints[key]} onDismiss={dismiss} />
         {conflict ? (
           <Conflict conflict={conflict} onKeep={() => settle(conflict, false)} onTake={() => settle(conflict, true)} />
         ) : (
@@ -619,8 +705,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         ? `Fix ${issueCount} ${issueCount === 1 ? 'problem' : 'problems'} to publish`
         : check.problem
           ? check.problem
-          : check.room < 0
-            ? 'Shorten the page to one to publish'
+          : check.over > 0
+            ? `Fit it on ${length} to publish`
             : null
 
   function move(s, id, to, where) {
@@ -678,7 +764,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
 
   function deleted(s, removed, label) {
     const ids = new Set(removed.map((block) => block.id))
-    setUndo({ s, index: doc.sections[s].blocks.findIndex((block) => ids.has(block.id)), blocks: removed, label })
+    const index = doc.sections[s].blocks.findIndex((block) => ids.has(block.id))
+    setUndo({ verb: 'Deleted', label, run: () => undelete({ s, index, blocks: removed }) })
     blocks(s, (list) => list.filter((block) => !ids.has(block.id)))
     setSaid(`${label} deleted. Undo or ⌘Z brings it back.`)
   }
@@ -712,8 +799,9 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       text: copy
         ? `Published v${saved.number}, “${saved.label}”. Previews and downloads of ${source.name} use it now.`
         : `Published v${saved.number}, “${saved.label}”. It is the master now.`,
+      coverage: saved.coverage,
     })
-    onPublished()
+    onPublished(saved)
   }
 
   function stale() {
@@ -738,7 +826,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
             {!base.number ? (copy ? 'Generated' : 'New résumé') : <><span className="max-sm:sr-only">Editing </span>v{base.number}</>}
             {dirty && <i aria-label="unpublished changes" className="size-1.5 rounded-full bg-warm" />}
           </span>
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="status">
+          <span className={`flex min-w-0 flex-1 flex-wrap items-center gap-1.5 ${dirty ? 'max-sm:order-last max-sm:basis-full' : ''}`} role="status">
             {conflicts.length > 0 && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-amber-900 ring-1 ring-amber-200">
                 <i className="size-1.5 rounded-full bg-amber-500" />
@@ -775,17 +863,23 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
               <span className="text-[12px] whitespace-nowrap text-muted">Checking…</span>
             ) : issueCount ? (
               <button
-                onClick={() => {
-                  const element = root.current.querySelector(`[id="field-${Object.keys(issues)[0]}"]`)
-                  element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-                  element?.focus({ preventScroll: true })
-                }}
+                onClick={() => goToFirst(issues)}
                 title="Go to the first issue"
                 className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
               >
                 <i className="size-1.5 rounded-full bg-amber-500" />
                 {issueCount}
                 <span className="max-sm:sr-only">{issueCount === 1 ? 'problem' : 'problems'}</span>
+              </button>
+            ) : hintCount ? (
+              <button
+                onClick={() => goToFirst(hints)}
+                title="Go to the first suggestion"
+                className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap hover:bg-pill"
+              >
+                <i className="size-1.5 rounded-full bg-muted/50" />
+                {hintCount}
+                <span className="max-sm:sr-only">{hintCount === 1 ? 'suggestion' : 'suggestions'}</span>
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap">
@@ -796,6 +890,11 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
             <span className={dirty ? 'contents' : 'lg:hidden'}>
               <Fit check={check} current={current} compact />
             </span>
+            {over && (
+              <button onClick={startFit} className="rounded-full bg-ink px-2.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-white hover:bg-ink/85">
+                Fit<span className="max-sm:sr-only"> to {length}</span>
+              </button>
+            )}
           </span>
           <span className="ml-auto flex items-center gap-1.5">
             {bold.able && (
@@ -860,23 +959,25 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         {notice && (
           <p role="status" className="flex items-center gap-2 rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-4 py-3">
             <i className="size-1.5 flex-none rounded-full bg-lime" />
-            <span className="flex-1">{notice.text}</span>
+            <span className="flex-1">
+              {notice.text}
+              {notice.coverage && <Covered coverage={notice.coverage} />}
+            </span>
             <button onClick={() => setNotice(null)} className="text-[12px] font-semibold text-muted hover:text-ink">
               Dismiss
             </button>
           </p>
         )}
 
-        {ai === false ? (
-          <p className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-4 py-2.5 ${view === 'preview' ? 'max-lg:hidden' : ''}`}>
-            <span className="text-[12.5px] font-semibold">AI edits are off.</span>
-            <NoAi />
-          </p>
-        ) : (
-          <div className={view === 'preview' ? 'max-lg:hidden' : ''}>
-            <Ask doc={doc} onApply={update} />
-          </div>
-        )}
+        <div id="editor-ask" className={`scroll-mt-20 ${view === 'preview' ? 'max-lg:hidden' : ''}`}>
+          <Ask
+            doc={doc}
+            onApply={apply}
+            off={ai === false}
+            task={task}
+            actions={hintCount > 0 ? [[`Fix ${hintCount === 1 ? 'the suggestion' : `${hintCount} suggestions`}`, 'Fix the suggestions shown for these lines.']] : []}
+          />
+        </div>
 
         <section
           aria-label={copy ? source.name : 'Master résumé'}
@@ -973,18 +1074,18 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         number={base.number}
         studio={studio}
         ai={ai}
-        length={copy && 'One page'}
         className={view === 'edit' ? 'max-lg:hidden' : ''}
-        onApply={update}
+        onApply={apply}
+        onLayout={layout}
       />
       {undo && (
         <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
           <div role="status" className="pointer-events-auto flex max-w-full animate-rise items-center gap-3 rounded-2xl bg-ink py-2 pr-2 pl-5 text-[13.5px] text-white shadow-[0_16px_40px_-12px_#000a]">
             <span className="min-w-0 truncate">
-              Deleted <b className="font-semibold">{undo.label}</b>
+              {undo.verb} <b className="font-semibold">{undo.label}</b>
             </span>
             <button
-              onClick={() => undelete(undo)}
+              onClick={() => takeBack(undo)}
               aria-keyshortcuts="Meta+Z Control+Z"
               className="rounded-lg px-2.5 py-1.5 font-semibold whitespace-nowrap text-[#f6cf85] transition-colors hover:bg-white/10 focus-visible:outline-[#f6cf85]"
             >

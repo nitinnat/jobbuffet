@@ -13,7 +13,8 @@ grace = 2
 
 
 def layout(doc):
-    """Each editor line with its text and box on the page, and the page's text spans for a selectable text layer."""
+    """Each editor line with its text and box on the page, and the page's text spans for a selectable text layer. The second
+    page is measured as if it were below the first."""
     boxes = []
     try:
         content, _ = resume.draw(doc, boxes)
@@ -22,9 +23,9 @@ def layout(doc):
     placed = {box['line']: box['box'] for box in boxes}
     lines = [dict(line=at, kind=kind, text=text, box=placed[at]) for at, kind, text in editor.lines(doc) if at in placed]
     with resume.pdf_lock, pdfium.PdfDocument(content) as pdf:
-        spans = [dict(text=span['text'], box=[round(v, 1) for v in span['box']], size=round(span['size'], 2),
+        spans = [dict(text=span['text'], box=[round(v + 792 * n * (i % 2), 1) for i, v in enumerate(span['box'])], size=round(span['size'], 2),
                       bold='Bold' in span['font'])
-                 for span in resume.spans(pdf[0]) if span['text'].strip()]
+                 for n, page in enumerate(pdf) for span in resume.spans(page) if span['text'].strip()]
     return dict(lines=lines, spans=spans)
 
 
@@ -69,7 +70,7 @@ def edit(item):
     found, status = editor.edit(dict(document=doc, instruction=item.get('instruction'), lines=targeted))
     entry = dict(created=datetime.now(timezone.utc).isoformat(), base=base, target=label or 'Whole résumé', lines=targeted,
                  instruction=item['instruction'].strip(), status=status, note=found.get('note') or found.get('reason'),
-                 changes=[dict(line=change['line'], before=change['before'], after=change['after'], issues=change['issues'])
+                 changes=[dict(op=change['op'], line=change['line'], before=change['before'], after=change['after'], issues=change['issues'])
                           for change in found.get('changes', [])])
     record(entry)
     print('[studio] edit base', base, 'lines', len(targeted), 'status', status, 'changes', len(entry['changes']))

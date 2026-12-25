@@ -24,7 +24,7 @@ jobs:
       - name: What a saved search finds, over the demo and fixture feeds
         run: |
           docker run --rm --network none -v "$PWD":/app:ro -e PYTHONPATH=/app/backend jh python /app/tests/feeds.py > "$RUNNER_TEMP/feeds.json"
-          FEEDS="$RUNNER_TEMP/feeds.json" node --test web/src/search.test.js
+          FEEDS="$RUNNER_TEMP/feeds.json" node --test web/src/search.test.js web/src/editor/changes.test.js
   scan:
     runs-on: ubuntu-latest
     steps:

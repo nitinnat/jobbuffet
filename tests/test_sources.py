@@ -9,6 +9,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
+import canned
 import careers
 import db
 import discover
@@ -382,7 +383,7 @@ class Changes(Case):
         with mock.patch.object(editor, 'employers', []):
             doc = fixtures.load('original.json')
             line = next((at, kind, text) for at, kind, text in editor.lines(doc) if kind == 'summary')
-            found = editor.review(doc, [dict(line=line[0], text='Built search at Initech.')], 'shorten the summary')
+            found = editor.review(doc, [canned.change('rewrite', line[0], 'Built search at Initech.')], 'shorten the summary')
         self.assertIn('Initech', json.dumps(found, default=str))
 
 

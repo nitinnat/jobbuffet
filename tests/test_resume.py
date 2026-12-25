@@ -53,6 +53,10 @@ def fixture(bullets):
                               dict(kind='paragraph', text='<b>Languages:</b> Python, SQL', date='', bullet=False)])])
 
 
+def advised(doc):
+    return [found['text'] for found in quality.advice(doc)]
+
+
 def page_text(page):
     return page.get_textpage().get_text_range()
 
@@ -100,24 +104,24 @@ class Gate(unittest.TestCase):
     def test_one_fixture_per_banned_pattern(self):
         self.assertEqual(len(filler), len(quality.banned))
         for phrase in filler:
-            found = quality.check(fixture([bullet(f'Built a ledger export that was {phrase} for finance users nightly.')]))
+            found = advised(fixture([bullet(f'Built a ledger export that was {phrase} for finance users nightly.')]))
             self.assertTrue(any('Banned phrase' in v for v in found), phrase)
 
     def test_owner_rejected_wording(self):
         for text in ['Indexed uploads so answers refresh without manual intervention across the tenant.',
                      'Developed a forecasting system on a three-person team for retail planners.',
                      'Integrated Slack and Google Meet']:
-            self.assertTrue(quality.check(fixture([bullet(text)])), text)
+            self.assertTrue(advised(fixture([bullet(text)])), text)
 
     def test_verb_and_tool_and_length(self):
         for text in ['Integrated Slack and Google Meet.',
                      'Integrated Slack and Google Meet and built a sandbox for agents to work with files in isolation.',
                      'Integrated Slack and Google Meet connectors into the assistant for users.',
                      'Used LangGraph, Redis, RabbitMQ, Solr, Kubernetes and Rust to build the agent platform.']:
-            self.assertIn('verb and a tool', quality.check(fixture([bullet(text)]))[0], text)
-        self.assertIn('under 8 words', quality.check(fixture([bullet('Rewrote the nightly ledger export.')]))[0])
-        self.assertIn('over the limit', quality.check(fixture([bullet(plainer+' '+plainer+' '+plainer)]))[0])
-        self.assertEqual(quality.check(fixture([bullet(sound), bullet(plainer)])), [])
+            self.assertIn('verb and a tool', advised(fixture([bullet(text)]))[0], text)
+        self.assertIn('under 8 words', advised(fixture([bullet('Rewrote the nightly ledger export.')]))[0])
+        self.assertIn('over the limit', advised(fixture([bullet(plainer+' '+plainer+' '+plainer)]))[0])
+        self.assertEqual(advised(fixture([bullet(sound), bullet(plainer)])), [])
 
     def test_reasonable_bullets_pass(self):
         for text in ['Raised GPU utilization from 40% to 70% by batching small-model requests behind one queue.',
@@ -126,7 +130,7 @@ class Gate(unittest.TestCase):
                      'Reduced reranker cost per query 3x.',
                      'Migrated Solr to OpenSearch behind the same query interface with no change for callers.',
                      'Built RAG and agent evals that replay recorded sessions against each release of the loop.']:
-            self.assertEqual(quality.check(fixture([bullet(text)])), [], text)
+            self.assertEqual(advised(fixture([bullet(text)])), [], text)
 
     def test_invented_number_and_bold_claim(self):
         master = fixture([bullet(sound)])
@@ -202,9 +206,14 @@ class Tailoring(Empty):
             '"90" is not in the master résumé (Summary: "… spend by 37% for 90 tenants.")',
             '"90 tenants" is not in the master résumé (Summary: "… spend by 37% for 90 tenants.")'])
 
-    def test_gate_reports_filler_in_master(self):
-        _, _, info = self.tailor(fixture([bullet(sound), bullet('Integrated Slack and Google Meet')]))
-        self.assertEqual(info['gate']['violations'][0], 'Bullet leads with a verb and a tool: "Integrated Slack and Google Meet"')
+    def test_the_masters_wording_is_a_suggestion_and_the_apps_own_is_a_gate(self):
+        doc = fixture([bullet(sound), bullet('Integrated Slack and Google Meet')])
+        gate = self.tailor(doc)[2]['gate']
+        self.assertEqual((gate['passed'], [found['text'] for found in gate['suggestions']][0]),
+                         (True, 'Bullet leads with a verb and a tool: "Integrated Slack and Google Meet"'))
+        gate = self.tailor(doc, summary='Builds robust billing systems for 40 regional utilities.')[2]['gate']
+        self.assertEqual((gate['passed'], gate['violations']), (False, [
+            'Banned phrase "robust" in "Builds robust billing systems for 40 regional utilities."']))
 
     def test_project_is_reported_only_when_it_is_in_the_pdf(self):
         _, text, info = self.tailor(fixture([bullet(sound)]))
@@ -278,7 +287,7 @@ class PersonaMaster(unittest.TestCase):
         self.assertNotEqual(mapped['headline'], chosen['headline'])
 
     def test_master_passes_unchanged(self):
-        self.assertEqual(quality.check(self.master), [])
+        self.assertEqual(advised(self.master), [])
 
     def test_every_variant_keeps_core_bullets_and_master_claims(self):
         core = [quality.plain(b['text']) for s in self.master['sections'] for b in s['blocks'] if b.get('bullet') and kit.core(b)]
@@ -287,7 +296,7 @@ class PersonaMaster(unittest.TestCase):
         for target in kit.profiles:
             for length in ('short', 'long'):
                 pdf, info = kit.tailor(dict(title=kit.profiles[target]['name'], target=target, length=length))
-                self.assertEqual(info['gate'], dict(passed=True, violations=[], lines=[]), target)
+                self.assertEqual(info['gate'], dict(passed=True, violations=[], lines=[], suggestions=[]), target)
                 with pdfium.PdfDocument(pdf) as file:
                     self.assertEqual(len(file), 1 if length == 'short' else 2, target)
                     page = file[0]
@@ -317,11 +326,14 @@ class Publishing(unittest.TestCase):
     def edited(self, text):
         return dict(base=1, label='Edit', document=fixture([bullet(sound), bullet(text)]))
 
-    def test_publish_rejects_filler_and_accepts_clean_wording(self):
-        with self.assertRaises(quality.Rejected):
-            resume.publish(self.edited('Moved meter ingestion to an event queue that seamlessly bills late readings.'))
-        self.assertEqual(resume.versions(), [1])
-        self.assertEqual(resume.publish(self.edited(plainer+' Verified on one region first.'))['number'], 2)
+    def test_publish_takes_any_wording_and_refuses_what_is_broken(self):
+        self.assertEqual(resume.publish(self.edited('Moved meter ingestion to an event queue that seamlessly bills late readings.'))['number'], 2)
+        good = self.edited(plainer)
+        for change in (dict(contact=[['ada.new@example.com', 'mailto:ada@example.com']]), dict(contact=[['Site', 'http://example.com']]),
+                       dict(summary='<b>Builds billing systems.'), dict(sections=[dict(title='EXPERIENCE', blocks=[bullet(plainer)] * 60)])):
+            with self.subTest(change=change), self.assertRaises(quality.Rejected):
+                resume.publish(dict(good, base=2, document=dict(good['document'], **change)))
+        self.assertEqual(resume.versions(), [2, 1])
 
     def test_every_version_keeps_its_exact_pdf_and_restores_from_it(self):
         first = resume.pdf(1)
@@ -363,12 +375,12 @@ class Publishing(unittest.TestCase):
         self.addCleanup(httpd.server_close)
         Thread(target=httpd.handle_request, daemon=True).start()
         request = Request(f'http://127.0.0.1:{httpd.server_port}/document', method='POST',
-                          data=json.dumps(self.edited('Moved meter ingestion to a queue that seamlessly bills late readings.')).encode(),
+                          data=json.dumps(self.edited('Moved meter ingestion to a <b>queue that bills late readings.')).encode(),
                           headers={'Host': 'localhost:8741', 'Origin': 'http://localhost:8741', 'Content-Type': 'application/json'})
         with self.assertRaises(HTTPError) as raised:
             urlopen(request)
         self.assertEqual(raised.exception.code, 422)
-        self.assertIn('seamlessly', json.load(raised.exception)['violations'][0])
+        self.assertEqual(json.load(raised.exception)['violations'], ['A bold tag is not closed'])
         self.assertEqual(resume.versions(), [1])
 
 
@@ -581,12 +593,12 @@ class Screen(unittest.TestCase):
         self.assertEqual(len(items), 6)
         master = items[0]
         self.assertEqual((master['version'], master['pages'], master['detail'], master['gate']),
-                         (1, 1, 'Fixture', dict(passed=True, violations=[], lines=[])))
+                         (1, 1, 'Fixture', dict(passed=True, violations=[], lines=[], suggestions=[])))
         for item in items[1:]:
             self.assertEqual((item['name'], item['detail'], item['version'], item['pages'], item['longPages']),
                              (kit.profiles[item['key']]['name'], kit.profiles[item['key']]['detail'], 1, 1, 2))
             self.assertEqual(item['gate']['passed'], not item['gate']['violations'])
-        self.assertEqual(items[1]['gate'], dict(passed=True, violations=[], lines=[]))
+        self.assertEqual(items[1]['gate'], dict(passed=True, violations=[], lines=[], suggestions=[]))
         self.assertTrue(any(v.startswith('"11%" is not in the master résumé (') for v in items[2]['gate']['violations']))
 
     def test_library_counts_open_roles_per_target(self):
@@ -618,10 +630,17 @@ class Screen(unittest.TestCase):
                     status, items = self.request('/resume/library')
                     self.assertEqual((status, len(items)), (200, len(kit.profiles) + 1))
 
-    def test_library_reports_a_failing_master(self):
+    def test_library_suggests_wording_and_forgets_what_was_dismissed(self):
         self.publish(fixture([bullet(sound), bullet('Moved meter ingestion to a queue that seamlessly bills late readings.')]))
         items = self.request('/resume/library')[1]
-        self.assertTrue(all('Banned phrase "seamlessly"' in item['gate']['violations'][0] for item in items))
+        self.assertTrue(items[0]['gate']['passed'])
+        found = {item['gate']['suggestions'][0]['text'] for item in items}
+        self.assertTrue(len(found) == 1 and 'Banned phrase "seamlessly"' in min(found))
+        self.assertEqual(self.request('/document/dismiss', dict(text=min(found), gone=True)), (200, {}))
+        self.assertEqual([item['gate']['suggestions'] for item in self.request('/resume/library')[1]], [[]] * len(items))
+        self.request('/document/dismiss', dict(text=min(found), gone=False))
+        self.assertEqual({item['gate']['suggestions'][0]['text'] for item in self.request('/resume/library')[1]}, found)
+        self.assertEqual(self.request('/document/dismiss', dict(text=1, gone=True))[0], 422)
 
     def test_kit_by_id_returns_coverage_preview_and_lead_state(self):
         status, kit_ = self.request('/kit', dict(id='gh-acme-1', preview=True))
@@ -639,13 +658,13 @@ class Screen(unittest.TestCase):
         self.assertEqual(self.request('/kit', dict(id='gh-acme-9'))[0], 422)
 
     def test_failed_gate_lists_violations_and_sends_no_pdf(self):
-        self.publish(fixture([bullet(sound), bullet('Moved meter ingestion to a queue that seamlessly bills late readings.')]))
+        self.enterContext(mock.patch.dict(kit.profiles, genai=dict(kit.profiles['genai'], summary='Builds robust billing systems for 40 regional utilities.')))
         status, kit_ = self.request('/kit', dict(id='gh-acme-1', preview=True))
         self.assertEqual(status, 422)
         self.assertNotIn('pdf', kit_)
-        self.assertIn('Banned phrase "seamlessly"', kit_['violations'][0])
+        self.assertIn('Banned phrase "robust"', kit_['violations'][0])
         self.assertEqual((kit_['gate']['passed'], kit_['gate']['violations'], kit_['target'], len(kit_['pages'])), (False, kit_['violations'], 'genai', 1))
-        self.assertEqual([line['line'] for line in kit_['gate']['lines']], ['EXPERIENCE.2'])
+        self.assertEqual([line['line'] for line in kit_['gate']['lines']], ['summary'])
         self.assertTrue(kit_['coverage']['items'])
 
 

@@ -33,7 +33,7 @@ docker build -t jh --build-arg CODEX=0 .
 docker run --rm --network none -v "$PWD":/app -w /app -e PYTHONPATH=/app/backend jh python -m unittest discover -s tests
 docker build --target web -t jh-web .      # the web build on its own
 docker run --rm --network none -v "$PWD":/app:ro -e PYTHONPATH=/app/backend jh python /app/tests/feeds.py > /tmp/feeds.json
-docker run --rm --network none -v "$PWD":/app:ro -v /tmp/feeds.json:/feeds.json:ro -e FEEDS=/feeds.json jh-web node --test /app/web/src/search.test.js
+docker run --rm --network none -v "$PWD":/app:ro -v /tmp/feeds.json:/feeds.json:ro -e FEEDS=/feeds.json jh-web node --test /app/web/src/search.test.js /app/web/src/editor/changes.test.js
 ```
 
 If you change `judge.py`, `llm.py`, `discover.first_scan`, `scored.py`, `store.py`, `db.py`, `pipeline.py` or a writer that holds `store.lock`, update its TLA+ spec in `specs/` and run `scripts/tla.sh`.

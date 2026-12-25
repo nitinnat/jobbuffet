@@ -9,9 +9,9 @@ export default function Copy({ id, kit, company, onSaved }) {
   const [stamp, setStamp] = useState(0)
   const { number, conflicts } = kit.edits
   const copy = { target: kit.target, posting: id }
-  const saved = () => {
+  const saved = (entry) => {
     setStamp((count) => count + 1)
-    onSaved()
+    onSaved(entry?.coverage)
   }
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-page px-3.5 py-3">

@@ -405,9 +405,9 @@ export function Resume({ values, set, first, back, next }) {
     localStorage.removeItem(draft)
     setStart(document ? { document: { ...document, name: document.name || name }, check } : true)
   }
-  function review({ document, check, cut }, reason = '') {
+  function review({ document, check, cut }, reason = '', sure = 'Check it against your text') {
     const long = cut ? ' Your file is long, so its end was left out.' : ''
-    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : 'Check it against your text'}, then publish.${long}` })
+    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : sure}, then publish.${long}` })
     edit(document, check)
   }
   // ruled: what the rules read from the file, for when there is no AI or it fails
@@ -436,7 +436,8 @@ export function Resume({ values, set, first, back, next }) {
       reader.readAsDataURL(file)
     })
     post('/setup/extract', { name: file.name, data }).then(
-      (found) => read(found.text, found),
+      // a JSON file already says which field is which, so no AI reads it
+      (found) => (/\.json$/i.test(file.name) ? review(found, '', 'Check it') : read(found.text, found)),
       (error) => setState({ error: error.body?.error ?? 'Couldn’t read that file.', paste: error.body?.paste }),
     )
     field.current.value = ''
@@ -505,11 +506,11 @@ export function Resume({ values, set, first, back, next }) {
         <div className="mt-5 grid gap-2 sm:grid-cols-2">
           <label className="flex cursor-pointer flex-col rounded-[14px] bg-page px-4 py-3 transition-colors hover:bg-pill has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
             <b className="font-semibold">{state?.busy ?? 'Upload a file'}</b>
-            <span className="text-[12px] text-muted">PDF or Word (.docx), up to 1.5 MB</span>
+            <span className="text-[12px] text-muted">PDF, .docx or JSON, up to 1.5 MB</span>
             <input
               ref={field}
               type="file"
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              accept=".pdf,.docx,.json,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               disabled={Boolean(state?.busy)}
               onChange={(event) => event.target.files.length && upload(event.target.files[0])}
               className="sr-only"

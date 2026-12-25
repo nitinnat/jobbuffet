@@ -47,6 +47,7 @@ Build-only tools (Vite, its React plugin, the Tailwind compiler, lightningcss an
 |---|---|---|
 | `defaults/dol.json`, `defaults/sponsors.json` (H-1B LCA and PERM filing counts, wages and employer names) | US Department of Labor, Office of Foreign Labor Certification, LCA and PERM disclosure data (fiscal years 2025 and 2026), https://www.dol.gov/agencies/eta/foreign-labor/performance | US federal government work, public domain (17 U.S.C. 105) |
 | H-1B employer approvals in `defaults/sponsors.json` | US Citizenship and Immigration Services, H-1B Employer Data Hub, https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub | US federal government work, public domain |
+| JSON Resume schema (`tests/json-resume/schema.json`, used by the tests, not in the image or the desktop app) | https://github.com/jsonresume/jsonresume.org (`packages/schema`, 1.11.0) | MIT, `tests/json-resume/LICENSE.md` |
 | Fictional persona and demo data (`backend/fixtures/`, `examples/`, `backend/demo.py`) | Written for this project | Apache-2.0 with the project |
 
 Sponsor data shows past filings, not a promise to sponsor. Immigration and tax figures are informational, not legal or tax advice.

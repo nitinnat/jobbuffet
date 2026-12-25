@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 from urllib.request import Request, urlopen
 
 import desktop
@@ -49,6 +49,17 @@ class Desktop(unittest.TestCase):
         self.assertTrue((Path(self.data) / 'jobbasaur.db').exists())
         process.stdin.close()
         self.assertEqual(process.wait(15), 0)
+
+    def test_it_does_not_wait_long_for_a_request_in_flight(self):
+        process = self.start()
+        with socket.create_connection(('127.0.0.1', self.port)) as slow:
+            slow.sendall(f'POST /leads HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nOrigin: http://127.0.0.1:{self.port}\r\n'
+                         'Content-Type: application/json\r\nContent-Length: 10\r\n\r\n'.encode())
+            sleep(0.5)
+            began = monotonic()
+            process.stdin.close()
+            self.assertEqual(process.wait(15), 0)
+        self.assertLess(monotonic() - began, desktop.patience + 2)
 
     def test_switching_the_demo_exits_with_the_code_that_asks_the_shell_to_start_it_again(self):
         process = self.start()

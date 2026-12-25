@@ -13,7 +13,7 @@ from pathlib import Path
 from datetime import date, datetime, timezone
 from threading import Thread, Lock
 from time import monotonic, sleep
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 import discover
 from discover import refresh, start_scheduler
 import sponsors
@@ -21,6 +21,7 @@ import kit
 import base64
 import quality
 import resume
+import resume_json
 import score
 import pipeline
 import companies
@@ -368,6 +369,15 @@ class Dashboard(BaseHTTPRequestHandler):
     def send_json(self, value, status=200):
         self.send_body(json.dumps(value).encode(), 'application/json', status=status)
 
+    def send_resume(self, document, name):
+        body = json.dumps(resume_json.write(document), ensure_ascii=False, indent=2).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Disposition', f"attachment; filename*=UTF-8''{quote(name)}.json")
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         try:
             self.answer()
@@ -385,20 +395,22 @@ class Dashboard(BaseHTTPRequestHandler):
             return self.send_json(*found)
         if self.allowed() and self.path.startswith('/resume-target/'):
             url=urlsplit(self.path)
-            target=url.path.removeprefix('/resume-target/').removesuffix('.pdf')
+            target=url.path.removeprefix('/resume-target/').removesuffix('.pdf').removesuffix('.json')
             options=parse_qs(url.query)
             length=options.get('length',['one-page'])[0]
             length=dict(lengths).get(length,length)
             if target not in kit.profiles:
                 return self.send_error(404)
             try:
-                pdf,_=tailor({'title':kit.profiles[target]['name'],'target':target,'length':length})
+                pdf,info=tailor({'title':kit.profiles[target]['name'],'target':target,'length':length})
             except resume.Missing:
                 return self.send_json(no_master,422)
             except quality.Rejected as error:
                 return self.send_json(dict(violations=error.args[0]),422)
             except (KeyError,ValueError):
                 return self.send_error(422)
+            if url.path.endswith('.json'):
+                return self.send_resume(info['document'], user.file_stem(target))
             if options.get('preview')==['1']:
                 return self.send_json(resume.page_images(pdf))
             self.send_response(200)
@@ -426,6 +438,8 @@ class Dashboard(BaseHTTPRequestHandler):
             return
         if self.allowed() and self.path == '/resume':
             return self.send_body(pdf, 'application/pdf') if (pdf := master()) else self.send_error(404)
+        if self.allowed() and self.path == '/resume.json':
+            return self.send_resume(resume.read(resume.latest())['document'], user.file_stem('Resume')) if resume.versions() else self.send_error(404)
         if self.allowed() and self.path == '/resume/library':
             counts = Counter(kit.target_for(job['title'].lower())[0] for job in scored.current()['queue'])
             return self.send_json([item if item['key'] == 'master' else dict(item, roles=counts[item['key']]) for item in library()])
@@ -627,6 +641,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 job=item
                 found=stored(job['id']) if 'title' not in job else None
                 pdf,info=kit.tailor({**found,**job} if found else job)
+                info['json']=resume_json.write(info.pop('document'))
                 if found:
                     info['job']=found
                 if job.get('preview'):

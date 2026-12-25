@@ -557,7 +557,8 @@ class Reader:
         text = text.strip().lower()
         return next((url for said, url in links if said.strip() and (said.strip().lower() in text or text in said.lower())), None)
 
-    def safe(self, url):
+    @staticmethod
+    def safe(url):
         url = re.sub(r'^http://', 'https://', url.strip(), flags=re.I)
         if re.match(r'(?:https://|mailto:|tel:)', url, re.I):
             return url
@@ -674,12 +675,14 @@ class Reader:
         """The text of the lines that did not reach the document, so none is lost."""
         return [squeeze(text) for text in lines if any(piece.lower() != 'at' and self.bare(piece) not in kept for piece in re.split(r'[\s-]+', text))]
 
-    def plainly(self, title, kind):
+    @staticmethod
+    def plainly(title, kind):
         """Whether a heading only names the usual section, so the usual name says as much."""
         found = {k for k, pattern in layout.vocabulary.items() if any(pattern.fullmatch(w) for w in re.findall(r'\w+', title.lower()))}
         return found <= {kind, 'courses', 'tools', 'summary'} | ({'education'} if kind == 'experience' else set())
 
-    def fit(self, doc, check):
+    @staticmethod
+    def fit(doc, check):
         """The document within the editor's limits, and the addresses of the fields to check."""
         for extra in doc['contact'][limits['contact']:]:
             doc['summary'] += (' ' if doc['summary'] else '') + ' '.join(filter(None, extra))
@@ -712,6 +715,9 @@ class Reader:
 
 def read(kind, content):
     """The text of a résumé, its document, the fields to check, and whether it was cut off at a limit."""
+    if kind == 'json':
+        import resume_json  # it reads this module
+        return resume_json.read(content)
     broken = True
     if kind == 'pdf':
         lines, cut, broken = layout.pdf(content)

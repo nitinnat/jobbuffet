@@ -410,12 +410,14 @@ def tailor(job, version=None):
     cut = job.get('descriptionCut', 5990 <= len(posting) <= 6000)
     located = quality.located(doc,made['sources'])
     violations = [v['text'] for v in located]
-    pdf = resume.render(doc)
+    pdf, whole = resume.render(doc), doc
     if length == 'long' and made['selected']:
+        whole = dict(doc, sections=[*doc['sections'], dict(title='SELECTED ENGINEERING PROJECTS', blocks=[block for key in made['selected'] for block in (
+            dict(kind='role',text=portfolio[key]['name'],date='',bullet=False), paragraph(portfolio[key]['kind']), paragraph(portfolio[key]['detail']))])])
         violations += [v for key in made['selected'] for v in quality.wording(portfolio[key]['detail'])]
         pdf = with_projects(pdf,doc['name'],made['selected'])
     return pdf,dict(made['info'],project=portfolio[made['selected'][0]]['name'] if length=='long' and made['selected'] else made['project'],length=length,
-                    fileName=file_name(doc['name'],job.get('company'),job['title']),
+                    fileName=file_name(doc['name'],job.get('company'),job['title']),document=whole,
                     headline=doc['headline'],summary=doc['summary'],gate=gate(violations,located),
                     coverage=coverage(posting,doc,cut))
 

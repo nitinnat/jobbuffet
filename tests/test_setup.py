@@ -245,6 +245,14 @@ class Import(Folder):
         self.assertEqual((found['document']['name'], found['check'], found['cut']), ('Jordan Sample', [], False))
         self.assertEqual(resume.clean(found['document']), found['document'])
 
+    def test_a_json_resume_fills_the_same_form_and_other_json_is_refused(self):
+        found = self.extract('Resume.JSON', json.dumps(dict(basics=dict(name='Riley Example'), work=[dict(name='Contoso', position='Engineer', startDate='2020', endDate='2021')])).encode())
+        self.assertEqual(found['document']['sections'][0]['blocks'][0]['text'], 'Engineer, Contoso')
+        self.assertEqual((found['check'], found['cut'], resume.versions()), ([], False, []))
+        status, body = self.refused('/setup/extract', dict(name='app.json', data=base64.b64encode(b'{"name": "app"}').decode()))
+        self.assertEqual((status, 'paste' in body), (422, False))
+        self.assertIn('Reactive Resume', body['error'])
+
     def test_a_scan_says_so_and_offers_paste(self):
         page = BytesIO()
         Image.new('RGB', (200, 200), 'white').save(page, 'PDF')

@@ -168,6 +168,9 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
   }, [kit?.pdf])
   useEffect(() => () => URL.revokeObjectURL(file), [file])
 
+  const json = useMemo(() => kit?.pdf && URL.createObjectURL(new Blob([JSON.stringify(kit.json, null, 2)], { type: 'application/json' })), [kit])
+  useEffect(() => () => URL.revokeObjectURL(json), [json])
+
   function record(kind) {
     setRecording(kind)
     const resume = kind === 'apply' && file ? { version: kit.version, target: kit.target, length: kit.length } : undefined
@@ -336,7 +339,12 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
             onClick={() => setDownloaded(true)}
             className={`${primary} flex-1 text-center whitespace-nowrap max-sm:px-3 sm:flex-none`}
           >
-            Download PDF
+            <span className="max-sm:sr-only">Download </span>PDF
+          </a>
+        )}
+        {json && (
+          <a href={json} download={kit.fileName.replace(/pdf$/, 'json')} aria-label="Download JSON Resume" className={`${quiet} text-center max-sm:px-3`}>
+            JSON
           </a>
         )}
         {job?.url && (

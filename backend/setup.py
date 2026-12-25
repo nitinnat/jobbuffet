@@ -205,21 +205,23 @@ def save_targets(item):
 
 
 def extract(item):
-    """The text of an uploaded PDF or Word (.docx) résumé, and the document the rules read from it."""
+    """The text of an uploaded PDF, Word (.docx) or JSON résumé, and the document the rules read from it."""
     name, data = item.get('name'), item.get('data')
     if not isinstance(name, str) or not isinstance(data, str):
         raise ValueError('name and data are required')
     content = base64.b64decode(data, validate=True)
     if len(content) > limits['file']:
         return dict(error='That file is over 1.5 MB.'), 413
-    kind = 'pdf' if content.startswith(b'%PDF') else 'docx' if name.lower().endswith('.docx') else None
+    kind = 'pdf' if content.startswith(b'%PDF') else next((kind for kind in ('docx', 'json') if name.lower().endswith(f'.{kind}')), None)
     if not kind:
-        return dict(error='Choose a PDF or a Word (.docx) file.'), 422
+        return dict(error='Choose a PDF, Word (.docx) or JSON file.'), 422
     try:
         found = ruled(kind, content)
     except resume_file.Unreadable as error:
         print('[setup] could not read a', kind, error)
         return dict(error='That file can’t be read. Paste the text instead.', paste=True), 422
+    if found.get('error'):
+        return dict(error=found['error']), 422
     if not found['document']:
         return dict(error='This file is a scan: it has pictures of the pages and no text. Paste the text instead.', paste=True), 422
     print('[setup] extracted', len(found['text']), 'characters from a', kind, len(found['check']), 'to check')

@@ -106,7 +106,7 @@ Jobbuffet is a job-search app you run on your own computer. It scans over 200 pu
 
 <b>Visa sponsorship from DOL data.</b> If you set a work authorization that needs sponsorship, each employer shows its H-1B and PERM filing history from public Department of Labor disclosures and the queue weighs it. Leave it unset and none of this shows. (The demo persona doesn't need sponsorship, so it isn't pictured.)
 
-A setup wizard builds your profile and imports your résumé (PDF, .docx, paste or a form) on first run, and **Try with demo data** lets you look around before entering anything.
+A setup wizard builds your profile and imports your résumé (PDF, .docx, JSON, paste or a form) on first run, and **Try with demo data** lets you look around before entering anything.
 
 ## Built with
 
@@ -159,7 +159,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open http://localhost:8741 (or the `PORT` you set in `.env`). A setup wizard asks for the roles and places you want, your pay target, your work authorization, an optional AI provider and your résumé (upload a PDF or .docx, paste it, or fill in a form). Choose **Try with demo data** to look around first; the demo is read-only and you can leave it from its banner.
+Open http://localhost:8741 (or the `PORT` you set in `.env`). A setup wizard asks for the roles and places you want, your pay target, your work authorization, an optional AI provider and your résumé (upload a PDF, .docx, [JSON Resume](https://jsonresume.org) or Reactive Resume file, paste it, or fill in a form). Choose **Try with demo data** to look around first; the demo is read-only and you can leave it from its banner.
 
 ![The setup wizard's first step](docs/screenshots/setup.png)
 

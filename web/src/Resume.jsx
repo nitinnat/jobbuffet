@@ -165,6 +165,9 @@ function Item({ item, marked, onPreview, onEdit }) {
                 {label}
               </a>
             ))}
+            <a href={`/resume-target/${item.key}.json`} download aria-label={`Download ${item.name}, JSON Resume`} className={button('quiet')}>
+              JSON
+            </a>
           </div>
         )}
       </div>
@@ -202,6 +205,9 @@ function Overview({ library, editing, onEdit }) {
               Download
             </a>
           )}
+          <a href="/resume.json" download aria-label="Download the master résumé, JSON Resume" className={button('quiet')}>
+            JSON
+          </a>
         </div>
       </Tile>
       {targets.map((item, index) => {

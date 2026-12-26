@@ -182,7 +182,7 @@ def preferences(item):
     extras switched on, the immigration status, the visa dates and the contact SEC lookups send. Markets and the pay floor live in the profile."""
     item = {key: value for key, value in item.items() if key in ('version', *preference_fields)}
     visa.clean(item, datetime.now(timezone.utc))
-    if 'immigration' in item:
+    if item.get('immigration') is not None:  # None takes the answer back
         item['immigration'] = immigration.clean(item['immigration'], datetime.now(timezone.utc))
     if 'schools' in item:
         item['schools'] = referrals.schools(item['schools'])

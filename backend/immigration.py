@@ -63,4 +63,4 @@ def get(url):
         return None
     preferences = stored()
     listed = [dict(key=key, label=statuses[key]['label'], employer=statuses[key]['employer'], needed='need' in statuses[key]) for key in choices]
-    return dict(resolve(preferences), set='immigration' in preferences, statuses=listed), 200
+    return dict(resolve(preferences), set=bool(preferences.get('immigration')), statuses=listed), 200

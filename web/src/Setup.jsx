@@ -115,7 +115,7 @@ function Authorization({ values, set, back, next }) {
   const found = immigration.data?.statuses.find((item) => item.key === chosen)
   function save(event) {
     event.preventDefault()
-    if (!chosen || chosen === immigration.data?.key) return next()
+    if (chosen === (immigration.data?.set ? immigration.data.key : '')) return next()
     setState({ busy: true })
     saveStatus(chosen)
       .then(next)

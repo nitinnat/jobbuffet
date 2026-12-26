@@ -94,6 +94,9 @@ class Answers(Http):
         form = {item['key']: item['text'] for item in self.call('GET', '/form-answers')[1]}
         self.assertEqual((form['start'], form['salary'], form['sponsorship']),
                          ('Two weeks', '', 'Yes, an H-1B transfer; I have an approved I-140.'))
+        self.assertEqual(self.call('POST', '/preferences', dict(version=2, immigration=None))[0], 204)
+        self.assertEqual({item['key']: item['text'] for item in self.call('GET', '/form-answers')[1] if item['text']}, dict(start='Two weeks'))
+        self.assertFalse(self.call('GET', '/immigration')[1]['set'])
         self.assertEqual(db.document('preferences')['answers'], dict(start='Two weeks'))
 
     def test_bad_answers_are_refused(self):

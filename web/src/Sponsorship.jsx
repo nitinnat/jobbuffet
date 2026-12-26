@@ -24,7 +24,9 @@ export default function Sponsorship({ value, statuses, onChange, disabled }) {
           onChange={(answer) => {
             if (disabled) return
             setOpen(answer === 'yes')
-            if (answer === 'no' && (!found || needed)) onChange(none)
+            if (answer === 'no' && !(found && !found.needed)) onChange(none)
+            // Yes takes a saved No back, even before it says which
+            if (answer === 'yes' && found && !found.needed) onChange('')
           }}
         />
       </div>

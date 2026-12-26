@@ -71,7 +71,7 @@ export function WorkAuthorization() {
   const status = immigration.statuses.find((item) => item.key === value.status)
   const set = (patch) => {
     setState({ state: 'saving' })
-    return preferences.save({ immigration: chosen({ ...value, ...patch }) }).then(
+    return preferences.save({ immigration: patch.status === '' ? null : chosen({ ...value, ...patch }) }).then(
       () => {
         setState({ state: 'saved' })
         reloadImmigration()

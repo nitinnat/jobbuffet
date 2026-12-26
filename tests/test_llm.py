@@ -46,6 +46,7 @@ class Providers(test_pipeline.Store):
         self.config = mock.patch.dict(llm.config, retries=0)
         self.config.start()
         llm.checked.clear()
+        llm.waits.clear()
         llm.update(dict(enabled=True, keys=dict(anthropic=KEY), order=['anthropic', 'codex'], allowed=dict(anthropic=True, codex=True)))
 
     def tearDown(self):
@@ -151,7 +152,7 @@ class Claude(Providers):
     def test_errors_become_short_reasons_without_the_key_or_the_prompt(self):
         llm.update(dict(order=['anthropic']))
         for step, reason in [('credit', llm.no_credit), ('401', 'The key was rejected.'),
-                             ('403', 'The key does not have access to this model.'), ('404', 'Model id not found.'),
+                             ('403', 'The key does not have access to this model.'), ('404', 'This model isn’t available. Choose another in Settings.'),
                              ('429', 'Rate limited. Try again shortly.'), ('spend', llm.spend_limit), ('500', 'The provider is overloaded or down.'),
                              ('529', 'The provider is overloaded or down.'), ('409', 'Request refused (conflict_error).')]:
             self.fake.script.append(step)
@@ -236,6 +237,7 @@ class Codex(Providers):
                                   ('fail', llm.Unavailable, '^Codex CLI: The CLI failed with exit code 2.$'),
                                   ('garbage', llm.Rejected, 'invalid output')]:
             self.mode(mode)
+            llm.waits.clear()
             with self.assertRaisesRegex(error, text):
                 self.ask()
 

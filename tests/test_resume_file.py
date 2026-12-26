@@ -63,7 +63,7 @@ class Files(unittest.TestCase):
         self.assertIn('Launched self-serve onboarding, raising activation in the first week from 31% to 46%.',
                       [block['text'] for block in section(document, 'EXPERIENCE') if block['bullet']])
         self.assertEqual([block['text'] for block in section(document, 'TECHNICAL SKILLS')],
-                         ['Product: Roadmapping, User interviews, A/B testing', 'Tools: Jira, Amplitude, Figma, Excel'])
+                         ['<b>Product:</b> Roadmapping, User interviews, A/B testing', '<b>Tools:</b> Jira, Amplitude, Figma, Excel'])
 
     def test_two_pages_read_as_one_without_their_header_and_page_numbers(self):
         document = self.read('two-pages.pdf')['document']
@@ -87,7 +87,8 @@ class Files(unittest.TestCase):
         original = fixtures.load('original.json')
         found = resume_file.ask('pdf', resume.render(original))['document']
         for before, after in zip(original['sections'][:2], found['sections']):
-            self.assertEqual([(block['text'].replace('<b>', '').replace('</b>', ''), block['date'], block['bullet']) for block in before['blocks']],
+            self.assertEqual([(block['text'] if before['title'] == 'TECHNICAL SKILLS' else resume_file.re.sub('</?b>', '', block['text']), block['date'], block['bullet'])
+                              for block in before['blocks']],
                              [(block['text'], block['date'], block['bullet']) for block in after['blocks']])
         self.assertEqual((found['contact'], found['headline']), (original['contact'], 'Senior Software Engineer / Search and Demand Forecasting'))
 
@@ -131,7 +132,7 @@ class Roles(unittest.TestCase):
         words = lambda text: set(resume_file.re.findall(r'\w+', text.lower()))
         document = pasted(text)['document']
         everything = ' '.join([document['name'], document['headline'], document['summary'], *(label for label, _ in document['contact']),
-                               *(f"{section['title']} {block['text']} {block['date']}" for section in document['sections'] for block in section['blocks'])])
+                               *(f"{section['title']} {block['text']} {block['date']}" for section in document['sections'] for block in section['blocks'])]).replace('<b>', '').replace('</b>', '')
         self.assertEqual(words(everything) - {'technical'}, words(text))
 
 

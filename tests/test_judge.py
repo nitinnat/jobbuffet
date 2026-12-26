@@ -521,7 +521,7 @@ class Blend(Fixture):
             self.run_judge([dict(RUNTIME, id=fit)])
             self.assertEqual(judge.load()[fit]['score'], kept)
 
-    def test_strong_reads_on_strong_rule_scores_lead_and_ties_keep_the_read_order(self):
+    def test_the_order_follows_the_score_shown_read_or_not(self):
         high = job('Senior Software Engineer, Agent Platform', company='Anthropic', sponsor=STRONG, location='Remote - US',
                    cities=['Remote'], pay='$280,000 — $320,000', description=TEXT)
         low = dict(high, id='low', company='Initech', title='Senior Software Engineer, Agents', location='Seattle, WA', cities=['Seattle'])
@@ -529,8 +529,8 @@ class Blend(Fixture):
         self.run_judge([low, high])
         ordered = score.ranked(score.attach(copies(low, plain, high), NOW.date()))
         self.assertEqual([(item['company'], item['score'], item.get('ruleScore')) for item in ordered],
-                         [('Anthropic', 94, 100), ('Initech', 92, 97), ('Globex', 100, None)])
-        self.assertEqual([item['judge']['delta'] for item in ordered[:2]], [-6, -5])
+                         [('Globex', 100, None), ('Anthropic', 94, 100), ('Initech', 92, 97)])
+        self.assertEqual([item['judge']['delta'] for item in ordered[1:]], [-6, -5])
 
     def test_blend_formula(self):
         for fields, rule, expected in [(dict(fit='strong', score=90), 80, 85), (dict(fit='good', score=70), 90, 80),
@@ -622,7 +622,7 @@ class Blend(Fixture):
                        cities=['Remote'], pay='$280,000 — $320,000', description=TEXT))
         self.run_judge([top])
         scored = score.attach(copies(top), NOW.date())[0]
-        self.assertEqual((scored['ruleScore'], scored['score'], scored['judge']['delta'], scored['rank']), (100, 94, -6, 3094.088))
+        self.assertEqual((scored['ruleScore'], scored['score'], scored['judge']['delta'], scored['rank']), (100, 94, -6, 94.088))
         self.assertLessEqual({'judge', 'ruleScore', 'rank'}, set(score.derived))
 
 

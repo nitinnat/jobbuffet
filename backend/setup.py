@@ -12,6 +12,7 @@ import llm
 import paths
 import resume
 import resume_file
+import resume_json
 import store
 import user
 
@@ -102,6 +103,16 @@ def market(name):
     return dict(known or dict(name=name.strip(), pattern=re.escape(name.strip().lower()), places=[]), weight=10)
 
 
+def persona_of(track, chosen, base, families):
+    """What the AI is told about the person: the work of the targets chosen, and as wrong nothing their role families name."""
+    persona, targets = track.get('persona', base), [track['targets'][key] for key in chosen]
+    if all('work' in target for target in targets):
+        work = '; or '.join(target['work'] for target in targets)
+        persona = dict(persona, work=work, builds=work, family=' or '.join(target['name'] for target in targets),
+                       kinds=persona['kinds'] | {name: kind for target in targets for name, kind in target.get('kinds', {}).items()})
+    return user.consistent(persona, families)
+
+
 def build(item):
     """The profile and starter résumé targets for the answers given: the track's role families and persona, the targets
     chosen from it, the level, markets, remote and pay. Families the chosen targets list become core and the track's
@@ -120,15 +131,19 @@ def build(item):
     families = [dict(family, tier='core' if family['name'] in wanted and family['tier'] in ('core', 'adjacent', 'ml')
                      else 'adjacent' if family['tier'] == 'core' else family['tier']) for family in roles['families']]
     markets = list({found['name']: found for found in map(market, item['markets'])}.values())
+    held = importer.document('profile')
+    # the same answers keep the stored persona, and with it every AI read made under it
+    persona = held['persona'] if held and held['roles'] == dict(roles, families=families) else persona_of(track, chosen, base['persona'], wanted)
     profile = dict(base, version=1, name=item.get('name'), links=dict(github=item.get('github')), timezone=item.get('timezone') or user.current()['timezone'],
                    baseline=next((place for found in markets for place in found['places']), base['baseline']),
                    remote=base['remote'] if item['remote'] else None, markets=markets, elsewhere=0,
                    pay=dict(target=item['pay'].get('target'), floor=item['pay'].get('floor')), level=catalog['levels'][item['level']],
                    roles=dict(roles, families=families), blockedCompanies=user.current()['blockedCompanies'],
-                   persona=track.get('persona', base['persona']))
+                   persona=persona)
     if not isinstance(profile['name'], str) or not profile['name'].strip():
         raise ValueError('name is required')
-    return user.validate(profile), {key: dict(track['targets'][key], projects=[]) for key in chosen}
+    return user.validate(profile), {key: dict({name: value for name, value in track['targets'][key].items() if name not in ('work', 'kinds')}, projects=[])
+                                    for key in chosen}
 
 
 @store.locked
@@ -256,6 +271,10 @@ def parse(item):
     document = resume.clean(dict(data, contact=[[link['label'], link['url'] if link['url'].startswith(resume.schemes) else '']
                                                 for link in data['contact']][:6],
                                  sections=[dict(section, title=section['title'].upper()) for section in data['sections']][:12]))
+    for section in document['sections']:
+        if section['title'] == 'TECHNICAL SKILLS':
+            for block in section['blocks']:
+                block['text'] = resume_json.skill(block['text'])
     print('[setup] parsed résumé', len(document['sections']), 'sections', sum(len(s['blocks']) for s in document['sections']), 'blocks', found['provider'])
     return dict(document=document), 200
 

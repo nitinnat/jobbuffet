@@ -20,6 +20,7 @@ const arrow = (
 
 const marks = {
   covered: ['bg-ink text-white', 'm5 12.5 4.5 4.5L19 7.5', 'Covered: '],
+  partial: ['bg-amber-50 text-amber-700 ring-1 ring-amber-300', 'm5 12.5 4.5 4.5L19 7.5', 'Partly covered: '],
   gap: ['bg-amber-50 text-amber-700 ring-1 ring-amber-300', 'M6 12h12', 'Gap: '],
   unchecked: ['bg-page text-muted ring-1 ring-pill', 'M12 12h.01', 'Not checked: '],
 }
@@ -65,7 +66,7 @@ function Requirement({ item }) {
 }
 
 function Coverage({ coverage, before }) {
-  const count = (rows) => rows.filter((item) => item.status === 'covered').length
+  const count = (rows, status = 'covered') => rows.filter((item) => item.status === status).length
   const checked = coverage.items.filter((item) => item.status !== 'unchecked')
   const musts = checked.filter((item) => item.kind === 'required')
   const groups = [
@@ -117,7 +118,7 @@ function Coverage({ coverage, before }) {
               <h4 className="flex items-baseline justify-between gap-3 text-[12.5px] font-semibold">
                 {label}
                 <span className="text-right font-normal text-muted tabular-nums">
-                  {scored ? `${count(rows)} of ${rows.length}` : `${rows.length} to judge yourself`}
+                  {scored ? `${count(rows)} of ${rows.length}${count(rows, 'partial') ? `, ${count(rows, 'partial')} partly` : ''}` : `${rows.length} to judge yourself`}
                 </span>
               </h4>
               <ul className="mt-1 divide-y divide-line">

@@ -38,12 +38,13 @@ const ready = (provider) => ('set' in provider ? provider.set : provider.status 
 // everything that stops the fit read from running, not just the first thing
 function blockers(data) {
   const chain = data.order.map((name) => data.providers.find((provider) => provider.name === name))
-  if (chain.some((provider) => provider.allowed && ready(provider) && !provider.limited)) return []
+  if (chain.some((provider) => provider.allowed && ready(provider) && !provider.limited && !provider.waiting)) return []
   return [
     !chain.some((provider) => provider.allowed) && `Allow ${chain.map((provider) => provider.label).join(' or ')} to receive your data.`,
     ...chain.flatMap((provider) => [
       !ready(provider) &&
         (provider.status === 'missing' ? 'The Codex CLI is not installed in this app.' : provider.name === 'codex' ? 'Sign in to Codex.' : `Add a ${provider.label} key.`),
+      provider.waiting && `${provider.label}: ${provider.waiting}`,
       provider.limited && `${provider.label} reached its daily cap. It resumes tomorrow, or raise the cap.`,
     ]),
   ].filter(Boolean)
@@ -422,7 +423,7 @@ function WebSearch({ web, save }) {
             {web.running ? 'Searching…' : 'Search now'}
           </button>
           <p role="status" className="text-muted">
-            {web.running ? 'This takes a few minutes.' : web.at && `${web.new ?? 0} new, ${web.listed ?? 0} listed · ${short(web.at)}, ${ago(web.at)}`}
+            {web.running ? 'This takes a few minutes.' : web.at && `${[`${web.new ?? 0} new`, web.known > 0 && `${web.known} already on a job board`, web.leftOut > 0 && `${web.leftOut} left out by your rules`].filter(Boolean).join(', ')} · ${short(web.at)}, ${ago(web.at)}`}
           </p>
           {web.listed > 0 && !web.running && (
             <a href="#find?research=1" className="font-semibold underline underline-offset-2">
@@ -497,8 +498,8 @@ function Ai() {
                   </span>
                 </p>
               </div>
-              <Limit label="Claude API spend today, daily cap in USD" used={`$${(data.costsToday.anthropic ?? 0).toFixed(2)}`} value={data.budget} step="0.5" limited={limited('anthropic')} onSave={(budget) => save({ budget })} />
-              <Limit label="Codex calls today, daily cap" used={data.callsToday.codex ?? 0} value={data.calls} step="10" limited={limited('codex')} onSave={(calls) => save({ calls })} />
+              <Limit label="Claude API spend today, daily cap in USD" used={`$${(data.costsToday.anthropic ?? 0).toFixed(2)}`} value={data.budget} step="0.01" limited={limited('anthropic')} onSave={(budget) => save({ budget })} />
+              <Limit label="Codex calls today, daily cap" used={data.callsToday.codex ?? 0} value={data.calls} step="1" limited={limited('codex')} onSave={(calls) => save({ calls })} />
               <div className="rounded-[14px] bg-page px-4 py-3">
                 <p className="text-[11.5px] text-muted">Pre-screened by Jev</p>
                 <p className="mt-1 flex items-baseline gap-2">
@@ -508,8 +509,8 @@ function Ai() {
                   </span>
                 </p>
               </div>
-              <Limit label="Jev spend today, daily cap in USD" used={`$${(data.costsToday.jev ?? 0).toFixed(3)}`} value={data.jevBudget} step="0.05" limited={limited('jev')} onSave={(jevBudget) => save({ jevBudget })} />
-              <Limit label="Jev calls today, daily cap" used={data.callsToday.jev ?? 0} value={data.jevCalls} step="100" limited={limited('jev')} onSave={(jevCalls) => save({ jevCalls })} />
+              <Limit label="Jev spend today, daily cap in USD" used={`$${(data.costsToday.jev ?? 0).toFixed(3)}`} value={data.jevBudget} step="0.01" limited={limited('jev')} onSave={(jevBudget) => save({ jevBudget })} />
+              <Limit label="Jev calls today, daily cap" used={data.callsToday.jev ?? 0} value={data.jevCalls} step="1" limited={limited('jev')} onSave={(jevCalls) => save({ jevCalls })} />
             </div>
             <Features counts={data.featuresToday} />
           </>

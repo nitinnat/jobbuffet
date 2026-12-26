@@ -300,8 +300,9 @@ def entry(key, item, body=None, date=None):
 
 def skill(text):
     """A row of skills with the label the app's own résumés have."""
-    found = re.fullmatch(r'<b>(.+?)[: ]*</b>[: ]*(\S.*)', text) or re.fullmatch(r'([^:,]{1,60}): [: ]*(\S.*)', tidy(text))
-    return f'<b>{tidy(found[1]).rstrip(": ")}:</b> {tidy(found[2])}' if found and tidy(found[1]).strip(': ') and tidy(found[2]) else tidy(text)
+    found = re.fullmatch(r'<b>(.+?)[: ]*</b>[: ]*(\S.*)', text) or re.fullmatch(r'((?:[^:：,()]|\([^()]*\)){1,60})(?:: |：)[: ]*(\S.*)', tidy(text))
+    colon = '：' if found and '：' in text[:found.start(2)] else ':'
+    return f'<b>{tidy(found[1]).rstrip(":： ")}{colon}</b> {tidy(found[2])}' if found and tidy(found[1]).strip(':： ') and tidy(found[2]) else tidy(text)
 
 
 def rows(key, items):

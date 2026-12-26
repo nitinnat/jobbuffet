@@ -9,35 +9,42 @@
           "detail": "LLM features, agents and evals",
           "focus": "assistant agents LLM retrieval grounded evaluation prompts tools",
           "question": "How would you measure whether an LLM feature is good enough to ship?",
-          "families": ["Agents", "Applied AI", "Evals"]
+          "families": ["Agents", "Applied AI", "Evals"],
+          "work": "LLM agents, agent runtimes, LLM applications and the evals behind them"
         },
         "founding-ai": {
           "name": "Founding AI Engineer",
           "detail": "First engineers who own the product end to end",
           "focus": "founding product end to end prototype customers ship",
           "question": "Which part of the product would you build first, and how would you know it worked?",
-          "families": ["Founding"]
+          "families": ["Founding"],
+          "work": "AI products end to end as an early engineer"
         },
         "retrieval": {
           "name": "Search and Retrieval",
           "detail": "Search, ranking and relevance evaluation",
           "focus": "search ranking relevance retrieval reranker embeddings queries evaluation",
           "question": "How do you decide a ranking change is ready to ship when offline metrics and click data disagree?",
-          "families": ["Retrieval", "Search"]
+          "families": ["Retrieval", "Search"],
+          "work": "search, ranking, recommendation, retrieval and RAG systems",
+          "kinds": {"retrieval": "Building search, ranking, recommendation, retrieval, RAG or evaluation systems."}
         },
         "platform": {
           "name": "ML Platform",
           "detail": "Pipelines and services that models run on",
           "focus": "platform pipelines serving inference training infrastructure reliability",
           "question": "How would you cut the cost of serving a model without hurting latency?",
-          "families": ["ML platform", "Infrastructure", "Compute and data"]
+          "families": ["ML platform", "Infrastructure", "Compute and data"],
+          "work": "ML and LLM platforms, model serving, pipelines and training infrastructure"
         },
         "applied-ml": {
           "name": "Applied Machine Learning",
           "detail": "Models trained and run in production",
           "focus": "model training features evaluation production experiments",
           "question": "How would you tell whether a metric change came from the model or from a change in the data?",
-          "families": ["ML", "Perception", "Research"]
+          "families": ["ML", "Perception", "Research"],
+          "work": "machine learning models in production, such as ranking, recommendation, forecasting and vision",
+          "kinds": {"ml": "Training machine learning models and running them in production."}
         }
       }
     },
@@ -185,21 +192,24 @@
           "detail": "Web apps, UI and design systems",
           "focus": "frontend react typescript ui components accessibility performance design",
           "question": "How would you find and fix the slowest interaction in a large web app?",
-          "families": ["Frontend", "Design systems", "Software"]
+          "families": ["Frontend", "Design systems", "Software"],
+          "work": "web frontends and design systems"
         },
         "fullstack": {
           "name": "Full-Stack Engineering",
           "detail": "Product features from database to UI",
           "focus": "full stack product features api database react users",
           "question": "How do you decide what to build first when a feature spans the API and the UI?",
-          "families": ["Full stack", "Backend"]
+          "families": ["Full stack", "Backend"],
+          "work": "full-stack product features"
         },
         "mobile": {
           "name": "Mobile Engineering",
           "detail": "iOS, Android and cross-platform apps",
           "focus": "mobile ios android app release crash performance",
           "question": "How would you roll out a risky change to a mobile app you cannot hot-fix?",
-          "families": ["Mobile"]
+          "families": ["Mobile"],
+          "work": "iOS, Android and cross-platform apps"
         }
       }
     },

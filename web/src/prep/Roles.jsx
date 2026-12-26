@@ -9,13 +9,14 @@ import { Card, Failure } from '../ui'
 import { useDraft } from '../useUnsaved'
 import { Empty, heading, href, lead, link, pill, poll, settings } from './shared'
 
-const marks = { gap: 'bg-amber-400', covered: 'bg-lime', unchecked: 'bg-white shadow-[inset_0_0_0_1.5px_#9aa1ad]' }
+const marks = { gap: 'bg-amber-400', partial: 'bg-amber-200', covered: 'bg-lime', unchecked: 'bg-white shadow-[inset_0_0_0_1.5px_#9aa1ad]' }
 const count = (value) => value.toLocaleString('en-US')
 
 function Requirements({ role, stories }) {
   const { items, source, cut } = role.coverage
   const groups = [
     ['gap', 'Prepare an answer for', 'Not on your résumé. Have an honest line ready: the closest thing you have done.'],
+    ['partial', 'You can evidence part of', null],
     ['covered', 'You can evidence', null],
     ['unchecked', 'Check yourself', null],
   ]
@@ -31,7 +32,7 @@ function Requirements({ role, stories }) {
         <h3 className="text-[14px] font-semibold">What the posting asks for</h3>
         {items.length > 0 && (
           <span className="text-[12px] text-muted">
-            {groups.map(([status, , , rows]) => `${rows.length} ${status === 'gap' ? (rows.length === 1 ? 'gap' : 'gaps') : status === 'covered' ? 'covered' : 'to check'}`).join(' · ')}
+            {groups.map(([status, , , rows]) => `${rows.length} ${status === 'gap' ? (rows.length === 1 ? 'gap' : 'gaps') : { covered: 'covered', partial: 'partly covered' }[status] ?? 'to check'}`).join(' · ')}
           </span>
         )}
       </div>

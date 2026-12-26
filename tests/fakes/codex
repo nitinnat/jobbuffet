@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for the Codex CLI, for tests and offline verification. It mimics `codex login status`,
 `codex login --device-auth` and `codex exec` as observed from codex-cli 0.177.4. The file $CODEX_HOME/fake-mode picks
-the behaviour: ok, signed-out (the default), hang (which also starts a child process), garbage or fail. A device
+the behaviour: ok, signed-out (the default), hang (which also starts a child process), garbage, fail, or `say` and the message
+of an error event. A device
 sign-in prints its link and code, then succeeds once $CODEX_HOME/fake-approve exists, or expires after five seconds."""
 import json
 import os
@@ -49,6 +50,11 @@ if mode == 'hang':
 if mode == 'fail':
     print('Error: stream disconnected before completion', file=sys.stderr)
     sys.exit(2)
+if mode.startswith('say '):
+    print(json.dumps(dict(type='thread.started', thread_id='fake')))
+    print(json.dumps(dict(type='error', message=mode[4:])))
+    print(json.dumps(dict(type='turn.failed', error=dict(message=mode[4:]))))
+    sys.exit(1)
 text = 'This role looks fine to me.' if mode == 'garbage' else canned.text(json.loads(Path(option('--output-schema')).read_text()), prompt)
 Path(option('-o')).write_text(text)
 for event in [dict(type='thread.started', thread_id='fake'), dict(type='turn.started'),

@@ -411,17 +411,19 @@ export function Resume({ values, set, first, back, next }) {
     edit(document, check)
   }
   // ruled: what the rules read from the file, for when there is no AI or it fails
-  function read(found, ruled) {
+  async function read(found, ruled) {
     setText(found)
-    if (!ready && ruled) return review(ruled)
     setState({ busy: 'Reading your résumé…' })
+    // asked now: the page may have loaded before the provider was ready
+    const able = await get('/health').then(({ llm }) => llm.ready, () => false)
+    if (!able && ruled) return review(ruled, 'Read without AI. ')
     post('/setup/parse', { text: found }).then(
       ({ document }) => {
         setState({ notice: 'Read by AI. Check every line against your résumé before you publish.' })
         edit(document)
       },
       ({ body }) => {
-        const reason = ready ? `The AI couldn’t read it${body?.reason ? ` (${body.reason.replace(/\.$/, '')})` : ''}, so fixed rules did. ` : ''
+        const reason = able ? `The AI couldn’t read it${body?.reason ? ` (${body.reason.replace(/\.$/, '')})` : ''}, so fixed rules did. ` : 'Read without AI. '
         if (ruled ?? body?.document) return review(ruled ?? body, reason)
         setState({ notice: 'Fill in the form from your text.' })
         edit(null)

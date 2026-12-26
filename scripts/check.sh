@@ -8,8 +8,9 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-image=jobbuffet-check
+# its own names, so checks of two checkouts at once never test each other's code
+image=jobbuffet-check-$$
+trap 'rm -rf "$work"; docker rmi "$image" "$image-web" >/dev/null 2>&1' EXIT
 failed=0
 
 step() {

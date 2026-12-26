@@ -287,6 +287,7 @@ function Provider({ provider, role, signIn, desktop, test, save }) {
             </span>
           )}
           {!testing && test?.ok === false && <span className="text-[#b45309]">Failed: {test.error}</span>}
+          {!testing && !test && provider.waiting && <span className="text-[#b45309]">{provider.waiting}</span>}
         </p>
       </div>
     </Tile>

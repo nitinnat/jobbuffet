@@ -5,6 +5,7 @@ import socket
 import sqlite3
 import tempfile
 import unittest
+from itertools import zip_longest
 from datetime import date
 from http.server import HTTPServer
 from pathlib import Path
@@ -224,6 +225,41 @@ class Tailoring(Empty):
         _, text, info = self.tailor(fixture(padding))
         self.assertNotIn('SELECTED PROJECT', text)
         self.assertIsNone(info['project'])
+
+    def rows(self, *texts, description='We use Kafka, Redis, AWS and Terraform daily.', kinds=()):
+        doc = fixture([bullet(sound)])
+        doc['sections'][1]['blocks'] = [dict(kind=kind, text=text, date='', bullet=False) for text, kind in zip_longest(texts, kinds, fillvalue='paragraph')]
+        with mock.patch.object(resume, 'read', side_effect=lambda number: dict(document=copy.deepcopy(doc))):
+            doc, made = kit.compose(dict(title='Engineer', target='platform', description=description), version=0)
+            self.assertEqual(kit.mislabelled(doc, made), [])
+        return [block['text'] for section in doc['sections'] if section['title'] == 'TECHNICAL SKILLS' for block in section['blocks']]
+
+    def test_a_skill_stays_under_its_label(self):
+        for row, expected in [
+                ('<b>Data:</b> Spark, Kafka, Redis', '<b>Data:</b> Kafka, Redis, Spark'), ('Data: Spark, Kafka, Redis', 'Data: Kafka, Redis, Spark'),
+                ('<b>Data</b>: Spark, Kafka', '<b>Data</b>: Kafka, Spark'), ('<b>Data: </b>Spark, Kafka', '<b>Data: </b>Kafka, Spark'),
+                ('<b>Data</b> Spark, Kafka', '<b>Data</b> Kafka, Spark'), ('<b>Data: Spark</b>, Kafka', '<b>Data: Spark</b>, Kafka'),
+                ('Spark, Kafka', 'Kafka, Spark'), ('Spark; Kafka; Redis', 'Spark; Kafka; Redis'), ('Data – Spark, Kafka', 'Data – Kafka, Spark'),
+                ('Spark – 5 years, Kafka', 'Kafka, Spark – 5 years'), ('Data | Spark, Kafka', 'Data | Kafka, Spark'),
+                ('Data: Spark, Kafka; Cloud: GCP, AWS', 'Data: Kafka, Spark; Cloud: AWS, GCP'), ('Data: Spark, Kafka, Cloud: GCP, AWS', 'Data: Kafka, Spark, Cloud: AWS, GCP'),
+                ('Python (Django, Flask), Kafka', 'Kafka, Python (Django, Flask)'), ('Data: Python (Django, Flask), Kafka', 'Data: Kafka, Python (Django, Flask)'),
+                ('Datos: Spark, Kafka', 'Datos: Kafka, Spark'), ('Données : Spark, Kafka', 'Données : Kafka, Spark'), ('数据：Spark, Kafka', '数据：Kafka, Spark'),
+                ('Proficient in Spark, Kafka, and Redis.', 'Proficient in Spark, Kafka, and Redis.'), ('<b>A:</b> Spark, Kafka <b>B:</b> GCP, AWS', '<b>A:</b> Spark, Kafka <b>B:</b> AWS, GCP')]:
+            self.assertEqual(self.rows(row), [expected])
+
+    def test_rows_under_a_heading_stay_under_it(self):
+        self.assertEqual(self.rows('Languages:', 'Python, Go', 'Platform:', 'Spark, Kafka'), ['Platform:', 'Kafka, Spark', 'Languages:', 'Python, Go'])
+        self.assertEqual(self.rows('Languages', 'Python, Go', 'Platform', 'Spark, Kafka', kinds=['role', 'paragraph', 'role', 'paragraph']),
+                         ['Platform', 'Kafka, Spark', 'Languages', 'Python, Go'])
+
+    def test_the_check_finds_a_skill_under_another_label(self):
+        doc = fixture([bullet(sound)])
+        doc['sections'][1]['blocks'][0]['text'] = 'Data: Spark, Kafka'
+        scrambled = lambda text, *_: 'Kafka, Data: Spark'
+        with mock.patch.object(resume, 'read', return_value=dict(document=doc)), mock.patch.object(kit.shelves, 'ordered', scrambled):
+            gate = kit.tailor(dict(title='Engineer', target='platform', description='Kafka.'), version=0)[1]['gate']
+        self.assertFalse(gate['passed'])
+        self.assertIn('A skill moved to another label: "Kafka, Data: Spark"', gate['violations'])
 
     def test_skills_row_without_a_label(self):
         doc = fixture([bullet(sound)])
@@ -455,6 +491,16 @@ class Coverage(Empty):
         self.assertEqual(self.status('Prompt engineering for production LLM applications', doc)[0], 'gap')
         self.assertEqual(self.status('Prompt engineering or building LLM-powered applications', doc),
                          ('covered', ['LLM applications'], ['prompt engineering']))
+
+    def test_a_line_is_covered_only_when_each_thing_it_asks_for_is(self):
+        for line, status, missing in [
+                ('Experience with Python and Terraform', 'partial', ['Terraform']), ('Python, Kubernetes and SQL', 'covered', []),
+                ('Python, Kubernetes, Terraform', 'partial', ['Terraform']), ('Python, Go, or Terraform', 'covered', ['Go', 'Terraform']),
+                ('Python or Terraform, and Kafka or Flink', 'partial', ['Terraform', 'Kafka', 'Flink']), ('Python and/or Terraform', 'covered', ['Terraform']),
+                ('Tools such as Kubernetes, Helm and Terraform', 'covered', ['Helm', 'Terraform']), ('Python (Terraform a plus)', 'covered', ['Terraform']),
+                ('Kafka and Flink', 'gap', ['Kafka', 'Flink'])]:
+            found = self.status(line)
+            self.assertEqual((found[0], sorted(found[2])), (status, sorted(missing)), line)
 
     def test_years_of_a_skill_need_dated_roles_that_show_it(self):
         line = '5+ years of professional Rust experience'

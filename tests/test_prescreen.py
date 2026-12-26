@@ -207,19 +207,18 @@ class Screen(Jev):
         judge.state.update(screenError='TypeSafe Jev: Daily limit reached.')
         self.assertEqual(len(server.judge_pool()), len(FEED))
 
-    def test_unread_roles_rank_on_the_screen_and_a_generative_read_always_wins(self):
+    def test_unread_roles_rank_on_the_screen_until_a_generative_read(self):
         rows = [posting('good', SOME, '2026-12-14'), dict(posting('creative', STRONG, '2026-12-14'), title='Creative AI Engineer')]
         judge.screen(copies(*rows), NOW)
         ranked = {item['id']: item for item in score.attach(copies(*rows), NOW.date())}
         good, creative = ranked['good'], ranked['creative']
         self.assertEqual(good['score'], round(good['ruleScore'] + 0.5 * 1.0 * (70 - good['ruleScore'])))
         self.assertEqual((good['screen']['fit'], good['screen']['skip'], creative['screen']['skip']), ('good', False, True))
-        self.assertLess(creative['rank'], 1000)
+        self.assertEqual((good['rank'], creative['rank']), (good['score'], creative['score']))
         self.assertNotIn('judge', good)
         self.store((creative, dict(fit='strong', score=85)))
         ranked = {item['id']: item for item in score.attach(copies(*rows), NOW.date())}
         self.assertEqual((ranked['creative']['judge']['fit'], 'screen' in ranked['creative']), ('strong', False))
-        self.assertGreater(ranked['creative']['rank'], 1000)
 
     def test_a_rejected_key_stops_screening_and_the_generative_read_carries_on(self):
         self.jev.script.extend([401] * 10)

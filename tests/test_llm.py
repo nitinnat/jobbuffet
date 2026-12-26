@@ -6,6 +6,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from http.server import HTTPServer
 from pathlib import Path
 from threading import Event, Thread
@@ -17,6 +18,7 @@ sys.path.insert(0, str(FAKES))
 
 import anthropic_api
 import db
+import fixtures
 import importer
 import judge
 import llm
@@ -167,6 +169,19 @@ class Claude(Providers):
         for secret in [KEY, KEY[-8:], 'SECRET', 'x-api-key']:
             self.assertNotIn(secret, str(caught.exception))
 
+    def test_a_limit_of_the_account_is_not_asked_again_until_it_ends(self):
+        for step, reason in [('429', 'Rate limited. Try again shortly.'), ('spend', llm.spend_limit), ('credit', llm.no_credit), ('404', llm.statuses[404]),
+                             ('regain', 'The API account is at its spending limit until Dec 31 at 7:00 PM. Raise it in the Console to go on sooner.')]:
+            llm.waits.clear()
+            self.fake.seen.clear()
+            self.fake.script.append(step)
+            with fixtures.profile(timezone='America/New_York'):
+                self.assertEqual([self.ask()['provider'] for _ in range(3)], ['codex'] * 3, step)
+                self.assertEqual((len(self.fake.seen), llm.waiting(llm.load(), 'anthropic')), (1, reason), step)
+        llm.waits.clear()
+        self.fake.script += ['500', 'ok']
+        self.assertEqual([self.ask()['provider'] for _ in range(2)], ['codex', 'anthropic'])
+
     def test_unlisted_model_is_costed_at_the_high_rate(self):
         llm.update(dict(models=dict(anthropic='claude-next')))
         found = self.ask()
@@ -240,6 +255,58 @@ class Codex(Providers):
             llm.waits.clear()
             with self.assertRaisesRegex(error, text):
                 self.ask()
+
+    limits = [('You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at {}.', None),
+              ('You’ve hit your usage limit. Try again later.', 'Your ChatGPT plan is used up. Try again later.'),
+              ("You've hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at {}.", None),
+              ('Your workspace is out of credits. Ask your workspace owner to refill in order to continue.', llm.no_quota),
+              ('To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus.', llm.not_included),
+              ('unexpected status 401 Unauthorized: Missing bearer', llm.signed_out),
+              ('Your access token could not be refreshed. Please log out and sign in again.', llm.signed_out),
+              ("The 'gpt-0' model is not supported when using Codex with a ChatGPT account.", llm.statuses[404]),
+              ('Selected model is at capacity. Please try a different model.', llm.down)]
+
+    def test_a_failure_says_what_is_wrong_and_when_to_try_again(self):
+        with fixtures.profile(timezone='America/Chicago'):
+            for clock, day in (('Jan 2nd, 2031 9:05 AM', 'Jan 2 at 3:05 AM'), ('Aug 11th, 2031 11:52 PM', 'Aug 11 at 6:52 PM')):
+                for said, reason in self.limits:
+                    llm.waits.clear()
+                    self.mode('say ' + said.format(clock))
+                    with self.assertRaises(llm.Unavailable) as caught:
+                        self.ask()
+                    self.assertEqual(str(caught.exception), f'Codex CLI: {reason or f"Your ChatGPT plan is used up until {day}."}')
+                    self.assertEqual(llm.test('codex')['error'], caught.exception.failures[0][1])
+
+    def test_a_time_without_a_day_is_the_next_one(self):
+        now = datetime.now().astimezone()
+        error = llm.codex_failure('', f'ERROR: You’ve hit your usage limit. Try again at {now + timedelta(minutes=2):%I:%M %p}.', 1)
+        self.assertLess(abs(error.until - now), timedelta(minutes=4))
+        error = llm.codex_failure('', f'ERROR: You’ve hit your usage limit. Try again at {now - timedelta(hours=1):%I:%M %p}.', 1)
+        self.assertGreater(error.until, now + timedelta(hours=22))
+
+    def test_a_used_up_plan_is_not_asked_again_until_then_and_the_backup_answers(self):
+        self.mode('say You’ve hit your usage limit. Try again at Jan 2nd, 2031 9:05 AM.')
+        with self.assertRaises(llm.Unavailable) as first:
+            self.ask()
+        (self.home / 'fake-last.json').unlink()
+        with self.assertRaises(llm.Unavailable) as second:
+            self.ask()
+        self.assertEqual((str(second.exception), self.codex_ran()), (str(first.exception), False))
+        shown = next(item for item in llm.public()['providers'] if item['name'] == 'codex')
+        self.assertEqual(f"Codex CLI: {shown['waiting']}", str(first.exception))
+        llm.update(dict(order=['codex', 'anthropic']))
+        self.assertEqual((self.ask()['provider'], self.codex_ran()), ('anthropic', False))
+        llm.update(dict(order=['codex']))
+        self.mode('ok')
+        until, *rest = llm.waits['codex']
+        llm.waits['codex'] = (datetime.now(timezone.utc), *rest)
+        self.assertEqual(self.ask()['provider'], 'codex')
+        # a new sign-in, another model and a test that works each end the wait
+        for end in (lambda: (self.home / 'auth.json').write_text('{}'), lambda: llm.update(dict(models=dict(codex='gpt-6.1-terra'))), lambda: llm.test('codex')):
+            llm.waits['codex'] = until, 'x', llm.refused(llm.load(), 'codex')
+            self.assertEqual(llm.waiting(llm.load(), 'codex'), 'x')
+            end()
+            self.assertIsNone(llm.waiting(llm.load(), 'codex'))
 
     def test_a_timeout_ends_the_cli_and_the_processes_it_started(self):
         def alive(pid):

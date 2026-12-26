@@ -465,6 +465,7 @@ def ask(system, user, schema, purpose, only=None, capped=True, private=True, sea
         except Unavailable as error:
             print('[llm]', purpose, name, model or 'default', 'failed:', error)
             failures.append((name, str(error)))
+            waits.pop(name, None)
             if error.until:
                 waits[name] = error.until, str(error), refused(current, name)
             continue

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
+import { post, reloadProfile, reloadSetup, saveStatus, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
 import LinkedInImport from './LinkedInImport'
 import { input, Notice, primary, quiet } from './Modal'
+import { coverage } from './terms'
 import { Card, chip, Segmented } from './ui'
 
 const steps = ['Welcome', 'You', 'Work authorization', 'Roles', 'AI', 'Résumé', 'LinkedIn', 'Done']
@@ -115,12 +116,8 @@ function Authorization({ values, set, back, next }) {
     event.preventDefault()
     if (!chosen || chosen === immigration.data?.key) return next()
     setState({ busy: true })
-    get('/preferences')
-      .then((stored) => post('/preferences', { version: stored.version ?? 0, immigration: { status: chosen } }))
-      .then(() => {
-        reloadImmigration()
-        next()
-      })
+    saveStatus(chosen)
+      .then(next)
       .catch(() => setState({ error: 'Couldn’t save that. Try again.' }))
   }
   return (
@@ -128,7 +125,7 @@ function Authorization({ values, set, back, next }) {
       <h1 className={heading}>Work authorization</h1>
       <p className="mt-2 max-w-[60ch] text-muted">
         Decides whether sponsorship matters: which roles a no-sponsorship line rules out, whether sponsor evidence counts, and the wording in
-        answers. Leave it not set and the app assumes you need no sponsorship.
+        answers. Leave it not set and no role is ruled out, and those answers stay empty.
       </p>
       <Field label="Status">
         <select value={chosen} onChange={(event) => set({ status: event.target.value })} className={`${input} max-w-80 bg-white`}>
@@ -200,7 +197,7 @@ function Roles({ setup, values, set, back, next }) {
       </div>
       {uncovered ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Notice>Only software, data and ML roles are covered today.</Notice>
+          <Notice>{coverage}</Notice>
           {setup.needed && (
             <button
               type="button"
@@ -648,7 +645,7 @@ export default function Setup({ setup, close }) {
             <>
               <h1 className={heading}>You’re set</h1>
               <p className="mt-2 max-w-[58ch] text-muted">
-                Today fills in while the job boards are read. Everything here is in Settings, and this wizard opens again from there.
+                {values.track === 'other' ? coverage : 'Today fills in while the job boards are read.'} Everything here is in Settings, and this wizard opens again from there.
               </p>
               <div className="mt-6 flex gap-3">
                 <button onClick={finish} className={primary}>

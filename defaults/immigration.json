@@ -104,8 +104,6 @@
   },
   "unset": {
     "label": "Not set", "employer": "Nothing assumed until a status is chosen.", "sponsorship": "ignore", "citizen": true,
-    "person": true, "standing": "Authorized to work in the US; needs no sponsorship.",
-    "point": "I’m authorized to work in the US, so no sponsorship is needed.",
-    "authorization": "I am authorized to work in the US; no sponsorship needed.", "answer": "No."
+    "person": true, "standing": "", "point": "", "authorization": "", "answer": ""
   }
 }

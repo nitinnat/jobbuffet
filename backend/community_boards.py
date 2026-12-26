@@ -7,6 +7,7 @@ from urllib.request import urlopen
 import eligibility
 import immigration
 
+import score
 import sponsors
 import user
 
@@ -56,9 +57,8 @@ def make_job(source, id, company, title, location, cities, tags, url, body, post
     from discover import description
 
     text = description(body)
-    salary = re.search(r'\$[1-9]\d{2}(?:,\d{3}|[kK])\s*(?:USD)?\s*[-–—]\s*\$[1-9]\d{2}(?:,\d{3}|[kK])', body)
     return dict(id=id, company=company, title=title, url=url, location=location, cities=cities, tags=tags,
-                source=source, pay=pay or (salary.group() if salary else 'See posting'),
+                source=source, pay=pay or score.listed_pay(body) or 'See posting',
                 visa='Conditional' if re.search(r'we (?:do )?sponsor visas', body, re.I) else 'Unknown',
                 visaText=sponsors.visa_text(body),
                 posted=posted[:10], updated='', description=text, notes=text[:390] + ('…' if len(text) > 390 else ''),

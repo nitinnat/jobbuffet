@@ -60,6 +60,11 @@ def level():
     return current()['level']['label'] + ('-level' if band() else '')
 
 
+def covered():
+    """Whether a scan can find the work the profile names. Setup saves this pattern, which matches no title, for work it cannot."""
+    return current()['roles']['titles'] != '(?!)'
+
+
 def wanted():
     return f"a hands-on {level()} individual-contributor engineering role building {current()['persona']['work']}."
 

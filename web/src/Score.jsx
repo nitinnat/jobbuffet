@@ -77,7 +77,10 @@ export function Breakdown({ job, dark, columns = 'grid-cols-2 sm:grid-cols-3' })
           <div className={`my-1.5 h-1 rounded-full ${dark ? 'bg-white/10' : 'bg-line'}`}>
             <i className="warm-gradient block h-1 rounded-full" style={{ width: `${(100 * Math.max(0, factor.points)) / factor.max}%` }} />
           </div>
-          <p className={`text-[12px] ${muted}`}>{factor.reason}</p>
+          <p className={`text-[12px] ${muted}`}>
+            {factor.reason}
+            {factor.cap && `. Caps the match at ${factor.cap}`}
+          </p>
         </li>
       ))}
     </ul>

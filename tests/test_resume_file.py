@@ -74,6 +74,17 @@ class Files(unittest.TestCase):
                          [('M.S. Computer Engineering, Front Range Institute of Technology, Boulder, CO', '2012'), ('B.S. Mathematics, Prairie View College, Omaha, NE', '2010')])
         self.assertNotIn('Page', str(document))
 
+    def test_a_short_line_keeps_its_bullet_beside_a_longer_one(self):
+        bullet = lambda text: f'<w:p><w:pPr><w:pStyle w:val="ListBullet"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>'
+        head = lambda text: f'<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>'
+        body = (paragraph('Robin Example') + paragraph('robin@example.com')
+                + head('Volunteering') + bullet('Mentor, Sample Meetup, 2022 - Present')
+                + head('Awards') + bullet('Operations Award, 2022') + bullet('Example Outfitters Award for the demand forecast that cut stockouts, 2021')
+                + head('Certifications') + bullet('Tableau Certified Data Analyst, 2022'))
+        document = resume_file.ask('docx', packed(body))['document']
+        self.assertEqual({s['title']: [block['bullet'] for block in s['blocks']] for s in document['sections']},
+                         dict(VOLUNTEERING=[True], AWARDS=[True, True], CERTIFICATIONS=[False]))
+
     def test_a_word_file(self):
         document = self.read('word.docx')['document']
         self.assertEqual((document['name'], document['headline'], document['summary']),

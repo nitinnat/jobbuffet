@@ -195,9 +195,11 @@ class Routes(Server):
         self.assertEqual(self.request('/prep/roles/nobody')[0], 404)
 
     def test_the_visa_line_follows_the_immigration_status(self):
-        self.assertEqual(self.overview()['visa'], 'I’m authorized to work in the US, so no sponsorship is needed.')
+        asked = lambda: 'q-sponsorship' in {prompt['id'] for prompt in self.overview()['prompts']}
+        self.assertEqual((self.overview()['visa'], asked()), ('', False))
         db.put_document('preferences', dict(immigration=dict(status='h1b_transfer')))
         self.assertEqual(self.overview()['visa'], 'I’m on an H-1B, so this would be a transfer to a new employer; it does not go through the lottery.')
+        self.assertTrue(asked())
         db.put_document('preferences', dict(immigration=dict(status='h1b_transfer', i140Approved=True)))
         self.assertIn('H-1B with an approved I-140, so', self.overview()['visa'])
         db.put_document('preferences', dict(immigration=dict(status='citizen')))

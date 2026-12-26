@@ -349,10 +349,10 @@ def measured(doc):
 
 
 def described(doc):
-    """The layout in the terms a person knows: pages, body text in points and side margins in inches."""
+    """The layout in the terms a person knows: pages, body text and line spacing in points and side margins in inches."""
     found = layout(doc)
     look = looks[found['tight']]
-    return dict(found, text=round(max(smallest, body*look['size']), 1), margin=round(look['margin']/72, 2))
+    return dict(found, text=round(max(smallest, body*look['size']), 1), margin=round(look['margin']/72, 2), spacing=look['lead'])
 
 
 def tightened(doc):

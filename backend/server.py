@@ -216,7 +216,7 @@ def migrate_preferences():
 
 
 def profile():
-    return dict(profile=user.current(), linkedin=user.linkedin(), saved=importer.document('profile') is not None)
+    return dict(profile=user.current(), linkedin=user.linkedin(), covered=user.covered(), saved=importer.document('profile') is not None)
 
 
 @store.locked
@@ -290,7 +290,7 @@ lengths = (('one-page', 'short'), ('with-projects', 'long'))
 port = os.environ.get('PORT') or '8741'
 hosts = os.environ.get('ALLOWED_HOSTS', f'localhost:{port},127.0.0.1:{port},dashboard:8000').split(',')
 no_master = dict(error='no_master', reason='There is no résumé yet. Add one on the Résumé tab.')
-demo_reads = ('/kit', '/document/draft', '/document/fit', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
+demo_reads = ('/kit', '/answers', '/document/draft', '/document/fit', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
 web = Path(os.environ.get('WEB_ROOT','/srv/web'))
 web_files = {'/'+path.relative_to(web).as_posix(): path for path in web.rglob('*') if path.is_file()}
 web_files['/'] = web/'index.html'
@@ -444,8 +444,9 @@ class Dashboard(BaseHTTPRequestHandler):
             counts = Counter(kit.target_for(job['title'].lower())[0] for job in scored.current()['queue'])
             return self.send_json([item if item['key'] == 'master' else dict(item, roles=counts[item['key']]) for item in library()])
         if self.allowed() and self.path == '/health':
+            feed = scored.openings()
             return self.send_json(dict(ok=True, started=started, code=loaded_code, stale=code_hash()!=loaded_code,
-                                       checked=(feed := scored.openings())['checked'], first=feed.get('first'), running=scan_lock.locked(), scan=discover.progress(), resume=bool(resume.versions()),
+                                       checked=None if discover.unsettled() else feed['checked'], first=feed.get('first'), running=scan_lock.locked(), scan=discover.progress(), resume=bool(resume.versions()),
                                        llm=dict(enabled=llm.load()['enabled'], ready=llm.usable(dict(llm.load(), enabled=True)), judging=judge.running.locked(),
                                                 spentToday=round(llm.spent()['usd'], 4))))
         if self.allowed() and self.path == '/settings':
@@ -591,6 +592,8 @@ class Dashboard(BaseHTTPRequestHandler):
                          else module.post(self.path, item, stored) if module is editor else module.post(self.path, item))
                 if module is setup and discover.outdated(db.document('feed', {})):
                     start_scan()
+                elif self.path == '/setup/finish':
+                    judge.start(judge_pool, judge_feed)
                 if module is sources and reply[1] == 200 and self.path != '/sources/find':
                     start_scan(whole=False)
                 return self.send_json(*reply)

@@ -8,7 +8,8 @@ import visa
 # per status, what a new employer must do and what follows. sponsorship: a posting that rules out sponsorship rules the
 # role out (block), only warns (caution) or does not matter (ignore). h1b: the employer files an H-1B petition, so its
 # H-1B history counts. cap: that petition is cap-subject, so a cap-exempt employer skips the lottery. citizen and person:
-# meets a citizenship or a US-person requirement. bound: work needs an employer's petition or letter, so no C2C or 1099
+# meets a citizenship or a US-person requirement. bound: work needs an employer's petition or letter, so no C2C or 1099. Not set
+# rules nothing out, and has no wording: the app never states what the person has not said
 statuses = json.loads(paths.config('immigration.json').read_text())
 flags = ('h1b', 'cap', 'citizen', 'person', 'bound', 'transfer')
 texts = ('holder', 'need', 'mention', 'said')

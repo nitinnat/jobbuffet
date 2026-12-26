@@ -21,7 +21,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Store | Tables |
 | --- | --- |
 | Leads | `leads`, `lead_events`, `lead_interviews`, `lead_resumes` |
-| Openings | `openings`, `openings_excluded`, `openings_sources`, `posting_details`, `decisions`, document `feed` (no `checked` until the first scan ends; `draft` until setup does; `first`, the end of the first scan under the current targets, which `kept` identifies) |
+| Openings | `openings`, `openings_excluded`, `openings_sources`, `posting_details`, `decisions`, document `feed` (no `checked` until the first scan ends; `draft` until setup does, and nothing of it is shown until then; `first`, the end of the first scan under the current targets, which `kept` identifies) |
 | AI | `judgments`, `screens`, `cascade_reads`, `usage` |
 | People and companies | `connections`, `conversations`, `team_reads`, `companies`, `contacts`, `captures`, document `network` |
 | Gmail | `mail` (job messages that wait on you; a dismissed one is deleted), document `gmail` (account, last check, ids already read) |

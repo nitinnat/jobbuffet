@@ -21,7 +21,7 @@ import store
 # rule scores read the postings, the research files, the sponsor records, the profile, the immigration status and the day.
 # Only a rebuild writes the sponsor files, so their stamps are enough
 def rules():
-    return stamp(), research.stamp(), store.stamp(sponsors.output(), dol.output()), importer.stamp('profile')
+    return stamp(), discover.unsettled(), research.stamp(), store.stamp(sponsors.output(), dol.output()), importer.stamp('profile')
 
 
 def stamp():
@@ -68,7 +68,7 @@ def latest():
 
 def current(now=None):
     """Every endpoint's scored view of the feed from one snapshot: the feed with sponsor records, the live postings with
-    their scores, and the open roles ranked. Callers must not change what it returns."""
+    their scores, and the open roles ranked, all empty while the feed is unsettled. Callers must not change what it returns."""
     now = now or datetime.now(timezone.utc)
     importer.refresh()
     with db.reading():
@@ -79,6 +79,8 @@ def current(now=None):
             reason = 'start' if not cache else 'new day' if cache['rules'][1] == first else 'openings, research, sponsors or immigration status changed'
             started = monotonic()
             found = latest()
+            if first[0][1]:
+                found = dict(found, jobs=[], leftOut=[], checked=None)
             feed = dict(found, jobs=[dict(job) for job in found['jobs']])
             sponsors.attach(feed['jobs'])
             rated = score.rate([job for job in feed['jobs'] if not job.get('stale')], day)

@@ -75,6 +75,10 @@ export const reasonOf = (error) => error.body?.reason ?? (error.status === 422 ?
 
 // the work-authorization status decides which views show visa details
 export const [reloadImmigration, useImmigration] = shared('/immigration')
+export const saveStatus = (status) =>
+  get('/preferences')
+    .then((stored) => post('/preferences', { version: stored.version ?? 0, immigration: { status } }))
+    .then(reloadImmigration)
 // the user's profile: markets, role families, pay, timezone
 export const [reloadProfile, useProfile, currentProfile] = shared('/profile')
 

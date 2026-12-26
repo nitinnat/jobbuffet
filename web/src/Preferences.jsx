@@ -97,7 +97,7 @@ export function WorkAuthorization() {
   return (
     <Tile aria-labelledby="work-title">
       <Heading id="work-title" title="Work authorization">
-        {!value.status && 'Until you choose one, the app assumes you need no sponsorship.'}
+        {!value.status && 'Until you choose one, no role is ruled out and your form answers about it stay empty.'}
       </Heading>
       <div className="mt-3">
         <Row label={<>Status <Status state={state?.state} className="ml-2" /></>} name="status" hint={status && `What an employer must do: ${status.employer}`}>

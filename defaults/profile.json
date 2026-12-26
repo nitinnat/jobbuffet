@@ -171,14 +171,7 @@
       "thin": " by title, but the posting barely mentions agent or LLM work"
     }
   },
-  "blockedCompanies": [
-    "TCS",
-    "Tata Consultancy",
-    "Infosys",
-    "Cognizant",
-    "Wipro",
-    "HCL"
-  ],
+  "blockedCompanies": [],
   "persona": {
     "work": "LLM agents, agent runtimes and platforms, retrieval and RAG systems, evals, or LLM infrastructure",
     "field": "AI",

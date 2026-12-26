@@ -13,7 +13,7 @@ import Sponsor, { tierChips } from './Sponsor'
 import { ScanProgress } from './Sources'
 import { short } from './stages'
 import Tailor from './Tailor'
-import { number, plural } from './terms'
+import { coverage, number, plural } from './terms'
 import Toasts from './Toast'
 import { Arrow, Failure, Initial, JevPill, Researched } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
@@ -351,7 +351,7 @@ export default function Roles() {
     const members = Object.groupBy(filtered.filter((job) => !leaders.has(job)), (job) => job.similarTo)
     return folded.flatMap((job) => [{ job }, ...(open[job.id] ? (members[job.id] ?? []).map((member) => ({ job: member, member: true })) : [])])
   }, [filtered, folded, open])
-  const first = useFirstScan('/feed', feed, rows.length > 0)
+  const first = useFirstScan('/feed', feed, { acting: Object.keys(done).length > 0 || Boolean(panel), left: rows.length > 0 })
   const hidden = filtered.length - folded.length
   const read = jobs.some((job) => job.judge)
   const researched = jobs.some((job) => job.research) || Boolean(feed.data?.leftOut)
@@ -403,7 +403,8 @@ export default function Roles() {
     }, failed)
   }
 
-  const [nothing, hint] = narrowed ? ['No roles match', 'Loosen the filters or check the spelling.'] : (empty[view] ?? ['No roles yet', 'New ones arrive with the next scan.'])
+  const uncovered = profile?.covered === false && !jobs.length
+  const [nothing, hint] = uncovered ? [coverage] : narrowed ? ['No roles match', 'Loosen the filters or check the spelling.'] : (empty[view] ?? ['No roles yet', 'New ones arrive with the next scan.'])
 
   return (
     <>
@@ -414,7 +415,7 @@ export default function Roles() {
             <p className="mt-0.5 flex min-h-[1.45em] items-baseline gap-3 text-muted tabular-nums">
               {feed.data?.checked
                 ? `Updated ${short(feed.data.checked)}, ${new Date(feed.data.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-                : feed.data && stillLooking(first.scan)}
+                : feed.data && !uncovered && stillLooking(first.scan)}
               <ShowNew {...first} />
               <a href="#settings/sources" className="tap font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink">
                 Job boards
@@ -624,16 +625,28 @@ export default function Roles() {
               />
             ))}
           </ol>
-        ) : first.running ? (
+        ) : first.running && (setup?.needed || !uncovered) ? (
           <div role="status" className="mx-auto max-w-80 py-12 text-center">
             <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
-            <ScanProgress scan={first.scan} />
+            {setup?.needed && <p className="mb-1 font-semibold">Finish setup to see your roles</p>}
+            <ScanProgress scan={first.scan} counted={!setup?.needed} />
+            {setup?.needed && (
+              <a href="#setup" className={`${button('primary')} mt-4 inline-flex`}>
+                Finish setup
+              </a>
+            )}
           </div>
         ) : (
           <div className="py-12 text-center">
             <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
             <p className="font-semibold">{nothing}</p>
-            <p className="mt-1 text-muted">{hint}</p>
+            {uncovered ? (
+              <a href="#setup" className={`${button('primary')} mt-4 inline-flex`}>
+                Run setup again
+              </a>
+            ) : (
+              <p className="mt-1 text-muted">{hint}</p>
+            )}
           </div>
         )}
       </Tile>

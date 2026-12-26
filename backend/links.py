@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import discover
+import people
 import pipeline
 import score
 import scored as feeds
@@ -127,21 +128,23 @@ def run(jobs):
 
 
 def scored(leads, jobs, today=None):
-    """Scores each lead; a linked lead whose posting is live takes the posting's score, so Pipeline and All roles agree.
+    """Scores each lead; one whose posting is live, linked or saved from it, takes the posting's score, so Pipeline and All roles agree.
     `posting` says whether its posting is live, closed, or on a site the scan does not read (unchecked)."""
     live, known = {job['id']: job for job in jobs if not job.get('stale')}, {job['id'] for job in jobs}
     off = tuple(discover.off())
-    postings = [dict(live[lead['link']['id']]) for lead in leads if lead.get('link') and lead['link']['id'] in live]
+    source = lambda lead: (lead.get('link') or lead)['id']
+    postings = [dict(live[name]) for name in {source(lead) for lead in leads} & set(live)]
     by_id = {job['id']: job for job in score.attach(sponsors.attach(postings), today)}
-    score.attach([lead for lead in leads if not (lead.get('link') and lead['link']['id'] in by_id)], today)
+    rest = score.attach([lead for lead in leads if source(lead) not in by_id], today)
+    score.boost([*by_id.values(), *rest], people.colleagues(people.network()))
     for lead in leads:
-        name = (lead.get('link') or lead)['id']
+        name = source(lead)
+        job = by_id.get(name)
         closed = name in known or lead.get('link') and not name.startswith(off)
         lead['posting'] = 'live' if name in live else 'closed' if closed else 'unchecked' if lead.get('url') else None
         if lead.get('link'):
-            job = by_id.get(lead['link']['id'])
             lead['link'] = dict(lead['link'], live=bool(job))
-            lead.update({name: job[name] for name in (*score.derived, 'sponsor') if job and name in job})
+        lead.update({name: job[name] for name in (*score.derived, 'sponsor') if job and name in job})
     return leads
 
 

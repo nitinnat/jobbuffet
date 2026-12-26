@@ -13,6 +13,7 @@ import immigration
 import judge
 import quality
 import score
+import triage
 
 NOW = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
 DENIAL = 'Build agent runtimes in Python. We do not offer visa sponsorship for this role.'
@@ -94,11 +95,25 @@ class Wording(unittest.TestCase):
     def test_owner_neutral_text_per_status(self):
         for key in immigration.statuses:
             found = status(key)
-            self.assertTrue(found['standing'] and found['point'] and found['answer'], key)
+            stated = [found[name] for name in ('standing', 'point', 'answer')]
+            self.assertEqual([bool(text) for text in stated], [key != 'unset'] * 3, key)
             self.assertEqual(bool(found['said']), found['sponsorship'] != 'ignore', key)
         self.assertEqual(status('h1b_transfer')['standing'], 'Needs an H-1B transfer.')
         self.assertEqual(status('h1b_transfer', i140Approved=True)['standing'], 'Needs an H-1B transfer; has an approved I-140.')
         self.assertEqual(status('citizen')['answer'], 'No.')
+
+    def test_nothing_is_said_for_someone_who_has_not_chosen_a_status(self):
+        found = status('unset')
+        self.assertFalse([name for name in ('standing', 'point', 'authorization', 'answer', 'said', 'holder', 'need', 'mention') if found[name]])
+        with fixtures.workdir():
+            fixtures.install('.', preferences={})
+            self.assertEqual([(item['text'], item['suggested']) for item in application.form()], [('', '')] * len(application.questions))
+            asked = 'Thanks for applying. Are you authorized to work in the US, and will you need visa sponsorship?'
+            drafts = triage.read(asked, kind='reply', lead='', ask=False)['drafts']
+            pitch = triage.propose(dict(kind='pitch', text='Hi, we have a Senior AI Engineer role at Contoso. ' + asked))[0]['drafts']
+        self.assertTrue(drafts and pitch)
+        for name, draft in (drafts | pitch).items():
+            self.assertNotRegex(draft['text'], r"(?i)authorized|sponsor|visa|citizen", name)
 
     def test_a_reply_states_what_the_status_needs(self):
         plain = 'The role sounds close to my work. Which team is it on?'

@@ -84,8 +84,7 @@ class Answers(Http):
         status, form, _ = self.call('GET', '/form-answers')
         self.assertEqual(status, 200)
         self.assertEqual([item['key'] for item in form], [key for key, *_ in application.questions])
-        self.assertEqual({item['key']: item['text'] for item in form if item['text']},
-                         dict(authorization='I am authorized to work in the US; no sponsorship needed.', sponsorship='No.'))
+        self.assertEqual({item['key']: item['suggested'] for item in form if item['text'] or item['suggested']}, {})
         self.assertEqual(self.call('POST', '/preferences', dict(version=0, immigration=dict(status='h1b_transfer')))[0], 204)
         self.assertEqual({item['key']: item['text'] for item in self.call('GET', '/form-answers')[1] if item['text']}, dict(
             authorization='I am authorized to work in the US on an H-1B and will need an H-1B transfer.',

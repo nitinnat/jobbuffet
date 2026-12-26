@@ -17,7 +17,9 @@ import fixtures
 import immigration
 import pipeline
 import score
+import setup
 import server
+import user
 
 # these tests read the rules as an H-1B holder needing a transfer; test_immigration covers the other statuses
 transfer = mock.patch('immigration.current', lambda: immigration.resolve(dict(immigration=dict(status='h1b_transfer'))))
@@ -63,11 +65,11 @@ def points(item, name):
 
 class Pinned(unittest.TestCase):
     def test_scores(self):
-        for item, expected in [(AGENT_PLATFORM, 98), (OLD_BACKEND, 41), (ANDROID, 60), (GENOMICS, 64), (AGENTS, 76),
+        for item, expected in [(AGENT_PLATFORM, 98), (OLD_BACKEND, 41), (ANDROID, 60), (GENOMICS, 60), (AGENTS, 76),
                                (DATA_PLATFORM, 40)]:
             total, factors = score.score(item, TODAY)
             self.assertEqual(total, expected, item['title'])
-            self.assertEqual(sum(f['points'] for f in factors), total)
+            self.assertEqual(min(sum(f['points'] for f in factors), factors[0].get('cap', 100)), total)
             self.assertTrue(all(0 <= f['points'] <= f['max'] and f['reason'] for f in factors))
 
     def test_weights_sum_to_100(self):
@@ -85,6 +87,66 @@ class Pinned(unittest.TestCase):
         lowest = min(score.score(job(title), TODAY)[0] for title in targets)
         for title in loose:
             self.assertLess(score.score(job(title), TODAY)[0] + 10, lowest, title)
+
+
+class PoorFit(unittest.TestCase):
+    """The work itself decides whether a role can look like a good match."""
+    text = 'Review contracts, keep the vendor list and answer questions from other teams. ' * 20
+
+    def analyst(self):
+        profile, _ = setup.build(dict(name='Sam Example', github='', track='data', targets=['analytics'], level='mid', markets=['Chicago'], remote=True, pay={}))
+        return mock.patch.object(user, 'current', lambda: profile)
+
+    def rated(self, title, description=text, **fields):
+        return score.score(job(title, description=description, location='Chicago, IL', cities=['Chicago'], **fields), TODAY,
+                           immigration.resolve({}))
+
+    def test_a_shared_title_over_other_work_is_capped_and_real_work_is_not(self):
+        with self.analyst():
+            total, factors = self.rated('Legal Operations Analyst')
+            self.assertIn('barely mentions data work', factors[0]['reason'])
+            self.assertEqual((total, factors[0]['cap']), (60, 60))
+            for title in ('Data Analyst', 'Analytics Engineer'):
+                self.assertGreater(self.rated(title)[0], 60, title)
+            total, factors = self.rated('Operations Analyst', self.text + 'SQL, dbt and Airflow pipelines into Snowflake.')
+            self.assertGreater(total, 60)
+            self.assertNotIn('cap', factors[0])
+
+    def test_engineers_whose_posting_says_little_keep_their_score(self):
+        for title in ('Senior AI Engineer', 'Staff Tech Lead, LLM Platform', 'Member of Technical Staff, Agents'):
+            total, factors = score.score(job(title, sponsor=STRONG, description=self.text), TODAY)
+            self.assertIn('barely mentions', factors[0]['reason'])
+            self.assertEqual(total, sum(factor['points'] for factor in factors), title)
+            self.assertGreater(total, 60)
+
+    def test_a_connection_does_not_lift_it_over_the_cap_and_an_ai_read_may(self):
+        rated = lambda **more: dict(id='a', company='Acme', score=60, factors=[dict(cap=60)], **more)
+        jobs = [rated(), rated(judge=dict(fit='good'))]
+        score.boost(jobs, (str.lower, dict(acme=[dict(messaged=None)])))
+        self.assertEqual([job['score'] for job in jobs], [60, 63])
+
+    def test_no_score_is_below_zero(self):
+        with self.analyst():
+            total, factors = self.rated('Staff Robotics Engineer', posted='2026-01-01')
+        self.assertLess(sum(factor['points'] for factor in factors), 0)
+        self.assertEqual(total, 0)
+
+
+class ListedPay(unittest.TestCase):
+    def test_a_range_for_another_country_is_passed_over(self):
+        for text, expected in {
+            'US based applicants: $97,600 - $139,000 USD. Toronto based applicants: $125,320 - $142,783 CAD.': '$97,600 - $139,000',
+            'Canada: $120,000 - $140,000 a year. United States: $150,000 - $190,000 a year.': '$150,000 - $190,000',
+            'Canada: CA$238,250 – CA$382,250 base. United States: $170,350 – $275,550 base': '$170,350 – $275,550',
+            'The Canadian range is $120,000 - $140,000.': None,
+            'Open to people in the US and Canada. The range is $150,000 - $190,000.': '$150,000 - $190,000',
+            'Base salary $180K – $220K, and a $15,000 - $20,000 bonus': '$180K – $220K',
+        }.items():
+            self.assertEqual(score.listed_pay(text), expected, text)
+
+    def test_the_market_lines_leave_out_other_currencies(self):
+        text = 'Remote US: $97,600 - $139,000\nRemote Canada: $125,320 - $142,783 CAD'
+        self.assertEqual(score.posted_pay(job('AI Engineer', description=text, cities=['Remote'])), ([97_600, 139_000], 'Remote'))
 
 
 class RoleFamily(unittest.TestCase):
@@ -619,6 +681,7 @@ class Leads(unittest.TestCase):
 class Routes(Leads):
     def setUp(self):
         super().setUp()
+        self.enterContext(mock.patch('setup.needed', return_value=False))
         Path('sponsors.json').write_text(json.dumps([dict(STRONG, name='Acme', aliases=[], slugs=[])]))
         Path('opportunity-decisions.json').write_text(json.dumps({'example.com:20002': dict(reason='', date='', keys=[])}))
         Path('openings.json').write_text(json.dumps(dict(checked='2026-12-15T12:00:00+00:00', nextScan='2026-12-15T13:00:00+00:00', sources=[

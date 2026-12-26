@@ -511,6 +511,14 @@ class Coverage(Empty):
         _, items = self.items('Nice to have\n- Experience with Rust')
         self.assertEqual([item['kind'] for item in items.values()], ['preferred'])
 
+    def test_what_is_only_preferred_is_not_listed_as_required(self):
+        for title in ('PREFERRED REQUIREMENTS:', 'Preferred requirements', 'Bonus Qualifications', 'We prefer:', 'Desired:', 'Great to haves', 'Preferred Expertise:'):
+            _, items = self.items(f'Requirements\n- Strong Python\n{title}\n- Experience with Rust')
+            self.assertEqual([(item['text'], item['kind']) for item in items.values()],
+                             [('Strong Python', 'required'), ('Experience with Rust', 'preferred')], title)
+        _, items = self.items('You have 5+ years of experience in Python.\nPreferred requirements:\n- Experience with Rust')
+        self.assertEqual([item['kind'] for item in items.values()], ['required', 'preferred'])
+
     def test_any_of_is_one_item_and_bonus_in_brackets_stays_required(self):
         text = ('Qualifications\n- Proficiency in Python (bonus points for Go).\n- Significant experience in at least one of the following areas:\n'
                 '- Terraform\n- Kubernetes operators\n- Reinforcement learning\n- Strong taste for billing workflows.\n- Experience with:\n- Go is a plus')

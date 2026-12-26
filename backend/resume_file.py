@@ -649,7 +649,9 @@ class Reader:
                 elif kind in ('skills', 'tools'):
                     blocks = self.skills(items)
                 else:
-                    blocks = [self.line(item, True) for item in items]
+                    # a list of short lines, such as certificates, reads without bullets; one with a longer line keeps them all
+                    brief = kind != 'volunteer' and all(len(item.text.split()) < 8 for item in items)
+                    blocks = [self.line(item, brief) for item in items]
             kept = self.bare(' '.join(block['text'] + ' ' + block['date'] for block, _ in blocks)) + header()
             blocks += [(dict(kind='paragraph', text=text, date='', bullet=False), ['text']) for text in self.missing(whole, kept)]
             title = section.title.upper()

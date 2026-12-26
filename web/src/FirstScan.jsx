@@ -2,9 +2,15 @@ import { useEffect, useState } from 'react'
 import { get } from './api'
 import { number } from './terms'
 
-// Follows the first scan, which adds roles as it runs. An empty screen fills by itself; once roles are on it (`held`) they stay
-// where they are, and later ones wait behind a button. Afterwards the line stays, so nothing under it moves
-export function useFirstScan(path, { data, show }, held) {
+// whether the person has acted on a role, in Today or Find, since the page loaded
+let acted = false
+
+// Follows the first scan, which adds roles as it runs. The list fills by itself until the person acts on a role; from then on the
+// roles left on the screen stay where they are, and later ones wait behind a button. Afterwards the line stays, so nothing under
+// it moves
+export function useFirstScan(path, { data, show }, { acting, left }) {
+  acted ||= acting
+  const held = acted && left
   const [scan, setScan] = useState(null)
   const [next, setNext] = useState(null)
   const running = Boolean(data) && !data.checked

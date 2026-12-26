@@ -4,7 +4,7 @@ import { slug } from './voice/commands'
 export const destinations = [
   { name: 'Today', href: '#today', views: [['Today', '#today']] },
   { name: 'Find', href: '#find', views: [['Roles', '#find'], ['Companies', '#companies'], ['People', '#people', true], ['Vet', '#vet', false, 'Vet history']] },
-  { name: 'Applications', short: 'Apps', href: '#applications', views: [['Pipeline', '#applications']] },
+  { name: 'Applications', short: 'Apps', href: '#applications', views: [['Pipeline', '#applications'], ['Offers', '#offers', true]] },
   { name: 'Résumé', href: '#resume', views: [['Résumé', '#resume'], ['Stories', '#prep']] },
   { name: 'Market', href: '#market', views: [['Insights', '#market']] },
 ]

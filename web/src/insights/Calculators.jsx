@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import Info from '../Info'
 import { post } from '../api'
 import { label, money, signed } from './shared'
-import { Label, Tile } from '../ui/bento'
+import { Button, Label, Tile } from '../ui/bento'
 
 const field = 'w-full rounded-xl border border-line bg-page px-3 py-2 text-[14px] tabular-nums transition-colors outline-none focus:border-ink focus:bg-white'
-const blankOffer = (place) => ({ place, base: null, bonus: null, equity: null, years: 4, signOn: null })
 
-function Amount({ name, value, onChange, suffix }) {
+function Amount({ name, value, onChange }) {
   return (
     <label className="flex flex-col gap-1">
       <span className={label}>{name}</span>
       <span className="relative">
-        {!suffix && <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span>}
+        <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span>
         <input
           inputMode="numeric"
           value={value == null ? '' : value.toLocaleString('en-US')}
@@ -20,9 +18,8 @@ function Amount({ name, value, onChange, suffix }) {
             const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 8)
             onChange(digits ? Number(digits) : null)
           }}
-          className={`${field} ${suffix ? '' : 'pl-6'}`}
+          className={`${field} pl-6`}
         />
-        {suffix && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted">{suffix}</span>}
       </span>
     </label>
   )
@@ -77,67 +74,13 @@ function useSaved(initial, results) {
   return [inputs, setInputs, state]
 }
 
-function Offers({ inputs, setInputs, results, reference, saving }) {
-  const offers = inputs.offers
-  const set = (index, key, value) => setInputs({ ...inputs, offers: offers.map((offer, at) => (at === index ? { ...offer, [key]: value } : offer)) })
-  const done = results.offers ?? []
-  const best = done.filter(Boolean).length > 1 ? done.indexOf(done.filter(Boolean).reduce((a, b) => (b.adjusted > a.adjusted ? b : a))) : -1
-  const baseline = reference.places[reference.baseline].label
+function Offers() {
   return (
-    <Tile className="lg:col-span-7">
-      <Label as="h3">
-        Compare offers
-        <Info label="how offers compare">Yearly figures. Equity is the grant spread over its vesting years; the sign-on counts in year one only.</Info>
-      </Label>
-      <div className={`mt-4 grid gap-4 sm:grid-cols-2 ${saving ? 'opacity-90' : ''}`}>
-        {offers.map((offer, index) => {
-          const result = done[index]
-          return (
-            <section key={index} aria-label={`Offer ${'AB'[index]}`} className={`rounded-2xl p-4 ring-1 ${index === best ? 'ring-ink' : 'ring-line'}`}>
-              <div className="mb-3 flex items-center justify-between">
-                <h4 className="font-semibold">Offer {'AB'[index]}</h4>
-                {index === best && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium">
-                    <i className="size-1.5 rounded-full bg-lime" />
-                    Keeps more
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2">
-                  <Place name="Where you would live" value={offer.place} places={reference.places} onChange={(value) => set(index, 'place', value)} />
-                </div>
-                <div className="col-span-2">
-                  <Amount name="Base salary" value={offer.base} onChange={(value) => set(index, 'base', value)} />
-                </div>
-                <Amount name="Annual bonus" value={offer.bonus} onChange={(value) => set(index, 'bonus', value)} />
-                <Amount name="Sign-on" value={offer.signOn} onChange={(value) => set(index, 'signOn', value)} />
-                <Amount name="Equity grant" value={offer.equity} onChange={(value) => set(index, 'equity', value)} />
-                <Amount name="Vesting" suffix="years" value={offer.years} onChange={(value) => set(index, 'years', value)} />
-              </div>
-              <dl className="mt-4 border-t border-line pt-2 text-[13px]">
-                {result ? (
-                  <>
-                    <Line name="Yearly pay" value={money(result.recurring)} />
-                    <Line name="First year" note="with sign-on" value={money(result.first)} />
-                    <Line name="Federal and payroll tax" value={money(result.taxes.federal + result.taxes.payroll)} />
-                    <Line name="State and city tax" value={money(result.taxes.state + result.taxes.city)} />
-                    <Line name="Take-home, yearly" value={money(result.net)} />
-                    <Line name={`In ${baseline} prices`} value={money(result.adjusted)} strong />
-                  </>
-                ) : (
-                  <p className="py-6 text-center text-muted">Enter a base salary to see take-home pay.</p>
-                )}
-              </dl>
-            </section>
-          )
-        })}
-      </div>
-      {best >= 0 && (
-        <p className="mt-4 text-[13px]">
-          Offer {'AB'[best]} keeps <b className="tabular-nums">{money(Math.abs(done[0].adjusted - done[1].adjusted))}</b> more a year once tax and prices are counted.
-        </p>
-      )}
+    <Tile className="flex flex-col items-start gap-4 lg:col-span-5">
+      <Label as="h3">Compare offers</Label>
+      <Button as="a" href="#offers">
+        Open your offers
+      </Button>
     </Tile>
   )
 }
@@ -148,7 +91,7 @@ function Move({ inputs, setInputs, results, reference }) {
   const result = results.move
   const places = reference.places
   return (
-    <Tile className="flex flex-col lg:col-span-5">
+    <Tile className="flex flex-col lg:col-span-7">
       <Label as="h3">Relocation break-even</Label>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Place name="From" value={move.from} places={places} onChange={(value) => set('from', value)} />
@@ -182,7 +125,6 @@ function Move({ inputs, setInputs, results, reference }) {
 export default function Calculators({ data }) {
   const saved = data.inputs
   const blank = (stored = {}) => ({
-    offers: stored.offers?.length === 2 ? stored.offers : data.reference.homes.map(blankOffer),
     move: { from: data.reference.homes[0], to: data.reference.homes[1], current: null, offered: null, spending: null, cost: null, ...stored.move },
   })
   const [inputs, setInputs, state] = useSaved(blank(saved), data.results)
@@ -190,7 +132,7 @@ export default function Calculators({ data }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <Offers inputs={inputs} setInputs={setInputs} results={results} reference={data.reference} saving={state.saving} />
+        <Offers />
         <Move inputs={inputs} setInputs={setInputs} results={results} reference={data.reference} />
       </div>
       <p className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-muted">

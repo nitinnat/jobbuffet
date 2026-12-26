@@ -781,7 +781,7 @@ wording = {r'\bsr\b': 'senior', r'\bjr\b': 'junior', r'\bml\b': 'machine learnin
            r'\bdeveloper\b': 'engineer', r'\bartificial intelligence\b': 'ai'}
 role_talk = re.compile(r"\brole\b|\bposition\b|\bopening\b|\bappl(?:y|ied|ying|ication)\b|candida|\boffer\b|\bjob\b", re.I)
 applicant_mail = set('greenhouse lever ashby ashbyhq myworkday workday smartrecruiters icims jobvite workable hackerrank codesignal codility'.split())
-offered_pay = re.compile(r"(?:US)?[$€£]\s?\d[\d,.]*\d\s?[kK]?\b(?:\s*(?:per |/ ?|an? )(?:year|yr|annum|hour|hr)\b)?|\b\d{2,3}\s?[kK]\b|\b\d{2,3}[.,]\d{3} ?(?:EUR|USD|GBP)\b")
+offered_pay = re.compile(r"(?:\b(?:US|CA?|AU?|NZ|S|HK))?[$€£₹]\s?\d[\d,.]*\d(?:\s?[kK])?\b(?:\s?(?:USD|CAD|AUD|NZD|SGD|HKD)\b)?(?:\s*(?:per |/ ?|an? )(?:year|yr|annum|month|day|hour|hr)\b)?|\b\d{2,3}\s?[kK]\b|\b\d{2,3}[.,]\d{3} ?(?:EUR|USD|GBP|CAD|AUD|CHF)\b")
 short_zones = {'America/New_York': 'ET', 'America/Chicago': 'CT', 'America/Denver': 'MT', 'America/Los_Angeles': 'PT', 'UTC': 'UTC',
                'Europe/London': 'UK time', 'Europe/Berlin': 'CET'}
 meeting_link = re.compile(r"https?://[^\s<>()\"']*(?:zoom|meet|teams|webex|whereby)[^\s<>()\"']*", re.I)

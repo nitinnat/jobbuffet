@@ -423,6 +423,11 @@ export default function Role({ id, onClose, onApply, recording = false }) {
                   </>
                 )
               )}
+              {stage === 'Offer' && (
+                <Button as="a" href="#offers">
+                  Decide
+                </Button>
+              )}
               {job.url && (
                 <Button as="a" variant="quiet" href={job.url} target="_blank" rel="noopener">
                   Posting

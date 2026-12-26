@@ -329,7 +329,7 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
     ),
     offer: ({ key, lead, more }) => (
       <Move key={key} id={key} more={more} dot="bg-decide" href={at(lead)} title={`${lead.company} · Offer`} note={[lead.title, lead.due && `answer ${until(lead.due)}`].filter(Boolean).join(' · ')}>
-        <a href={at(lead)} aria-label={`Open the ${lead.company} offer`} className={`${link} bg-decide text-page hover:bg-decide/85`}>
+        <a href="#offers" aria-label={`Decide on the ${lead.company} offer`} className={`${link} bg-decide text-page hover:bg-decide/85`}>
           Decide
         </a>
       </Move>

@@ -9,7 +9,6 @@ import discover
 import kit
 import layers
 import llm
-import paths
 import quality
 import resume
 import store
@@ -21,16 +20,16 @@ shapes = {'draft': dict(document=dict), 'edit': dict(document=dict, instruction=
 saves = (('base', 'restore'), ('base', 'reset'), ('base', 'label', 'document'))
 fields = dict(base=int, restore=int, reset=bool, label=str, document=dict, requestId=(str, type(None)))
 word = re.compile(r"[^\W\d_][\w+#.&']*[\w+#]|[^\W\d_]")
-# a sentence's opening verb is capitalised but no name
-verb = re.compile(r'(?:^|(?<=[.!?;:] ))(?=[A-Z][a-z-]+\b)(?=(?:co-?|re)?(?:[a-z]{3,}ed|used|built|led|wrote|ran|cut|made|set|won|grew|drove|kept|held|took|gave|brought|taught|'
-                  r'chose|found|oversaw|sped|shrank|spoke|sold|began)\b)\w', re.I)
 # a small part in the work, and the words that still say so
 minor = re.compile(r'\b(?:work(?:ed|ing) on|help(?:ed|ing)|assist(?:ed|ing)|participat(?:ed|ing)|contribut(?:ed|ing)|support(?:ed|ing)|involved in|part of|co-?\w+ed|'
                    r'joined|collaborat(?:ed|ing)|partnered)\b', re.I)
+# who a line was done with, and any words that still say it was not done alone
+company = re.compile(r"\b(?:together |jointly )?(?:with|by|alongside) (?:(?:an?|the|my|our|one|two|three|four|five|other|\d+) )?(?:[\w-]+ ){0,2}?(?:teams?|teammates?|colleagues?|classmates?|engineers?|developers?|partners?)\b(?: of [\w-]+)?", re.I)
+shared = re.compile(r"\b(?:teams?|teammates?|colleagues?|classmates?|partner\w*|together|joint\w*|co-?\w+ed|alongside|group|guidance|contribut\w+|help\w*|support\w*|collaborat\w+|we|our|engineers?|developers?|pair\w*)\b", re.I)
+shorter = re.compile(r"\b(?:short\w*|trim\w*|tight\w*|concis\w*|condens\w*|compress\w*|brief\w*|cut (?:it|this|them|down|back)|(?:less|fewer) (?:text|words|lines)|too long|(?:one|1|two|2) pages?)\b", re.I)
 glue = {'and', 'or', 'of', 'the', 'a', 'an', 'in', 'for', 'at', 'to', 'on', 'with'}
 # lines whose facts are their own: a title, a date or an employer can only be reworded from what that line already says
 own = {'role', 'date', 'employer', 'headline', 'contact'}
-employers = [name for row in json.loads(paths.config('sponsors.json').read_text()) for name in (row['name'], *row['aliases'])]
 operations = ('rewrite', 'remove', 'merge', 'move', 'add')
 schema = dict(
     type='object',
@@ -78,7 +77,9 @@ become "built", "led", "managed" or "guided": say what the line shows they did t
 - Keep the <b>...</b> bold markup where it marks the same claim. Use no other markup.
 - Bullets start with a past-tense verb, state what was built or changed and the result, and stay under 240 characters.
 - No filler: no "seamless", "leverage", "utilize", "robust", "cutting-edge", "passionate", "spearheaded", "responsible \
-for", "worked on", "helped", "various", "etc." and no team sizes.
+for", "worked on", "helped", "various", "etc.".
+- Keep every fact a line states: its numbers, team sizes, names and who the work was done with. Only a request for shorter \
+text may cost a fact, and then the note says which. A team size listed among the problems still stays.
 - One operation per line. A line may also move."""
 # "the 19 problems" is not a figure the résumé may now state
 counted = re.compile(r'\b\d+\s+(?:\w+\s+)?(?:problems?|issues?|suggestions?|lines?|rows?|pages?|bullets?|words?|characters?)\b', re.I)
@@ -132,11 +133,11 @@ def draft(item, copy=None):
     return dict(result, images=page(doc)[0], **{key: found[key] for key in ('room', 'over', 'pages')})
 
 
-def invented(text, kind, before, resume_text, instruction):
+def invented(text, kind, before, resume_text, instruction, years=0):
     """What a proposed line states that the résumé and the instruction do not. A title, date, employer, headline or contact
     line may only reuse its own words; a bullet or a skills row keeps its own numbers, the summary may use any the résumé
-    states, and all may only name what the résumé or the instruction names, through the shared claims gate. A sentence may
-    open with a verb it did not use before, and catalogued employers count in any case."""
+    states, and all may only name what the résumé or the instruction names, through the shared claims gate. Leading, doing it alone, a
+    degree, a clearance, a status and years of experience need the same bearing out. Catalogued employers count in any case."""
     plain, before = quality.plain(text), quality.plain(before)
     said, says = claims.quantities(before), {unit for _, unit in claims.quantities(plain)}
 
@@ -149,15 +150,12 @@ def invented(text, kind, before, resume_text, instruction):
         mine = {term.lower() for term in word.findall(f'{before} {instruction}')} | set(claims.figure.findall(f'{before} {instruction}'))
         line = [term for term in [*word.findall(plain), *claims.figure.findall(plain)] if term.lower() not in mine | glue]
     else:
-        quantity = lambda found: claims.figure.fullmatch(found) or claims.spelled.fullmatch(found)
         own_words = quality.plain(resume_text) if kind == 'summary' else before
-        stated = set(quality.number.findall(f'{own_words} {instruction}'))
-        line = [found for found in quality.number.findall(plain) if found not in stated]
-        line += [found for found in claims.unsupported(plain, [own_words, instruction]) if quantity(found) and not implied(found)]
+        line = [found for found in claims.numbers(plain, [own_words, instruction], years) if not implied(found)]
+        line += claims.overstated(plain, [own_words, instruction], years, kind != 'summary')
     sources = f'{quality.plain(resume_text)}\n{instruction}'
-    named = [found for found in claims.unsupported(verb.sub(lambda first: first[0].lower(), plain), [sources])
-             if not claims.figure.fullmatch(found) and not claims.spelled.fullmatch(found) and not implied(found)]
-    known = employers + [source['name'] for source in discover.listed() if source.get('name')]
+    named = [found for found in claims.names(plain, [sources]) if not any(found.lower() in term.lower() for term in line)]
+    known = claims.employers + [source['name'] for source in discover.listed() if source.get('name')]
     named += [name for name in known if kit.says(name, plain.lower()) and not kit.says(name, sources.lower())]
     return ([f'Adds "{term}", which is not in this line or your instruction' for term in dict.fromkeys(line)]
             + [f'Adds "{term}", which is not in the résumé or your instruction'
@@ -222,6 +220,22 @@ def lost(kind, before, after, instruction):
     return [f'Drops "{term}"' for term in dict.fromkeys(gone)] if not asked(instruction, last, before) else []
 
 
+def forgotten(kind, before, after, others, instruction):
+    """The facts a reworded line no longer states: its numbers, who it was done with, and names the rest of the résumé does
+    not hold either. The summary repeats the résumé, so a number it states elsewhere is not lost."""
+    before, after, others = quality.plain(before), quality.plain(after), quality.plain(others)
+    values = lambda text: {value.lstrip('$') for value, _ in claims.quantities(text)}
+    told = values(after) | (values(others) if kind == 'summary' else set())
+    # a new number from the instruction replaces an old one
+    replaced = (values(after) - values(before)) & values(instruction)
+    gone = [match[0].strip() for match in [company.search(before)] if match and not shared.search(after)]
+    gone += [written for (value, _), written in claims.quantities(before).items()
+             if value.lstrip('$') not in told and not replaced and written.lower() != 'one' and not any(written in phrase for phrase in gone)]
+    # the line's first word is a verb more often than a name
+    gone += claims.names(before[:1].lower() + before[1:], [after, others])
+    return [term for term in dict.fromkeys(gone) if term.lower() not in instruction.lower()]
+
+
 def left_out(doc):
     """The lines of the newest master that are not in the document, by id: a bullet with the role it was under, a role that
     is gone with all its bullets. A line that was only reworded is not one of them."""
@@ -261,18 +275,19 @@ def legal(doc, was, section, at):
     return head == was and (home['title'] == section or block['kind'] == 'role' and 'EDUCATION' not in (home['title'], section))
 
 
-def review(doc, proposed, instruction, old=None, target=None):
+def review(doc, proposed, instruction, old=None, target=None, short=False):
     """The proposed operations as changes to accept one by one, each with what is wrong with it. An operation that names no
     line, takes one another already changed or changes nothing is left out."""
     old = old or {}
     current = {at: (kind, text) for at, kind, text in lines(doc)}
     facts = counted.sub(' ', instruction)
     resume_text = '\n'.join(text for _, text in current.values())
-    raw, taken, found = revision.tagged(doc), set(), []
+    raw, taken, found, years = revision.tagged(doc), set(), [], claims.experience(doc)
+    short = short or bool(shorter.search(instruction))
     within = lambda at: at in current and at not in taken and (not target or at in target)
 
     def reworded(kind, before, after, bullet):
-        issues = invented(after, kind, before, resume_text, facts) + quality.worse(before, after, bullet) + resume.markup(after)
+        issues = invented(after, kind, before, resume_text, facts, years if kind == 'summary' else 0) + quality.worse(before, after, bullet) + resume.markup(after)
         issues += lost(kind, before, after, instruction)
         if not after:
             issues.append('Empties the line')
@@ -281,6 +296,15 @@ def review(doc, proposed, instruction, old=None, target=None):
         return issues
 
     def add(op, at, before, after, issues, **more):
+        if op in ('rewrite', 'merge') and after and current[at][0].split()[-1] not in own:
+            others = '\n'.join(text for line, (_, text) in current.items() if line not in more.get('lines', [at]))
+            gone = forgotten(current[at][0], before, after, others, instruction)
+            if short and gone and not issues:
+                more['dropped'] = gone
+            elif gone and current[at][0] == 'summary':
+                more['check'] = f'This leaves out “{"”, “".join(gone)}”.'
+            elif gone:
+                issues = [f'Drops "{term}"' for term in gone] + issues
         if op in ('rewrite', 'merge') and after and not issues and (part := minor.search(quality.plain(before))) and not minor.search(quality.plain(after)):
             more['check'] = f'It said “{part[0]}”. Is this still what you did?'
         found.append(dict(op=op, line=at, kind=current[at][0] if at in current else 'line', before=before, after=after, issues=issues, **more))
@@ -457,7 +481,7 @@ def edit(item):
                 return dict(reason=f'The provider answered but the reply could not be used ({error}).'), 502
             refused = bool(error.failures) and all(reason == llm.not_allowed for _, reason in error.failures)
             return dict(reason=str(error), allowed=not refused), 503
-        changes = review(doc, found['data']['changes'], instruction, old, target)
+        changes = review(doc, found['data']['changes'], instruction, old, target, found['data']['pages'] != 'any')
         pages, wording = (0, False) if target else (dict(any=0, one=1, two=2)[found['data']['pages']], found['data']['fix_wording'])
         if pages:
             changes = set_in(doc, changes, pages)
@@ -475,7 +499,9 @@ def edit(item):
                  + ('\nThese changes were refused:\n' + '\n'.join(withheld) if withheld else '')
                  + '\nAnswer again with the complete list of changes to the lines above, not only what is new.')
     _, changes, result, found = best
-    return dict(changes=changes, note=found['data']['note'][:400], model=found['model'], result=result), 200
+    dropped = list(dict.fromkeys(term for change in changes for term in change.pop('dropped', [])))
+    note = ' '.join(filter(None, [found['data']['note'][:400], dropped and f'Left out: {", ".join(dropped)}.']))
+    return dict(changes=changes, note=note, model=found['model'], result=result), 200
 
 
 def cuts(doc):

@@ -123,7 +123,7 @@ class Research(test_server_cache.Cache):
     def test_hostile_and_malformed_entries_do_not_break_the_feed(self):
         bad = [None, 5, 'text', [], {}, found(1, url='javascript:alert(1)'), found(2, url='http://[bad'), found(3, url='https:///x'), found(4, url='https://a@b.example/x'),
                found(5, company=None), found(6, title=['x']), found(7, url=dict(a=1)), found(8, url='https://e.example/' + 'x' * 3000)]
-        odd = [found(20, title='Staff AI Engineer', description='<script>alert(1)</script> \ud800\u202e' + 'x' * 50000, tags=[{}, 'a'], posted='soon', visa=7, notes='n' * 9000),
+        odd = [found(20, title='Staff AI Engineer', description='<script>alert(1)</script> \ud800\u202e' + 'x' * 150_000, tags=[{}, 'a'], posted='soon', visa=7, notes='n' * 9000),
                found(21, title='AI Engineer', id='gh-1'), found(22, title='Senior ML Engineer', id='../<b>'),
                found(23, title='Staff ML Platform Engineer', id=['x'], _id='x', _file='x', _row='x', _extra=dict(url='x'))]
         self.research(*bad, *odd)
@@ -134,7 +134,7 @@ class Research(test_server_cache.Cache):
         self.assertEqual(self.feed()['gh-1']['company'], 'Google')
         role = self.get('/role/research-20')
         self.assertTrue(role['description'].startswith('<script>alert(1)</script> xxx'))
-        self.assertEqual((len(role['description']), len(role['researchNotes']), role['posted'], role['tags']), (12000, 2000, '', ['a']))
+        self.assertEqual((len(role['description']), len(role['researchNotes']), role['posted'], role['tags']), (100_000, 2000, '', ['a']))
         left = self.left_out()
         self.assertTrue(all(row['url'] == '' or row['url'].startswith('https://') for row in left))
         self.assertEqual({reason for row in left for reason in row['reasons']}, {research.unreadable})

@@ -128,7 +128,7 @@ class Gmail(test_integrity.Http):
         self.lead()
         self.google.mail = [message('m1', RECEIPT, 'Contoso <orders@contoso.example>', found='companies'), message('m2', UNCLEAR, 'Grace <grace@contoso.example>', found='companies'),
                             message('m3', REJECTION, 'Contoso <no-reply@greenhouse.io>')]
-        with mock.patch.object(llm, 'usable', return_value=True), mock.patch.object(llm, 'ask', return_value=dict(data=dict(kind='reply'))) as ask:
+        with mock.patch.object(llm, 'automatic', return_value=True), mock.patch.object(llm, 'ask', return_value=dict(data=dict(kind='reply'))) as ask:
             self.connect()
         self.assertEqual(ask.call_count, 1)
         self.assertEqual({row['id']: (row['kind'], row['by']) for row in self.mail()}, {'m2': ('reply', 'ai'), 'm3': ('rejection', 'rules')})

@@ -5,6 +5,7 @@ from threading import Lock, Thread
 
 import claims
 import db
+import immigration
 import judge
 import kit
 import llm
@@ -57,13 +58,28 @@ generic = set('role roles team teams company engineer engineers engineering expe
 mine = re.compile(r"\bI\b|(?i:\b(?:me|my|mine|we|us|our)\b)")
 quoted = re.compile(r'"[^"\n]+"|“[^”\n]+”')
 sentence = re.compile(r'(?<=[.!?])\s+|(?<=[.!?]["”])\s+|\n+')
+untrue = re.compile(r'^(?:Missing|Asks for|Follows)|is not in the résumé')
 guard = Lock()
 # drafts in flight or failed, by posting id: the model call runs on its own thread while the client polls
 work = {}
 
 
 def resume_text(doc):
-    return [*map(quality.plain, quality.strings(doc)), *(block.get('date') or '' for section in doc['sections'] for block in section['blocks'])]
+    return [doc['headline'], doc['summary'], *(' · '.join(filter(None, (quality.plain(block['text']), block.get('date'))))
+                                               for section in doc['sections'] for block in section['blocks'])]
+
+
+def standing():
+    """What the user's own choice of immigration status says, or nothing while none is chosen."""
+    status = immigration.current()
+    return [] if status['key'] == immigration.default else [status[name] for name in ('standing', 'said', 'point', 'authorization') if status.get(name)]
+
+
+def hired(text, company):
+    """Whether a sentence says the person works or worked at the company they are applying to."""
+    name = re.escape(company)
+    return bool(re.search(rf"\b(?:at|for|with|joined|left|from) {name}\b(?!['’]s)", text) and re.search(
+        rf"\bI(?:['’]ve| have| had)? (?:\w+ly )?(?:was|am|{claims.done})\b", text) and not re.search(r'\bI(?: \w+)? (?:applied|noticed|admired|looked|wanted|asked)\b', text))
 
 
 def posting_text(job):
@@ -83,14 +99,20 @@ def gate(kind, text, job, doc):
         found.append(f'Answer is {words} words, under the {least} this question needs')
     if kind == 'cover_note' and (count := len([part for part in re.split(r'\n\s*\n', text) if part.strip()])) != 3:
         found.append(f'Cover note has {count} paragraphs, not three')
-    resume_lines, both = resume_text(doc), resume_text(doc) + posting_text(job)
+    resume_lines, years, status = resume_text(doc), claims.experience(doc), standing()
+    both, common = resume_lines + posting_text(job), set(re.findall(r'\b[a-z]{3,}\b', job.get('description') or ''))
+    found += claims.unsafe(text, job.get('description') or '')
     body = kit.terms(job.get('description') or '') - kit.terms(f"{job['title']} {job['company']}") - generic
     known = body | kit.terms(' '.join(resume_lines))
     for part in filter(str.strip, sentence.split(text)):
         said = quoted.sub(' ', part)
-        about_me = bool(mine.search(said))
+        about_me = bool(mine.search(said)) or claims.mine(said)
+        # the company may be named in a sentence about the person, but not as a place they worked
+        own = resume_lines + [job['company']] * (not hired(said, job['company']))
+        found += [f'"{term}" is not in the résumé' for term in claims.overstated(said, resume_lines + status, years)]
         found += [f'"{term}" is not in the résumé' if about_me else f'"{term}" is not in the résumé or the posting'
-                  for term in claims.unsupported(said, resume_lines if about_me else both)]
+                  for term in claims.unsupported(said, own + status if about_me else both, common, years if about_me else 0)
+                  if not any(term.lower() in other.lower() for other in found)]
         found += [f'"{term}" is not in the résumé or the posting' for text_quoted in quoted.findall(part)
                   for term in claims.unsupported(text_quoted, both)]
         named = kit.terms(part) - generic
@@ -100,7 +122,10 @@ def gate(kind, text, job, doc):
             found.append(f'Names nothing from the posting or the résumé: "{quote(part)}"')
     if kind == 'why_company' and len(kit.terms(text) & body) < 2:
         found.append('Names nothing specific from the posting')
-    return kit.gate(found)
+    missing = claims.unfinished(text)
+    if kind == 'project' and not missing and not claims.deed.search(text):
+        missing = ['a project you did, and what you built']
+    return dict(kit.gate([f'Missing: {part}' for part in missing] + found), unfinished=bool(missing))
 
 
 def posting(job_id):
@@ -133,7 +158,9 @@ def draft(job, doc):
     system = f"{brief}\n\n<profile>\n{judge.profile(llm.load()['profile'] == 'full')}\n</profile>"
     answer = llm.ask(system, prompt(job), schema, 'answers')
     texts = {kind: text.strip() for kind, text in answer['data'].items()}
-    failed = {kind: found for kind, text in texts.items() if (found := gate(kind, text, job, doc)['violations'])}
+    checked = {kind: gate(kind, text, job, doc) for kind, text in texts.items()}
+    # a second call cannot know what the first one said is missing
+    failed = {kind: found['violations'] for kind, found in checked.items() if not found['passed'] and not found['unfinished']}
     if failed:
         print('[answers] retrying once for', sorted(failed))
         try:
@@ -142,7 +169,8 @@ def draft(job, doc):
             print('[answers] retry failed, keeping the first draft:', error)
         else:
             for kind, violations in failed.items():
-                if len(gate(kind, again[kind].strip(), job, doc)['violations']) < len(violations):
+                found = gate(kind, again[kind].strip(), job, doc)
+                if len(found['violations']) < len(violations) and not found['unfinished']:
                     texts[kind] = again[kind].strip()
     return dict(drafts=texts, model=answer['model'], provider=answer['provider'])
 
@@ -178,11 +206,12 @@ def edits(job):
 
 
 def written(job):
-    """Each answer this role has, and whether the user wrote or changed it."""
+    """Each answer this role has, and whether the user wrote or changed it. A draft with a blank or a claim that is not theirs is left out."""
     if not resume.versions():
         return {}
-    mine = edits(job)
-    found = current(job, resume.latest())['drafts'] | mine
+    mine, number = edits(job), resume.latest()
+    doc = resume.read(number)['document']
+    found = {kind: text for kind, text in current(job, number)['drafts'].items() if not any(map(untrue.search, gate(kind, text, job, doc)['violations']))} | mine
     return {kind: (text, kind in mine) for kind, text in found.items() if text.strip()}
 
 

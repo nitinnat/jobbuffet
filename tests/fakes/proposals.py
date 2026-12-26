@@ -50,7 +50,7 @@ cases = {
     'merge, remove and move together': ('Make it shorter', [
         op('merge', '0.3', 'Added alerts that page the on-call engineer when 3 invoice runs fail in a row, with the runbook the rotation follows.', ['0.4']),
         op('remove', '0.2'), op('move', '0.3', after='0.0'), op('move', '0.1', after='0.2')]),
-    'a job goes when it is named': ('Remove the Contoso Freight job', [op('remove', '0.5'), op('remove', '0.6'), op('rewrite', '0.7', 'Built an alert that flags late loads.')]),
+    'a job goes when it is named': ('Remove the Contoso Freight job', [op('remove', '0.5'), op('remove', '0.6'), op('rewrite', '0.7', 'Built an alert that flags late loads 6 hours ahead.')]),
     'a role moves with its bullets': ('Put the older role first', [op('move', '0.5', after='section.0'), op('move', '0.7', after='0.5')]),
     'a new line and an empty section': ('Drop the skills, and add that I set up the on-call rotation for the billing services team', [
         op('remove', '1.0'), op('remove', '1.1'), op('add', '', 'Set up the on-call rotation for the billing services team.', after='0.2'),

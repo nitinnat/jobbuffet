@@ -451,7 +451,7 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.allowed() and self.path == '/health':
             return self.send_json(dict(ok=True, started=started, code=loaded_code, stale=code_hash()!=loaded_code,
                                        checked=(feed := scored.openings())['checked'], first=feed.get('first'), running=scan_lock.locked(), scan=discover.progress(), resume=bool(resume.versions()),
-                                       llm=dict(enabled=llm.load()['enabled'], ready=llm.usable(dict(llm.load(), enabled=True)), judging=judge.running.locked(),
+                                       llm=dict(enabled=llm.load()['enabled'], ready=llm.usable(), judging=judge.running.locked(),
                                                 spentToday=round(llm.spent()['usd'], 4))))
         if self.allowed() and self.path == '/settings':
             return self.send_json(settings())

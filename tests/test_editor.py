@@ -220,9 +220,10 @@ class Facts(unittest.TestCase):
     def test_a_bigger_part_in_the_work_is_pointed_out(self):
         doc = dict(name='A', headline='', contact=[], summary='', sections=[dict(title='EXPERIENCE', blocks=[
             dict(kind='paragraph', text='Helped the data team move 60 jobs to Airflow.', date='', bullet=True)])])
-        for after, asks in (('Led the move of 60 data team jobs to Airflow.', True), ('Contributed to moving 60 data team jobs to Airflow.', False)):
+        for after, asks, refused in (('Led the move of 60 data team jobs to Airflow.', False, True), ('Moved 60 data team jobs to Airflow.', True, False),
+                                     ('Contributed to moving 60 data team jobs to Airflow.', False, False)):
             change, = editor.review(doc, [dict(op='rewrite', line='0.0', text=after, lines=[], after='')], 'Fix it')
-            self.assertEqual(('check' in change, change['issues']), (asks, []), after)
+            self.assertEqual(('check' in change, bool(change['issues'])), (asks, refused), after)
 
     def test_the_instruction_counts_as_a_source(self):
         self.assertEqual(self.found('experience bullet', rag, 'Owned RAG on Kafka and langchain across 12 regions.',

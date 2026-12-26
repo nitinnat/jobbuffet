@@ -295,7 +295,8 @@ def sorted_out(item, labelled):
     if not labelled and (found['kind'] == 'other' or item['bulk'] and not known):
         return None
     if not found['kind']:
-        if not labelled and not set(found['guesses']) - {'other'}:
+        named = found['candidates'] and messages.decision.search(item['text'])
+        if not labelled and not named and not set(found['guesses']) - {'other'}:
             return None
         found = ask()
         if found['kind'] == 'other' and not labelled:
@@ -408,7 +409,7 @@ def waiting():
 def status():
     held, state = load(), db.document('gmail', {})
     return dict(client=bool(held.get('id')), connected=bool(held.get('refresh')), address=state.get('address'), checked=state.get('checked'),
-                error=state.get('error'), checking=checking.locked(), waiting=len(waiting()), label=config['label'], reads=llm.usable() or llm.decides())
+                error=state.get('error'), checking=checking.locked(), waiting=len(waiting()), label=config['label'], reads=llm.automatic() or llm.decides())
 
 
 def get(url):

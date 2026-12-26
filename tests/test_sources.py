@@ -374,13 +374,14 @@ class Changes(Case):
 
     def test_every_reader_of_the_list_follows(self):
         import companies
+        import claims
         import editor
         self.scan()
         url = self.initech(1)
         self.add(url)
         self.idle()
         self.assertEqual(next(row['boardUrl'] for row in companies.get() if row['name'] == 'Initech'), 'https://job-boards.greenhouse.io/initech')
-        with mock.patch.object(editor, 'employers', []):
+        with mock.patch.object(claims, 'employers', []):
             doc = fixtures.load('original.json')
             line = next((at, kind, text) for at, kind, text in editor.lines(doc) if kind == 'summary')
             found = editor.review(doc, [canned.change('rewrite', line[0], 'Built search at Initech.')], 'shorten the summary')

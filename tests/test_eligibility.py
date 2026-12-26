@@ -1,9 +1,12 @@
 import unittest
 from unittest import mock
 
+import discover
 import eligibility
 import fixtures
 import immigration
+import judge
+import kit
 
 # these tests read the rules as an H-1B holder needing a transfer; test_immigration covers the other statuses
 transfer = mock.patch('immigration.current', lambda: immigration.resolve(dict(immigration=dict(status='h1b_transfer'))))
@@ -17,6 +20,29 @@ def setUpModule():
 def job(**fields):
     return dict(dict(id='1', company='Acme', title='Senior Software Engineer, AI Platform',
                      location='San Francisco, CA', url='https://example.com/1', description=''), **fields)
+
+
+class Long(unittest.TestCase):
+    clearance = 'An active TS/SCI clearance is required for this role.'
+
+    def test_a_requirement_at_the_end_of_a_long_posting_is_stored_and_read(self):
+        for tail in (self.clearance, 'Acme is an equal opportunity employer. ' + self.clearance):
+            body = 'Build data services with the team.\n' * 9000 + tail
+            text, cut = discover.trimmed(body)
+            self.assertIn(self.clearance, text)
+            self.assertTrue(cut)
+            self.assertIn('Security clearance required', eligibility.check('Acme', 'Engineer', 'Austin, TX', text)[1])
+
+    def test_a_model_gets_the_requirements_wherever_they_stand(self):
+        rows = ['We care about our customers and their long and winding road to us.'] * 400
+        rows[200:200] = ['Requirements', '- 7+ years of experience with Kafka in production', '- Experience running Snowflake']
+        for text in ('\n'.join([*rows, self.clearance]), ' '.join([*rows, self.clearance])):
+            sent = judge.prompt(dict(company='Acme', title='Engineer', location='Austin, TX', description=text))
+            self.assertLess(len(sent), 12_300)
+            for part in ('7+ years of experience with Kafka', 'Snowflake', self.clearance, 'parts that state no requirement were left out'):
+                self.assertIn(part, sent)
+            self.assertIn(self.clearance, judge.screen_state(dict(company='Acme', title='Engineer', location='', description=text))['posting'])
+        self.assertEqual(kit.condensed('Short.\n\nText', 12000), 'Short.\n\nText')
 
 
 class Check(unittest.TestCase):

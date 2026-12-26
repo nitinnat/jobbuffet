@@ -154,6 +154,14 @@ def visa_sentences(text, most=6):
             if visa_line.search(part) and not equal_opportunity.search(part)][:most]
 
 
+def decisive(text):
+    """The sentences of a posting that can rule a role in or out: citizenship, clearance and sponsorship."""
+    if not visa_line.search(text) and not re.search(r'sponsor|transfer|polygraph|ts/sci', text, re.I):
+        return []
+    return [part.strip() for part in boundary.split(text) if not equal_opportunity.search(part)
+            and any(pattern.search(part) for pattern in (citizenship, us_persons, clearance, no_sponsorship, sponsorship_doubt, transfer))]
+
+
 def exempt(company, text):
     return bool(cap_exempt.search(text) or cap_exempt_employer.search(company))
 

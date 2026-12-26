@@ -301,7 +301,10 @@ function Likely({ likely, prep }) {
 function Expected({ role, prep, reload }) {
   const [draft, setDraft] = useState(null)
   const path = `/prep/likely/${encodeURIComponent(role.id)}`
-  const wanted = prep.llm && role.text && !role.likely
+  const [asked, setAsked] = useState(null)
+  const open = prep.llm && role.text && !role.likely
+  // on its own only while the fit read's switch is on; otherwise once per press
+  const wanted = open && (prep.auto || asked === path)
   useEffect(() => {
     if (!wanted) return
     let live = true
@@ -340,6 +343,11 @@ function Expected({ role, prep, reload }) {
         <p className="mt-1 leading-[1.45] font-medium">{role.opener ?? 'None found in the posting'}</p>
       ) : (
         <p className="mt-1 text-muted">No posting text is saved for this role, so there is nothing to draw questions from.</p>
+      )}
+      {open && !wanted && (
+        <button type="button" onClick={() => setAsked(path)} className={`${quiet} mt-2.5 py-1.5 text-[12.5px] print:hidden`}>
+          Draft likely questions
+        </button>
       )}
       {note && (
         <p role="status" className={`mt-2.5 border-t border-line pt-2 text-[12px] print:hidden ${draft?.state === 'failed' ? 'text-amber-900' : 'text-muted'}`}>

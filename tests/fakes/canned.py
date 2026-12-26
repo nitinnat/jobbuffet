@@ -87,14 +87,14 @@ def drafts(prompt):
         return ' '.join(text.split(' ')[:words])
 
     return dict(
-        why_company=cut(f'[fake provider] {company} describes the work like this: "{said[0]}" It goes on: "{said[1 % len(said)]}" '
+        why_company=cut(f'(fake provider) {company} describes the work like this: "{said[0]}" It goes on: "{said[1 % len(said)]}" '
                         f'The closest line on my résumé is this one: {lines[0]} The next closest: {lines[1]}'),
-        why_role=cut(f'[fake provider] The posting asks for this: "{said[-1]}" And for this: "{said[0]}" My résumé shows it here: '
+        why_role=cut(f'(fake provider) The posting asks for this: "{said[-1]}" And for this: "{said[0]}" My résumé shows it here: '
                      f'{lines[0]} And here: {lines[1]}'),
-        project=cut(f'[fake provider] The project: {lines[0]} The same résumé lists this beside it: {lines[1]} The posting asks '
+        project=cut(f'(fake provider) The project: {lines[0]} The same résumé lists this beside it: {lines[1]} The posting asks '
                     f'for this: "{said[0]}" It also says: "{said[-1]}"'),
         cover_note='\n\n'.join(cut(part, 58) for part in [
-            f'[fake provider] The posting describes the role like this: "{said[0]}" It also says: "{said[-1]}"',
+            f'(fake provider) The posting describes the role like this: "{said[0]}" It also says: "{said[-1]}"',
             f'From my résumé: {lines[0]} {lines[1]} {lines[2]}',
             f'The posting says: "{said[len(said) // 2]}" It also says: "{said[0]}" The closest of my résumé lines to that: {lines[0]}']))
 

@@ -92,7 +92,10 @@ function TeamRead({ role, reload }) {
   const { read } = role
   const [run, setRun] = useState(null)
   const path = `/people/read/${encodeURIComponent(role.id)}`
-  const wanted = role.llm && role.text && read.source !== 'ai'
+  const [asked, setAsked] = useState(null)
+  const open = role.llm && role.text && read.source !== 'ai'
+  // on its own only while the fit read's switch is on; otherwise once per press
+  const wanted = open && (role.auto || asked === path)
   useEffect(() => {
     if (!wanted) return
     let live = true
@@ -165,6 +168,11 @@ function TeamRead({ role, reload }) {
         </p>
       )}
       {read.evidence && <p className="mt-3 border-l-2 border-line pl-3 text-[12.5px] text-muted">“{read.evidence}”</p>}
+      {open && !wanted && (
+        <button type="button" onClick={() => setAsked(path)} className={`${quiet} mt-2.5 bg-white py-1.5 text-[12.5px]`}>
+          Read with AI
+        </button>
+      )}
       {note && (
         <p role="status" className={`mt-2.5 border-t border-line pt-2 text-[12px] ${run?.state === 'failed' ? 'text-amber-900' : 'text-muted'}`}>
           {note}

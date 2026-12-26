@@ -342,6 +342,20 @@ class Joins(Store):
 
 
 class Drafts(Store):
+    def test_a_reply_asks_nothing_the_message_says_and_lists_what_it_asks(self):
+        for text, never, listed in [
+            ("Hi Ada - Priya from Northwind Labs. Our Software Engineer I role needs 2+ years with Go. Have you run Kubernetes? Pay is 120k.", ('base pay', 'What level'), 'Have you run Kubernetes?'),
+            ("Hi Ada, I'm Tom, VP Eng at Kestrel Freight. We need a Principal Engineer. Have you managed a team? Seattle, $300k+ equity.", ('Which company', 'base pay', 'remote'), 'Have you managed a team?'),
+            ('Hi Ada, recruiter at Oakmont Cloud here. Staff Engineer, Storage. Fully onsite in Austin, TX. Would you relocate? Base 230k.', ('base pay', 'remote'), 'Would you relocate?'),
+            ('Hello Ada, We are a defense contractor (Ironvale Systems) hiring a Staff Platform Engineer in Tulsa. What is your notice period?', ('Which company', 'contract', 'remote'), 'What is your notice period?')]:
+            drafts = triage.propose(dict(text=text, fields={}))[0]['drafts']
+            for kind in {'interested', 'ask'} & set(drafts):
+                for part in never:
+                    self.assertNotIn(part, drafts[kind]['text'])
+                self.assertIn(f'- {listed} [your answer]', drafts[kind]['text'])
+                self.assertIn('Fill in what is in [brackets]', drafts[kind]['gate']['violations'])
+            self.assertNotIn('You asked', drafts['decline']['text'])
+
     def draft(self, name, kind, **fields):
         return self.propose(name, **fields)['drafts'][kind]['text']
 

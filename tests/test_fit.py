@@ -13,6 +13,7 @@ import editor
 import kit
 import layers
 import llm
+import quality
 import resume
 import scored
 from test_editor import KEY, Editing, anthropic_api, canned, fixtures, master
@@ -139,6 +140,26 @@ class Proposals(unittest.TestCase):
         self.assertEqual(self.review('Shorter', op('merge', '0.1', text, ['0.5'])), [])
         self.assertEqual(self.review('Shorter', op('merge', '0.1', text, [])), [])
 
+    def test_a_fact_the_person_wrote_stays_unless_the_text_is_to_be_shorter(self):
+        doc = proposals.document()
+        line = 'Moved 140 services from scripts to Kubernetes with a team of six, over 18 months.'
+        doc['sections'][0]['blocks'][1]['text'] = line
+        doc = resume.clean(doc)
+        without = op('rewrite', '0.1', 'Moved 140 services from scripts to Kubernetes in 18 months.')
+        for instruction in ('Make it punchier', 'Hazlo más fuerte', 'Fix the problems shown'):
+            self.assertEqual(editor.review(doc, [without], instruction)[0]['issues'], ['Drops "with a team of six"'], instruction)
+        for instruction, short in (('Shorten it', False), ('Que quepa en una página', True)):
+            change, = editor.review(doc, [without], instruction, short=short)
+            self.assertEqual((change['issues'], change['dropped']), ([], ['with a team of six']))
+        for after in ('Migrated 140 services from scripts to Kubernetes in 18 months, with a team of 6.', 'Migrated 140 services to Kubernetes from scripts with a team of six over 18 months.'):
+            self.assertEqual(editor.review(doc, [op('rewrite', '0.1', after)], 'Make it punchier')[0]['issues'], [], after)
+        self.assertTrue(any('team of six' in row['text'] for row in quality.suggestions(doc)))
+
+    def test_an_edit_makes_nobody_a_manager(self):
+        for after in ('Managed the team that cut invoice run time from 9 hours to 40 minutes.', 'Single-handedly cut invoice run time from 9 hours to 40 minutes.'):
+            self.assertTrue(self.issues('Make it stronger', op('rewrite', '0.1', after))[0], after)
+        self.assertEqual(self.issues('I managed the team that did this', op('rewrite', '0.1', 'Managed the team that cut invoice run time from 9 hours to 40 minutes by partitioning the ledger by region.')), [[]])
+
     def test_the_count_of_problems_is_not_a_figure_the_resume_may_state(self):
         after = 'Cut invoice run time from 19 hours to 40 minutes by partitioning the ledger by region.'
         self.assertTrue(self.issues('Make the 19 problems go away', op('rewrite', '0.1', after))[0])
@@ -208,6 +229,14 @@ class Ask(Editing):
         after = changes.accept(doc, found['changes'])
         self.assertEqual(dense.facts(after), dense.facts(doc))
         self.assertGreaterEqual(resume.draw(after)[1], 0)
+
+    def test_the_note_says_what_a_shorter_text_left_out(self):
+        doc = proposals.document()
+        doc['sections'][0]['blocks'][1]['text'] = 'Moved 140 services from scripts to Kubernetes with a team of six, over 18 months.'
+        self.fake.script += [json.dumps(dict(note='Shortened a line.', pages='one', fix_wording=False, changes=[op('rewrite', '0.1', 'Moved 140 services from scripts to Kubernetes.')]))]
+        found = self.ask('acórtalo', doc)[1]
+        self.assertEqual(found['note'], 'Shortened a line. Left out: with a team of six, 18 months.')
+        self.assertEqual([change['issues'] for change in found['changes'] if change['op'] == 'rewrite'], [[]])
 
     def test_the_model_says_what_a_request_is_about_whatever_its_words(self):
         doc = dense.documents()['many short jobs']

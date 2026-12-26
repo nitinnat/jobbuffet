@@ -18,7 +18,7 @@ import user
 # untrusted text
 job_files = tuple(Path(f'{name}.json') for name in ('boardsearch', 'marketsearch', 'startupsearch', 'websearch'))
 notes_file = Path('community.json')
-limits = dict(company=200, title=300, location=300, pay=200, visa=600, notes=2000, next=600, source=200, description=12000,
+limits = dict(company=200, title=300, location=300, pay=200, visa=600, notes=2000, next=600, source=200, description=100_000,
               insight=2000, action=1000, date=40, url=2000)
 unprintable = re.compile(r'[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]')
 plain_id = re.compile(r'[\w.:-]{1,200}')

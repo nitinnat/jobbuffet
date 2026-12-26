@@ -543,7 +543,7 @@ function Ai() {
             A read is kept until the posting changes, or your role titles and dates, skills, work authorization or the model do; rewording a bullet
             keeps it. Changed reads still rank, marked older, and up to {judge.refresh} a day are read again. With TypeSafe Jev allowed, every
             open role is first pre-screened: roles it is sure are poor skip the read, and the rest not read yet rank on its fit. Switching the
-            read off stops a run in progress. The backup answers only when the first provider is unreachable.
+            read off stops a run in progress; drafts and edits you ask for still work, and unclear messages and voice commands go by set rules. The backup answers only when the first provider is unreachable.
           </p>
         </details>
         {(error || stopped || screening) && (

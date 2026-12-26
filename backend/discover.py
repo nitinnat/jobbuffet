@@ -44,7 +44,7 @@ def lines(raw):
     breaks = re.sub(r'(?i)<(?:br|/p|/li|/h\d|/div|/ul|/ol|/tr)\b[^>]*>', '\n', html.unescape(raw))
     return tidy(html.unescape(re.sub('<[^>]*>', ' ', breaks)))
 
-cap = 12000
+cap = 100_000
 
 interval = timedelta(hours=1)
 # the first scan shows what it has after `soon` seconds, then every `step`
@@ -148,7 +148,10 @@ def trimmed(body):
     text = body[start.end():].strip(' :.·\n') if start and start.start() < 1800 else body
     # a short sentence lead-in ("Acme is an") goes with the boilerplate; a longer run of text before it stays
     text = re.split(r'(?:(?:^|(?<=[.\n:]))[^.\n:]{0,150})?\b(?:equal (?:employment )?opportunity employer|benefits and perks|privacy notice for applicants)\b', text, maxsplit=1, flags=re.I)[0].strip() or body
-    return text[:cap].strip(), len(text) > cap
+    kept = text[:cap].strip()
+    # a requirement in the boilerplate, or past the cap, still decides whether the role is one to apply for
+    lost = [line for line in dict.fromkeys(eligibility.decisive(body)) if line not in kept]
+    return '\n'.join([kept, *lost]), len(text) > cap
 
 
 def description(body):

@@ -4,9 +4,11 @@ from email.utils import parseaddr
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import claims
 import eligibility
 import immigration
 import importer
+import kit
 import llm
 import messages
 from jev_client import choice, noul, score as level
@@ -39,11 +41,13 @@ not_names = set('''i we the you your my our it this that hi hello hey dear thank
 company_cues = [
     (rf"(?i:\b(?:company|employer|client(?: name)?))\s*:\s*({name})", 0.9, 'employer'),
     (rf"(?i:\b(?:our|my|the) (?:end[- ]|direct )?client(?: is|,)?)\s+({name})", 0.85, 'employer'),
-    (rf"(?i:\bon behalf of|\bhiring for|\brecruiting for|\bsearch for|\bpartner(?:ed|ing)? with)\s+({name})", 0.8, 'employer'),
-    (rf"(?i:\b(?:recruit\w*|sourc\w*|talent\b[\w ]{{0,25}}?|people\b[\w ]{{0,15}}?|manager|founder|cto|ceo|engineer|team|role"
+    (rf"(?i:\bon behalf of|\bhiring for|\b(?:recruit|recruiting|hire|source|sourcing) for|\bsearch for|\bpartner(?:ed|ing)? with)\s+({name})", 0.8, 'employer'),
+    (rf"(?i:\b(?:recruit\w*|sourc\w*|talent\b[\w ]{{0,25}}?|people\b[\w ]{{0,15}}?|manager|founder|cto|ceo|vp\b[\w ]{{0,20}}?|director|head of [\w ]{{1,20}}?|engineer|team|role"
      rf"|position|opening|opportunit\w+|roles|work(?:ing)?|here)\s+(?:at|with|@))\s+({name})", 0.9, 'sender'),
     (rf"(?i:\b(?:I'm|I’m|I am|this is|my name is)\s+){person}(?i:,?\s+(?:and I\b[\w ’']{{0,30}}?)?(?:from|with|at))\s+({name})",
      0.85, 'sender'),
+    (rf"(?i:\b(?:co-?founder|founder|cto|ceo|recruiter|vp eng\w*)),\s+({name})\s*$", 0.85, 'sender'),
+    (rf"(?i:\bwe(?:'re|’re| are) )[^.\n(]{{0,60}}\(({name})\)", 0.85, 'sender'),
     (rf"({name})\s+(?i:is|are)\s+(?i:hiring|looking for|growing|building|expanding|seeking|scaling)", 0.8, 'sender'),
     (rf"(?i:\bjoin(?:ing)?(?: us at| the team at)?|\bfrom)\s+({name})", 0.6, 'sender'),
 ]
@@ -85,6 +89,8 @@ money = r"\$\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?"
 pay_at = re.compile(
     rf"(?:(?:up to|from|starting at|at least|around|about)\s+)?(?:{money}(?:\s*(?:-|–|—|to)\s*\$?\s?\d{{2,3}}(?:,\d{{3}})?\s?[kK]?)?|\b\d{{2,3}}\s?[kK]?\s*(?:-|–|to)\s*\d{{2,3}}\s?[kK]\b)"
     r"(?:\s*(?:/|per|an?)\s*(?:hr|hour|year|yr|annum)\b)?(?:\s*(?:base|ote|on w-?2|on c2c)\b)?", re.I)
+# "Base 230k": the word before it makes a bare amount pay
+bare_pay = re.compile(r"\b(?:base|salary|range|compensation|comp|rate|pays?|paying|ote|budget)(?: (?:is|of|around|about|up to))?:? (\d{2,3}\s?k)\b", re.I)
 pay_cue = re.compile(r"(?:base|salary|range|compensation|comp|rate|pays?|paying|ote|budget)\b[^.\n$]{0,25}$", re.I)
 hourly = re.compile(r"(?:/|per|an?)\s*(?:hr|hour)|\$\s?\d{2,3}(?!\s?[kK,\d])", re.I)
 states = ('AL AK AZ AR CA CO CT DC DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA '
@@ -93,7 +99,7 @@ place = rf"[A-Z][a-z]+\.?(?: [A-Z][a-z]+){{0,2}}, ?(?:{'|'.join(states)})\b"
 location_line = re.compile(r"^[ \t>*-]*location\s*[:\-–]\s*(\S.{1,60}?)[ \t.]*$", re.I | re.M)
 models = [('Remote', r"(?<!no )(?<!not )\b(?:fully |100% )?remote\b"), ('Hybrid', r"\bhybrid\b"),
           ('On-site', r"\bon-?site\b|\bin[- ](?:the[- ])?(?:office|person)\b")]
-contract = re.compile(r"\bcontract(?:or)?\b|\bc2h\b|\bc2c\b|corp[- ]to[- ]corp|\b1099\b|\bw-?2\b|\b\d{1,2}\+?[- ]months?\b", re.I)
+contract = re.compile(r"(?<!defense )(?<!defence )(?<!government )(?<!federal )\bcontract(?:or)?\b|\bc2h\b|\bc2c\b|corp[- ]to[- ]corp|\b1099\b|\bw-?2\b|\b\d{1,2}\+?[- ]months?\b", re.I)
 to_hire = re.compile(r"contract[- ]to[- ](?:hire|perm)|\bc2h\b|temp[- ]to[- ]perm|(?:convert|conversion)\w* to (?:full[- ]?time|fte|perm)", re.I)
 full_time = re.compile(r"full[- ]?time|\bfte\b|permanent|direct[- ]hire|salaried", re.I)
 salaried = re.compile(r"equity|base salary|\brsus?\b|benefits|stock options", re.I)
@@ -351,6 +357,8 @@ def extract(text):
     if stated:
         ranged, cued, amount = max(stated, key=lambda row: (row[0], row[1]))
         pay = found(text, ' '.join(amount[0].split()), 0.9 if ranged or cued else 0.7, amount)
+    elif amount := bare_pay.search(text):
+        pay = found(text, amount[1], 0.8, amount, 1)
     stance, clause = eligibility.sponsorship(text)
     if stance != 'denied' and (refusal := refuses.search(text)):
         stance, clause = 'denied', quote(text, *refusal.span())
@@ -545,13 +553,50 @@ def gate(draft, kind, cited, status):
     return dict(passed=not violations, violations=violations, words=len(draft.split()), limit=quality.kinds[kind]['words'])
 
 
+# what a message already says about a point it gives no exact value for, so the reply does not ask it
+said_of = dict(level=re.compile(r"\b\d+\+? years\b|\b(?:engineer|developer|scientist|analyst|designer) (?:I{1,3}|IV|V|[1-6])\b|\b(?:entry[- ]level|new grad\w*|junior|mid[- ]level|senior|staff|principal|founding)\b", re.I),
+               pay=re.compile(r"\b\d{2,3}\s?k\b|[$€£]\s?\d{2,}", re.I),
+               location=re.compile(r"\b(?:remote|hybrid|on-?site|in[- ](?:the )?office|relocat\w+)\b|\b(?:SF|NYC|DC)\b", re.I))
+in_place = re.compile(r"\b(?:in|near|around) ([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b")
+visa_question = re.compile(r"sponsor|visa|authori[sz]|citizen|green card", re.I)
+their_terms = re.compile(r"\brate\b|salary|\bstart\b|notice|years|clearance|compensation", re.I)
+chat = re.compile(r"\b(?:interested|open to|worth a|up for|(?:quick |short )?(?:call|chat)|sound (?:good|interesting)|hear more|learn more)\b", re.I)
+
+
+def stated(name, text):
+    """Whether a message says something about a field the rules could not read a value for."""
+    if name not in said_of:
+        return False
+    return bool(said_of[name].search(text)) or name == 'location' and any(
+        not any(kit.says(value, place.lower()) for value in kit.vocabulary) and place.split()[0].lower()[:3] not in messages.order
+        for place in in_place.findall(text))
+
+
+def asked(text, status):
+    """The questions a message puts to the person that the reply does not answer by itself."""
+    found = []
+    for line in messages.sentences(text):
+        if '?' not in line:
+            continue
+        for part in re.split(r",? and (?=(?:what|how|why|when|where|which|do|are|is|have|would|could|can)\b)", line, flags=re.I):
+            part = part.strip(' ?,')
+            answered = visa_question.search(part) and status['said'] and not their_terms.search(part) or chat.search(part) and len(part.split()) < 14
+            if len(part.split()) > 2 and not answered:
+                found.append(part[:1].upper() + part[1:160] + '?')
+    return list(dict.fromkeys(found))[:4]
+
+
 def drafts(values, sure, missing, raised, blocks, facts, sponsor, text):
     """Three replies. Each states only the owner's local facts and asks only for what the message leaves out."""
     company, title = values['company'], values['title']
     raised = {flag['key'] for flag in raised}
     greeting = f"Hi {values['recruiter'].split(' ')[0]}," if values['recruiter'] else 'Hi,'
     status = facts['status']['said']
-    answered = (facts['status']['sponsorship'] != 'block' or values['sponsorship'] == 'Offered'
+    missing = [name for name in missing if not stated(name, text)]
+    theirs = asked(text, facts['status'])
+    answers = '\n'.join(['You asked:', *(f'- {question} [your answer]' for question in theirs)]) if theirs else ''
+    most = config['questions'] - bool(theirs)
+    answered = (facts['status']['sponsorship'] != 'block' or values['sponsorship']
                 or facts['status']['h1b'] and (sponsor or {}).get('tier') == 'strong')
     visa = status if answered else f"{status} Is that something {company or 'the employer'} does?"
     role = ' '.join(filter(None, ['the', title, 'role', company and 'at ' + company]))
@@ -570,7 +615,7 @@ def drafts(values, sure, missing, raised, blocks, facts, sponsor, text):
     wants = [('company' in missing, 'Which company is it with?'), ('pay' in missing, "What's the base pay range?"),
              (not (team.match(title, title.find(',')) if ',' in title else team_named.search(text)), 'Which team is it on?'),
              (title and 'level' in missing, 'What level is it?'), ('location' in missing, 'Is it remote or tied to an office?')]
-    interested = compose(interest, listed(wants, config['questions'] - (not answered), ' first'), visa,
+    interested = compose(interest, listed(wants, most - (not answered), ' first'), answers, visa,
                          "I'm happy to set up a call." if answered else "If so, I'm happy to set up a call.")
 
     contracting = values['employment'] in ('Contract', 'Contract-to-hire') and 'employment' in sure
@@ -584,13 +629,14 @@ def drafts(values, sure, missing, raised, blocks, facts, sponsor, text):
         ('pay' in missing, "What's the base pay range?"),
         ('location' in missing, 'Is it remote or tied to an office?'),
     ]
-    needed = listed(details, config['questions'], ' before I can tell whether this is a fit')
-    transfer = f'{status} Who would file it?' if contracting and facts['status']['bound'] else visa
-    ask = compose(needed, transfer) if '\n' in needed else compose(interest, needed, transfer)
+    needed = listed(details, most, ' before I can tell whether this is a fit')
+    transfer = f'{status} Who would file it?' if contracting and facts['status']['bound'] and values['sponsorship'] != 'Not offered' else visa
+    ask = compose(needed, answers, transfer) if '\n' in needed else compose(interest, needed, answers, transfer)
+    asks = needed or not answered or transfer != visa
 
     later = f"I'd be glad to hear about {facts['focus']} roles later." if facts['focus'] else 'Thanks for thinking of me.'
     decline = compose(f"I'll pass on this one: {blocks[0]}. Thanks for thinking of me." if blocks else f"I'll pass on this one. {later}")
-    return dict(interested=interested, **(dict(ask=ask) if '?' in ask else {}), decline=decline)
+    return dict(interested=interested, **(dict(ask=ask) if asks else {}), decline=decline)
 
 
 def cleaned(item, key, limit, required=False):
@@ -840,6 +886,9 @@ kind_schema = dict(type='object', properties=dict(kind=dict(type='string', enum=
 def settled(text, found):
     """A provider's answer where the rules were unsure: Jev's when it is allowed and sure, else that of an allowed generative
     model. Neither picks a rejection over signs of good news."""
+    # a message that gives a model orders is for the person to read
+    if claims.steering(text):
+        return None
     refused = lambda kind: kind == 'rejection' and {'pitch', 'assessment', 'interview', 'offer'} & set(found['guesses'])
     if llm.decides():
         try:
@@ -849,7 +898,7 @@ def settled(text, found):
                 return kind
         except (llm.Unavailable, llm.Rejected) as error:
             print('[triage.kind] jev skipped:', error)
-    if llm.usable():
+    if llm.automatic():
         try:
             body = re.sub(r'<(?=/?message)', '(', text[:config['jev']['chars']], flags=re.I)
             kind = llm.ask(kind_rules, f'<message>\n{body}\n</message>', kind_schema, 'triage-kind')['data']['kind']
@@ -907,6 +956,8 @@ def replies(kind, person, title, plan, new, facts):
     """Drafts for a message that is not a pitch. What only the user knows stays in [brackets]."""
     role = f'the {title} role' if title else 'the role'
     compose = lambda *parts: '\n\n'.join(filter(None, [f"Hi {person.split(' ')[0]}," if person else 'Hi,', *parts, facts['name']]))
+    theirs = [question for question in asked(new, facts['status']) if not messages.times.search(question)]
+    listed = '\n'.join(['You asked:', *(f'- {question} [your answer]' for question in theirs)]) if theirs else ''
     own = 'These times work for me:\n- [day, time and time zone]\n- [day, time and time zone]'
     if kind == 'rejection':
         found = dict(thanks=compose(f"Thanks for letting me know about {role}. I'd be glad to hear from you if something else fits."))
@@ -924,10 +975,10 @@ def replies(kind, person, title, plan, new, facts):
             details=compose(f'Thank you for the offer for {role}.', 'Could you send me the details in writing: '
                             + ('' if plan['pay'] else 'base pay, ') + 'bonus, equity, benefits and start date?'))
     elif kind == 'reply' and messages.times.search(new):
-        found = dict(times=compose('Thanks for getting back to me. ' + own))
+        found = dict(times=compose('Thanks for getting back to me. ' + own, listed))
     elif kind == 'reply' and (messages.facts.search(new) or '?' in new):
         visa = facts['status']['said'] if re.search(r'sponsor|visa|authori[sz]ation', new, re.I) else ''
-        found = dict(answer=compose('Thanks for getting back to me. [Your answer]', visa))
+        found = dict(answer=compose('Thanks for getting back to me.' + ' [Your answer]' * (not listed), listed, visa))
     else:
         return {}
     return {name: dict(text=draft, gate=gate(draft, 'note', None, facts['status'])) for name, draft in found.items()}

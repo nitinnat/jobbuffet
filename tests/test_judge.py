@@ -502,13 +502,16 @@ class Wrong(Fixture):
             found = self.resume(**changed)
             self.assertIn('another domain (creative or media tooling, robotics, vision, hardware)', found, changed)
             self.assertNotIn('recommendation', json.dumps(judge.questions()).split('"fit"')[1])
-        self.assertIn('not a fit even when the title says AI: people management, developer relations', self.resume(role='Research Scientist, Initech'))
+        self.assertIn('not a fit even when the title says AI: research scientist work, people management', self.resume(role='Research Assistant, Initech'))
         self.assertEqual(self.resume(), plain)
 
     def test_nothing_the_role_families_chosen_name_is_called_wrong(self):
         families = [dict(family, tier='core') if family['name'] == 'Perception' else family for family in user.current()['roles']['families']]
         with fixtures.profile(roles=dict(user.current()['roles'], families=families)):
             self.assertIn('robotics, hardware)', judge.rubric())
+        families = [*user.current()['roles']['families'], dict(user.current()['roles']['families'][0], name='Research', tier='core')]
+        with fixtures.profile(roles=dict(user.current()['roles'], families=families)):
+            self.assertIn('not a fit even when the title says AI: people management, developer relations', judge.rubric())
 
     def test_every_shipped_persona_stays_readable_whatever_is_left_out(self):
         shipped = [json.loads((judge.user.paths.defaults / 'profile.json').read_text())['persona'], *(track['persona'] for track in setup.catalog['tracks'].values() if 'persona' in track)]

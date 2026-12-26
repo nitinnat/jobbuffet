@@ -8,7 +8,7 @@
   {"name": "games", "says": "\\bgames\\b", "families": [], "shows": "\\bgames?\\b|\\bgameplay\\b|unreal engine|\\bunity\\b"},
   {"name": "frontend", "says": "\\bfront-?end\\b", "families": ["Frontend", "Full stack", "Design systems", "Frontend and mobile"], "shows": "front-?end|full-?stack|\\bui\\b"},
   {"name": "mobile", "says": "\\bmobile\\b", "families": ["Mobile", "Frontend and mobile"], "shows": "\\bmobile\\b|\\bios\\b|android|flutter|react native"},
-  {"name": "research", "says": "machine learning research|research scientist work|research work|\\bresearch\\b", "families": ["Research"], "shows": "\\bresearch", "titles": true},
+  {"name": "research", "says": "machine learning research|research scientist work|research work|\\bresearch\\b", "families": ["Research"]},
   {"name": "machine learning", "says": "\\bmachine learning\\b(?! research)", "families": ["ML"], "shows": "machine learning|\\bml\\b|deep learning|data scien|apprentissage automatique|aprendizaje autom[aá]tico|maschinelles lernen"},
   {"name": "infrastructure", "says": "\\binfrastructure\\b", "families": ["Infrastructure", "Platform"], "shows": "infrastructure|platform engineer|devops|\\bsre\\b|reliability"},
   {"name": "data", "says": "\\bdata pipelines\\b|\\bdata\\b", "families": ["Data engineering", "Data infrastructure", "Compute and data"], "shows": "data (?:engineer|pipeline|platform|infrastructure|warehous)|\\betl\\b|analytics engineer"},

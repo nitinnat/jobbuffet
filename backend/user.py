@@ -15,7 +15,7 @@ cache = {}
 # major US metros: the setup wizard's choices, LinkedIn's names for them and the DOL worksite cities of each sponsor region
 catalogue = json.loads(paths.config('markets.json').read_text())
 # the kinds of work a persona may call wrong: the words it says each with, the role families that mean it was chosen, and
-# what names it in a résumé's titles or skills
+# what names it in a résumé's titles or skills. Research has none, since a past research job does not say more of it is wanted
 subjects = json.loads(paths.config('subjects.json').read_text())
 
 
@@ -83,8 +83,7 @@ def consistent(persona, families, titles=(), skills=()):
     """The persona without calling wrong what the person chose or did: a chosen role family, or work that a title or a skill
     of their résumé names. One that calls nothing of the kind wrong comes back as it was."""
     for subject in subjects:
-        named = [*titles, *([] if subject.get('titles') else skills)]
-        if set(families) & set(subject['families']) or any(re.search(subject['shows'], text, re.I) for text in named):
+        if set(families) & set(subject['families']) or 'shows' in subject and any(re.search(subject['shows'], text, re.I) for text in (*titles, *skills)):
             persona = dict(persona, **{name: without(persona[name], subject['says']) for name in ('notAFit', 'wrong')},
                            kinds={name: without(text, subject['says']) if name == 'domain' else text for name, text in persona['kinds'].items()})
     return persona

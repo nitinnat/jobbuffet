@@ -145,7 +145,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'wizard.png') })
   report('wizard finished')
 
-  await forms.check({ page, browser, origin, get, post, until, report, shots })
+  await forms.check({ page, browser, origin, get, post, until, report, shots, data: path.dirname(database) })
 
   const asked = Date.now()
   quit(pid)

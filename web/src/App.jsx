@@ -335,10 +335,14 @@ export default function App() {
       {form && (
         <Apply
           job={form}
-          onClose={() => setForm(null)}
+          onClose={() => {
+            setForm(null)
+            dispatchEvent(new Event('refresh'))
+          }}
           onApplied={() => {
             setRecorded(form.id)
             setForm(null)
+            dispatchEvent(new Event('refresh'))
           }}
         />
       )}

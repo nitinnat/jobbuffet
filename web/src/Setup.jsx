@@ -49,7 +49,7 @@ function Welcome({ setup, next, close }) {
       <h1 className={heading}>{setup.profile.saved ? 'Run setup again' : 'Set up Jobbuffet'}</h1>
       <p className="mt-2 max-w-[58ch] text-muted">
         A few questions decide which software, data and ML roles reach your queue and how your résumé is tailored: the roles and places you
-        want, your pay target, your work authorization and your résumé. Everything stays on this computer, and you can change any of it later
+        want, your pay target, your work authorization and your résumé. It is kept on this computer, and you can change any of it later
         in Settings.
       </p>
       {setup.profile.saved && (
@@ -300,7 +300,7 @@ function Roles({ setup, values, set, back, next }) {
 }
 
 const providers = [
-  ['none', 'No AI', 'Everything except the AI reads and drafts works without one. Nothing about you is sent anywhere.'],
+  ['none', 'No AI', 'Everything except the AI reads and drafts works without one. Nothing about you is sent to an AI.'],
   ['anthropic', 'Claude API key', 'Reads your résumé into the editor, and later the fit read, answers and prep drafts. Billed to your Anthropic account.'],
   ['codex', 'Codex sign-in', 'Uses your ChatGPT plan through the Codex CLI. No key is stored here.'],
   ['jev', 'TypeSafe Jev key', 'A cheap yes-or-no pre-screen of every role. It writes no text, so it cannot read your résumé.'],

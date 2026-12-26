@@ -17,7 +17,7 @@ function pick(prompts, current) {
 }
 
 function Kbd({ children }) {
-  return <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:inline">{children}</kbd>
+  return <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:pointer-fine:inline">{children}</kbd>
 }
 
 function Story({ story }) {
@@ -132,7 +132,7 @@ export default function Practice({ prep, selected, save }) {
             >
               <b role="timer" className={`block text-[44px] leading-none font-bold tracking-[-0.04em] tabular-nums ${elapsed > target ? 'text-amber-300' : 'score-text'}`}>{clock(elapsed)}</b>
               <span className="text-[12px] text-deck-muted">
-                {revealed ? 'stopped' : running ? `of ${clock(target)}` : elapsed ? 'paused' : 'tap or press P to start'}
+                {revealed ? 'stopped' : running ? `of ${clock(target)}` : elapsed ? 'paused' : <>tap <span className="pointer-coarse:hidden">or press P </span>to start</>}
               </span>
             </button>
           </header>

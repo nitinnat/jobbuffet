@@ -163,18 +163,160 @@ class Form(Http):
         facts = application.facts(JOB)
         self.assertEqual((facts['why_role'], facts['project']), (dict(text='A draft.', check=True), dict(text='My own words.', check=False)))
 
-    def test_the_tailored_resume_or_else_the_master(self):
-        found = self.read(JOB, '/resume')[1]
-        self.assertEqual(found['kind'], 'tailored')
-        self.assertTrue(base64.b64decode(found['content']).startswith(b'%PDF'))
-        with mock.patch.object(kit, 'tailor', side_effect=ValueError('no')):
-            self.assertEqual(self.read(JOB, '/resume')[1]['kind'], 'master')
+    def test_a_suggested_answer_is_told_from_a_saved_one(self):
+        saved = lambda: {item['key']: item['saved'] for item in self.call('GET', '/form-answers')[1] if item['text']}
+        self.assertEqual(saved(), dict(authorization=False, sponsorship=False))
+        self.call('POST', '/preferences', dict(version=0, answers=dict(sponsorship='No.')))
+        self.assertEqual(saved(), dict(authorization=False, sponsorship=True))
+
+    def test_the_details_to_copy_where_nothing_is_filled_in(self):
+        doc = fixture([bullet(sound), bullet(plainer)])
+        doc.update(contact=[['Springfield, IL', ''], ['ada@example.com', 'mailto:ada@example.com'], ['Blog', 'https://ada.example.com'], ['Talks', 'https://talks.example.com']])
+        self.publish(2, doc)
+        self.assertEqual([tuple(item.values()) for item in self.call('GET', '/form-answers/person')[1]], [
+            ('Full name', 'Ada Example'), ('Email', 'ada@example.com'), ('Website', 'https://ada.example.com'), ('Website', 'https://talks.example.com')])
 
     def test_no_form_for_another_system_an_unknown_role_or_the_demo(self):
         self.assertEqual(self.read(dict(JOB, id='wd-initech-1'))[0], 404)
         self.assertEqual(self.call('GET', '/application-form/nothing')[0], 404)
         with mock.patch.object(application.demo, 'active', return_value=True):
             self.assertEqual(self.read(JOB)[0], 404)
+
+
+class Offered(Http):
+    """The résumé the desktop app uploads is the one last shown or picked for the role."""
+    url = f'/application-form/{JOB["id"]}/resume'
+
+    def setUp(self):
+        super().setUp()
+        # every target passes the checks on this short master
+        plain = {key: {name: value for name, value in target.items() if name not in ('headline', 'title', 'summary')} for key, target in kit.profiles.items()}
+        self.enterContext(mock.patch.object(kit, 'profiles', plain))
+
+    def shown(self, **choice):
+        return self.call('POST', '/kit', dict(id=JOB['id'], preview=True, **choice))[1]
+
+    def offer(self):
+        return self.call('GET', self.url)[1]
+
+    def images(self, offered):
+        return resume.page_images(base64.b64decode(offered['content']))
+
+    def used(self, offered=None):
+        body = dict(resume={**{key: value for key, value in offered.items() if key not in ('name', 'held', 'changed')}, 'fileName': offered['name']}) if offered else {}
+        return self.call('POST', f'/leads/{JOB["id"]}/form', body)
+
+    def test_every_target_and_length_is_the_one_shown(self):
+        self.assertGreater(len(kit.profiles), 1)
+        for target in kit.profiles:
+            for length in ('short', 'long'):
+                with self.subTest(target=target, length=length):
+                    shown, offered = self.shown(target=target, length=length), self.offer()
+                    self.assertEqual((offered['target'], offered['length'], offered['changed'], offered['name']), (target, length, False, shown['fileName']))
+                    self.assertEqual(self.images(offered), shown['pages'])
+
+    def test_the_choice_is_there_after_coming_back(self):
+        self.assertFalse(self.shown()['chosen'])
+        self.shown(target='platform', length='long')
+        db.ready.clear()
+        again = self.shown()
+        self.assertEqual((again['target'], again['length'], again['chosen']), ('platform', 'long', True))
+        self.assertEqual(self.offer()['target'], 'platform')
+        self.assertFalse(self.shown(target=None, length='short')['chosen'])
+        self.assertEqual(self.offer()['target'], kit.target_for(JOB['title'].lower())[0])
+
+    def test_without_a_look_it_is_the_suggested_one(self):
+        offered = self.offer()
+        self.assertEqual((offered['target'], offered['length'], offered['changed']), (kit.target_for(JOB['title'].lower())[0], 'short', False))
+
+    def test_an_edit_after_the_look_asks_for_another_look(self):
+        self.shown(target='platform')
+        self.publish(2, fixture([bullet(sound.replace('40 minutes', '12 minutes')), bullet(plainer)]))
+        self.assertTrue(self.offer()['changed'])
+        status, look, _ = self.call('POST', self.url, {})
+        self.assertEqual((status, look['target'], look['version']), (200, 'platform', 2))
+        offered = self.offer()
+        self.assertEqual((offered['changed'], self.images(offered)), (False, look['pages']))
+
+    def test_a_slow_drawing_does_not_undo_a_later_pick(self):
+        drawn = resume.page_images
+        for slow in (lambda: self.call('POST', self.url, {}), self.shown):
+            self.shown(target='genai')
+
+            def meanwhile(content):
+                application.choose(JOB['id'], 'platform', 'long')
+                return drawn(content)
+            built = application.built
+            with mock.patch.object(application, 'built', lambda *args: (found := built(*args), application.choose(JOB['id'], 'platform', 'long'))[0]), \
+                    mock.patch.object(resume, 'page_images', meanwhile):
+                slow()
+            self.assertEqual((application.last(JOB['id'])['target'], application.last(JOB['id'])['length']), ('platform', 'long'))
+
+    def test_the_roles_own_copy_is_what_goes(self):
+        found = self.call('GET', f'/document/copy?target=platform&posting={JOB["id"]}')[1]
+        doc = dict(found['document'], summary='Builds billing systems.')
+        self.shown(target='platform')
+        self.assertEqual(self.call('POST', '/document/copy', dict(target='platform', posting=JOB['id'], base=0, label='Mine', document=doc))[0], 200)
+        self.assertTrue(self.offer()['changed'])
+        shown = self.shown(target='platform')
+        self.assertEqual((self.images(self.offer()), shown['edits']['number']), (shown['pages'], 1))
+        self.assertIn('Builds billing systems.', text(base64.b64decode(self.offer()['content'])))
+
+    def test_one_that_cannot_be_built_says_so_and_another_can_be_picked(self):
+        self.shown(target='platform')
+        with mock.patch.dict(kit.profiles, platform=dict(kit.profiles['platform'], summary='Builds robust billing systems for 40 regional utilities.')):
+            offered = self.offer()
+            self.assertEqual((offered['target'], offered['problem'], 'content' in offered), ('platform', 'this résumé fails the checks', False))
+            self.assertEqual(self.call('POST', self.url, {})[1]['problem'], offered['problem'])
+            self.assertIn('pages', self.call('POST', self.url, dict(target='master'))[1])
+            self.assertEqual(base64.b64decode(self.offer()['content']), resume.pdf(1))
+        self.shown(target='platform')
+        with mock.patch.object(kit, 'profiles', {key: value for key, value in kit.profiles.items() if key != 'platform'}):
+            self.assertEqual(self.offer()['problem'], 'unknown résumé target')
+            self.assertNotEqual(self.shown()['target'], 'platform')
+        for bad in (dict(target=5), dict(target='platform', length='tiny')):
+            self.assertEqual(self.call('POST', self.url, bad)[0], 422, bad)
+
+    def test_using_the_form_saves_the_role_once(self):
+        status, lead, _ = self.used()
+        self.assertEqual((status, lead['stage'], lead['company'], lead['version']), (200, 'Saved', JOB['company'], 1))
+        self.assertEqual(self.used()[1], lead)
+        self.assertEqual(len(pipeline.load()), 1)
+        self.assertEqual(self.call('POST', '/leads/unknown/event', dict(type='note'))[0], 404)
+
+    def test_the_uploaded_file_is_the_one_recorded(self):
+        self.shown(target='platform')
+        offered = self.offer()
+        self.used(offered)
+        self.publish(2, fixture([bullet(plainer)]))
+        self.shown(target='genai')
+        for request, choice in (('r1', 'auto'), ('r2', dict(kind='uploaded'))):
+            lead = self.call('POST', f'/leads/{JOB["id"]}/apply', dict(requestId=request, resume=choice))[1]
+            record = lead['sent'][-1]
+            self.assertEqual((record['target'], record['version'], record['fileName']), ('platform', 1, offered['name']))
+            self.assertEqual(self.call('GET', f'/applications/{record["file"]}.pdf')[1], base64.b64decode(offered['content']))
+            self.call('POST', f'/leads/{JOB["id"]}/undo', dict(requestId=request, version=lead['version']))
+        [lead] = pipeline.load()
+        self.assertEqual((lead['stage'], kept()), ('Saved', [f'{lead["uploaded"]["file"]}.pdf']))
+        resume.discard(kept()[0])
+        self.assertEqual(len(kept()), 1)
+
+    def test_another_upload_replaces_the_file_and_deleting_the_role_deletes_it(self):
+        self.used(self.offer())
+        first = kept()
+        lead = self.used(self.offer())[1]
+        self.assertEqual((len(kept()), kept() == first), (1, False))
+        self.call('POST', '/leads', dict(id=JOB['id'], version=lead['version'], uploaded=dict(file='x'), notes='x'))
+        self.assertEqual(pipeline.load()[0]['uploaded'], lead['uploaded'])
+        self.assertEqual(self.call('POST', '/leads', dict(id=JOB['id'], version=lead['version'] + 1, deleted=True))[0], 204)
+        self.assertEqual(kept(), [])
+
+    def test_a_bad_upload_saves_nothing(self):
+        offered = self.offer()
+        for wrong in (dict(content='bm90IGEgcGRm'), dict(content='%%'), dict(version='1'), dict(target=None)):
+            self.assertEqual(self.used({**offered, **wrong})[0], 422, wrong)
+        self.assertEqual((pipeline.load(), kept()), ([], []))
+        self.assertEqual(self.call('POST', f'/leads/{JOB["id"]}/apply', dict(requestId='r', resume=dict(kind='uploaded')))[0], 422)
 
 
 class Sent(Http):

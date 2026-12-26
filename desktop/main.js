@@ -124,7 +124,7 @@ function fail() {
 }
 
 const unsaved = () =>
-  dialog.showMessageBoxSync(window, { message: 'Leave without saving?', detail: 'Your changes will be lost.', buttons: ['Leave', 'Stay'], cancelId: 1 }) === 0
+  dialog.showMessageBoxSync(window, { message: 'Leave without saving?', detail: applying.saves() ? `${applying.saves()} already has what is in the form.` : 'Your changes will be lost.', buttons: ['Leave', 'Stay'], cancelId: 1 }) === 0
 const applying = browser({ window: () => window, origin: () => origin, unsaved })
 
 // closing stdin asks the server to finish what it is writing and stop

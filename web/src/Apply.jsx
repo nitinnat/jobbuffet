@@ -1,10 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLeaveGuard } from './Saved'
-import { Arrow } from './ui'
+import { get, post, useResource } from './api'
+import { useLatest, useLeaveGuard } from './Saved'
+import { resumeName } from './SentResume'
+import { Targets, lengths } from './TargetPicker'
+import { Arrow, Pages, Segmented } from './ui'
 import { Button, Label } from './ui/bento'
 
 // only the desktop app has it; Docker and an ordinary browser open the posting in a new tab
 export const applying = window.applying
+
+// whether the desktop app can open and fill this role's form
+export function useForm(id) {
+  const [form, setForm] = useState(false)
+  useEffect(() => void (applying && get(`/application-form/${encodeURIComponent(id)}`).then(() => setForm(true), () => {})), [id])
+  return form
+}
+
+// can still be focused while it can't be pressed, so the keyboard keeps its place
+const Act = ({ off, onClick, className = '', ...props }) => <Button aria-disabled={Boolean(off)} onClick={() => off || onClick()} className={`aria-disabled:opacity-40 ${className}`} {...props} />
 
 const icons = {
   back: 'M15 5l-7 7 7 7',
@@ -44,16 +57,64 @@ function List({ label, tone, items }) {
   )
 }
 
+// the résumé to be uploaded, drawn where the form is, and the others to pick from
+function Look({ id, onUpload, onClose }) {
+  const [state, setState] = useState({})
+  const last = useLatest()
+  const show = (choice = {}) => {
+    setState((previous) => ({ ...previous, ...choice, loading: true, failed: false }))
+    last(() => post(`/application-form/${encodeURIComponent(id)}/resume`, choice)).then(
+      (resume) => resume && setState({ resume, target: resume.target, length: resume.length ?? 'short' }),
+      () => setState((previous) => ({ ...previous, loading: false, failed: true })),
+    )
+  }
+  useEffect(() => show(), [])
+  const { resume, target, length, loading, failed } = state
+  return (
+    <section aria-label="Résumé to upload" className="flex h-full flex-col">
+      <div className="flex flex-none flex-wrap items-center gap-2 border-b border-tile-line bg-white p-3">
+        <Targets master value={target} onChange={(target) => show({ target, length })} />
+        {target && target !== 'master' && <Segmented label="Length" value={length} options={lengths(resume?.pages ? resume.pages.length - (resume.length === 'long' ? 1 : 0) : 1)} onChange={(length) => show({ target, length })} />}
+        <span className="ml-auto flex gap-2">
+          <Button variant="quiet" onClick={onClose}>
+            Back to the form
+          </Button>
+          {resume?.pages && (
+            <Act off={loading || failed} onClick={() => onUpload(resume.held)}>
+              Upload {resumeName(resume)}
+            </Act>
+          )}
+        </span>
+      </div>
+      <div tabIndex={0} aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="mx-auto flex max-w-[720px] flex-col gap-4">
+          {failed && <p role="alert">Couldn’t load the résumé.</p>}
+          {resume?.problem ? <Problem resume={resume} /> : <Pages images={resume?.pages} label={resume ? resumeName(resume) : 'the résumé'} stale={loading} />}
+        </div>
+      </div>
+    </section>
+  )
+}
+const Problem = ({ resume }) => (
+  <p role="alert">
+    {resume.targetName ? `The ${resumeName(resume)}` : 'The résumé you chose'} can’t be built: {resume.problem}
+  </p>
+)
+
 // the employer's own page in the app, beside what was filled. The page itself is drawn by the shell over `frame`
 export default function Apply({ job, onApplied, onClose }) {
   const [state, setState] = useState({ loading: true, filled: [], check: [], left: [] })
   const [leaving, setLeaving] = useState(null)
+  const [looking, setLooking] = useState(false)
   const dialog = useRef(null)
   const frame = useRef(null)
+  const first = useRef(null)
+  const recent = useRef(null)
   useLeaveGuard(Boolean(state.started))
 
   useEffect(() => {
     dialog.current.showModal()
+    first.current.focus()
     const stop = applying.watch((next) => setState((previous) => ({ ...previous, ...next })))
     const place = () => {
       const { x, y, width, height } = frame.current.getBoundingClientRect()
@@ -70,7 +131,37 @@ export default function Apply({ job, onApplied, onClose }) {
     }
   }, [])
 
-  const leave = (action, then) => applying[action]().then((left) => (left ? then?.() : setLeaving({ action, then })))
+  const controls = () => [...dialog.current.querySelectorAll('button:not(:disabled), select, [tabindex="0"]:not([data-edge])')]
+  // back from the form: to where the keyboard was, or past the end it left by to the other end of the bar
+  useEffect(() => {
+    const from = state.focus?.from
+    if (!from) return
+    const kept = recent.current?.isConnected ? recent.current : first.current
+    ;(from === 'form' ? kept : from === 'end' ? first.current : controls().at(-1)).focus()
+  }, [state.focus?.at])
+  const edge = (other) =>
+    state.open && (
+      <span
+        data-edge
+        tabIndex={0}
+        onFocus={(event) => {
+          event.target.blur()
+          applying.focus().then((entered) => entered || controls().at(other).focus())
+        }}
+      />
+    )
+  const look = (on) => {
+    setLooking(on)
+    return applying.look(on)
+  }
+
+  const leave = (action, then) =>
+    applying[action]().then((left) => {
+      if (!left) return setLeaving({ action, then, held: true })
+      then?.()
+    })
+  // asked once: a form that was used and not recorded may have been sent
+  const close = () => (state.started || !state.worked ? leave('close', onClose) : setLeaving({ action: 'close', then: onClose }))
   const sure = () => {
     const { action, then } = leaving
     setLeaving(null)
@@ -86,15 +177,26 @@ export default function Apply({ job, onApplied, onClose }) {
       aria-label={`Application form for ${job.title} at ${job.company}`}
       onCancel={(event) => {
         event.preventDefault()
-        leave('close', onClose)
+        close()
       }}
+      onFocus={({ target }) => 'edge' in target.dataset || (recent.current = target)}
       // a second Escape closes a dialog whatever the page says
       onClose={() => dialog.current.showModal()}
       className="m-0 h-dvh max-h-none w-full max-w-none bg-page text-ink"
     >
       <div className="flex h-full flex-col">
         <header className="flex flex-none items-center gap-1 border-b border-tile-line bg-white px-2 py-1.5">
-          <Tool name="close" label="Close" onClick={() => leave('close', onClose)} />
+          {edge(-1)}
+          <button
+            ref={first}
+            type="button"
+            aria-keyshortcuts="F6"
+            onClick={() => applying.focus()}
+            className="flex-none rounded-[10px] bg-decide px-3 py-2 font-bold text-page not-focus-visible:sr-only"
+          >
+            To the form and back: F6
+          </button>
+          <Tool name="close" label="Close" onClick={close} />
           <Tool name="back" label="Back" disabled={!state.back} onClick={() => leave('back')} />
           <Tool name="reload" label="Reload" onClick={() => leave('reload')} />
           <p aria-label="Address" title={state.url} className="mx-1 min-w-0 flex-1 truncate rounded-[10px] bg-page px-3 py-2">
@@ -113,37 +215,60 @@ export default function Apply({ job, onApplied, onClose }) {
               <p className="mt-1 text-title leading-tight font-black">{job.title}</p>
             </div>
             {leaving ? (
-              <div role="alertdialog" aria-label="Leave this form?" className="flex flex-wrap items-center gap-2">
-                <p className="mr-auto font-bold">Leave this form? What’s in it will be lost.</p>
-                <Button variant="quiet" autoFocus onClick={() => setLeaving(null)}>
+              <div role="alertdialog" aria-label={leaving.held ? 'Leave this form?' : 'Did you apply?'} className="flex flex-wrap items-center gap-2">
+                <p className="mr-auto font-bold">
+                  {leaving.held ? `Leave this form? ${state.saves ? `${state.saves} already has what’s in it.` : 'What’s in it will be lost.'}` : 'Did you apply?'}
+                </p>
+                <Button
+                  variant="quiet"
+                  autoFocus
+                  onClick={() => {
+                    setLeaving(null)
+                    requestAnimationFrame(() => first.current.focus())
+                  }}
+                >
                   Stay
                 </Button>
-                <Button variant="urgent" onClick={sure}>
-                  Leave
+                {leaving.action === 'close' && state.worked && leaving.then !== onApplied && (
+                  <Button onClick={() => applying.close(true).then(onApplied)}>Record applied</Button>
+                )}
+                <Button variant={leaving.held ? 'urgent' : 'quiet'} onClick={sure}>
+                  {leaving.held ? 'Leave' : 'Not yet'}
                 </Button>
               </div>
             ) : (
               <div className="flex flex-wrap gap-2 min-[900px]:flex-col">
-                <Button disabled={!state.fillable || state.loading || state.busy} onClick={() => applying.fill('answers')}>
+                <Act off={!state.fillable || state.loading || state.busy || looking} onClick={() => applying.fill('answers')}>
                   {state.busy ? 'Filling…' : 'Fill'}
-                </Button>
-                {state.saves && <p className="w-full text-meta text-muted">{state.saves} saves each answer as soon as it is filled in.</p>}
-                {state.resume && (
-                  <Button variant="quiet" disabled={state.busy} onClick={() => applying.fill('resume')} className="h-auto py-1.5 whitespace-normal">
-                    {state.resume === 'tailored' ? 'Upload tailored résumé now' : 'Upload master résumé now'}
-                  </Button>
+                </Act>
+                {state.saves && <p className="w-full text-meta text-muted">Each answer is sent to {state.saves} as it is filled in, before you submit.</p>}
+                {state.resume && !looking && (
+                  <>
+                    {state.resume.problem ? (
+                      <Problem resume={state.resume} />
+                    ) : state.resume.changed ? (
+                      <p role="status">The {resumeName(state.resume)} changed since you last saw it.</p>
+                    ) : (
+                      <Act variant="quiet" off={state.busy} onClick={() => applying.fill('resume')} className="h-auto py-1.5 whitespace-normal">
+                        Upload {resumeName(state.resume)}
+                      </Act>
+                    )}
+                    <Act variant={state.resume.problem || state.resume.changed ? 'quiet' : 'ghost'} off={state.busy} onClick={() => look(true)}>
+                      {state.resume.problem ? 'Choose another' : 'Look at it'}
+                    </Act>
+                  </>
                 )}
                 {state.place && (
-                  <Button variant="quiet" disabled={state.busy} onClick={() => applying.fill('place')} className="h-auto py-1.5 whitespace-normal">
+                  <Act variant="quiet" off={state.busy} onClick={() => applying.fill('place')} className="h-auto py-1.5 whitespace-normal">
                     Send location to look it up
-                  </Button>
+                  </Act>
                 )}
                 {any && (
-                  <Button variant="quiet" disabled={state.busy} onClick={() => applying.clear()}>
+                  <Act variant="quiet" off={state.busy} onClick={() => applying.clear()}>
                     Clear
-                  </Button>
+                  </Act>
                 )}
-                {(any || state.attached || state.tried) && (
+                {(state.open || state.worked) && (
                   <Button variant="quiet" onClick={() => leave('close', onApplied)}>
                     Record applied
                   </Button>
@@ -159,10 +284,23 @@ export default function Apply({ job, onApplied, onClose }) {
                 <List label="Filled" tone="bg-people" items={filled} />
               </div>
             )}
-            {state.attached && <p className="text-meta break-words text-muted">Résumé uploaded: {state.attached}</p>}
+            {state.uploaded && (
+              <p role="status" className="text-meta break-words text-muted">
+                Uploaded: {resumeName(state.uploaded)}, {state.uploaded.fileName}
+              </p>
+            )}
+            {state.unkept && <p role="alert">Not saved in Applications yet. Trying again…</p>}
           </aside>
           <div ref={frame} className="min-h-0 min-w-0 flex-1">
-            {state.failed && (
+            {looking && (
+              <Look
+                id={job.id}
+                // another window can have picked or edited since
+                onUpload={(held) => look(false).then((now) => (now === held ? applying.fill('resume') : look(true)))}
+                onClose={() => look(false)}
+              />
+            )}
+            {state.failed && !looking && (
               <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-6">
                 <p className="font-bold">This page didn’t open.</p>
                 <Button variant="quiet" onClick={() => applying.reload(true)}>
@@ -172,6 +310,7 @@ export default function Apply({ job, onApplied, onClose }) {
             )}
           </div>
         </div>
+        {edge(0)}
       </div>
     </dialog>
   )

@@ -256,7 +256,7 @@ def stored(posting_id):
     if not rows:
         raise KeyError(posting_id)
     job = {key: value for row in rows for key, value in row.items() if key not in (*score.derived, *pipeline.owned)}
-    return dict(job, lead={key: rows[-1].get(key) for key in ('stage', 'appliedAt', 'version')} if rows[-1] in leads else None)
+    return dict(job, lead={key: rows[-1].get(key) for key in ('stage', 'appliedAt', 'version')} | {key: rows[-1][key] for key in ('uploaded',) if key in rows[-1]} if rows[-1] in leads else None)
 
 
 
@@ -583,7 +583,7 @@ class Dashboard(BaseHTTPRequestHandler):
             except Refused as error:
                 self.close_connection = True
                 return self.send_error(error.args[0])
-        module = pipeline if pipeline.posts(self.path) else next((m for m in (companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, searches, gmail, sources) if m.route.fullmatch(self.path)), None)
+        module = pipeline if pipeline.posts(self.path) else next((m for m in (application, companies, prep, triage, editor, capture, answers, links, insights, people, studio, vet, setup, voice, voice_commands, searches, gmail, sources) if m.route.fullmatch(self.path)), None)
         if not self.allowed() or not (self.path in ('/leads','/preferences','/refresh','/document','/kit','/decision','/settings','/settings/test','/settings/codex-login','/settings/web-search','/profile') or module) or self.headers.get('Origin') != 'http://' + self.headers['Host'] or self.headers.get('Content-Type') != 'application/json':
             return self.send_error(403)
         try:
@@ -594,7 +594,7 @@ class Dashboard(BaseHTTPRequestHandler):
         if module:
             try:
                 reply = (pipeline.post(self.path, item, posting=posting, sent=application) if module is pipeline
-                         else module.post(self.path, item, stored) if module is editor else module.post(self.path, item))
+                         else module.post(self.path, item, stored) if module in (editor, application) else module.post(self.path, item))
                 if module is setup and discover.outdated(db.document('feed', {})):
                     start_scan()
                 if module is sources and reply[1] == 200 and self.path != '/sources/find':
@@ -646,7 +646,13 @@ class Dashboard(BaseHTTPRequestHandler):
             try:
                 job=item
                 found=stored(job['id']) if 'title' not in job else None
+                shown=found and job.get('preview') and not demo.active()
+                if shown:
+                    job=application.panel(job)
                 pdf,info=kit.tailor({**found,**job} if found else job)
+                info['chosen']=bool(job.get('target'))
+                if shown:
+                    application.showed(job['id'],job.get('target'),info['length'],application.held(info['document']) if info['gate']['passed'] else None)
                 info['json']=resume_json.write(info.pop('document'))
                 if found:
                     info['job']=found
@@ -661,7 +667,9 @@ class Dashboard(BaseHTTPRequestHandler):
                 return self.send_json(dict(violations=error.args[0]),422)
             except resume.Missing:
                 return self.send_json(no_master,422)
-            except (ValueError,KeyError,TypeError,AttributeError,FileNotFoundError,IndexError):
+            except ValueError as error:
+                return self.send_json(dict(error=str(error)),422)
+            except (KeyError,TypeError,AttributeError,FileNotFoundError,IndexError):
                 return self.send_error(422)
         if self.path == '/refresh':
             return self.send_json(dict(started=start_scan()), 202)
@@ -714,7 +722,7 @@ class Dashboard(BaseHTTPRequestHandler):
         else:
             pipeline.save(rows)
         if deleted and existing:
-            for record in existing.get('sent', []):
+            for record in (*existing.get('sent', []), *([existing['uploaded']] if 'uploaded' in existing else [])):
                 application.drop(record)
         return 204
 

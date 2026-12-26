@@ -1,13 +1,17 @@
 // Fills copies of the three systems' forms in the installed app. The addresses are the real ones, because the app fills
 // nothing elsewhere, but every request to them is answered here and the names lead nowhere, so no employer is reached.
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
+const os = require('node:os')
 const path = require('node:path')
 const esbuild = require('esbuild')
 
 const fixture = (name) => path.join(__dirname, 'fixtures', name)
+const files = path.join(__dirname, 'dist', 'server')
+const python = path.join(files, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3.12')
 const hosts = ['*.greenhouse.io', '*.lever.co', '*.ashbyhq.com']
-const answers = { authorization: 'Yes', sponsorship: 'No.', salary: '$190,000', relocation: 'Yes', start: 'Four weeks', notice: 'SECRET-NOTICE' }
+const answers = { authorization: 'I am authorized to work in the US; no sponsorship needed.', sponsorship: 'No.', salary: '$190,000', relocation: 'Yes', start: 'Four weeks', notice: 'SECRET-NOTICE' }
 const written = {
   why_company: 'Fabrikam runs the store search I would work on, and I rebuilt catalog search for 140 stores.',
   project: 'I rebuilt catalog search for 140 stores.',
@@ -19,13 +23,14 @@ const roles = {
   typed: ['gh-fabrikam-102', 'Fabrikam', 'https://careers.example.com/jobs?gh_jid=102'],
   lever: ['lever-tailspin-1', 'Tailspin Toys', 'https://jobs.lever.co/tailspin/11111111-aaaa'],
   ashby: ['ashby-contoso-1', 'Contoso', 'https://jobs.ashbyhq.com/contoso/22222222-bbbb'],
+  found: ['research-wingtip-1', 'Wingtip Toys', 'https://jobs.lever.co/wingtip/33333333-cccc'],
   hostile: ['gh-mallory-1', 'Mallory', 'https://job-boards.greenhouse.io/mallory/jobs/1'],
 }
 
 // and one public name leads to this computer, as an attacker's own can
 exports.flags = [`--host-resolver-rules=${[...hosts.map((host) => `MAP ${host} ~NOTFOUND`), 'MAP inward.example.com 127.0.0.1'].join(',')}`]
 
-exports.check = async ({ page, browser, origin, get, post, until, report, shots }) => {
+exports.check = async ({ page, browser, origin, get, post, until, report, shots, data }) => {
   const same = (what, found, wanted) => {
     const sorted = (value) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value && typeof value === 'object' ? Object.entries(value).sort() : value)
     if (sorted(found) !== sorted(wanted)) throw Error(`${what}: ${JSON.stringify(found)}, not ${JSON.stringify(wanted)}`)
@@ -48,6 +53,8 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
       if (url.pathname.startsWith('/mallory')) return html(fs.readFileSync(fixture('hostile.html'), 'utf8'))
       return url.pathname === '/embed/job_app' ? html(app('typed', 'Data Engineer, Fabrikam')) : html(app('greenhouse', 'Search Engineer, Fabrikam'))
     }
+    // the thank-you page a form leads to
+    if (url.pathname.endsWith('/submitted')) return html('<!DOCTYPE html><title>Thank you</title><h1>Thank you for applying</h1>')
     if (url.pathname === '/mallory/bounce') return route.fulfill({ status: 302, headers: { location: `http://127.0.0.1:${spy.address().port}/bounced` } })
     if (url.pathname === '/favicon.ico') return route.fulfill({ status: 404 })
     sent.push(`${request.method()} ${url.pathname}${url.search} ${request.postData() ?? ''}`.trim())
@@ -66,12 +73,18 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
   await new Promise((resolve) => spy.listen(0, '127.0.0.1', resolve))
   roles.hostile[2] += `?port=${spy.address().port}`
   for (const [id, company, url] of Object.values(roles)) {
+    if (id === roles.found[0]) continue
     await save('/leads', { id, company, title: 'Search Engineer', location: 'New York, NY', url, stage: 'Saved', description: 'You will own product search for our online store.' })
     for (const [kind, text] of Object.entries(written)) await save('/answers/edit', { id, kind, text })
   }
 
   const bar = page.getByRole('dialog', { name: /^Application form/ })
   const press = (name) => bar.getByRole('button', { name, exact: true }).click()
+  const upload = bar.getByRole('button', { name: /^Upload .+ résumé/ })
+  // Playwright makes every page say it has the focus, so this goes by which one holds a focused control
+  const at = (view) => view.evaluate(() => (/^(BODY|DIALOG)$/.test(document.activeElement.tagName) ? null : document.activeElement.getAttribute('aria-label') || document.activeElement.innerText || document.activeElement.name || document.activeElement.tagName))
+  const lead = async (name) => (await get('/leads')).find(({ id }) => id === roles[name][0])
+  const drawn = (pdf) => JSON.parse(execFileSync(python, ['-B', '-c', 'import base64, json, sys; import resume; print(json.dumps(resume.page_images(base64.b64decode(sys.stdin.read()))))'], { cwd: os.tmpdir(), input: pdf, env: { ...process.env, PYTHONPATH: path.join(files, 'backend') }, maxBuffer: 1 << 26 }))
   const names = (label) => bar.getByRole('region', { name: label }).getByRole('listitem').allInnerTexts().then((items) => items.map((item) => item.replace(/\s*\*$/, '')))
   async function open(name) {
     const [id, , url] = roles[name]
@@ -111,6 +124,7 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
     await press('Close')
     const sure = bar.getByRole('button', { name: 'Leave' })
     await sure.waitFor()
+    same('the question on closing', await bar.getByRole('alertdialog').getByRole('button').allInnerTexts(), ['Stay', 'Record applied', 'Leave'])
     await press('Stay')
     await press('Close')
     await sure.click()
@@ -143,7 +157,7 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
   same('the place', await form.evaluate(() => window.form['candidate-location']), places[0])
   same('the look-up', sent, ['GET /places?q=New%20York'])
   sent = []
-  await press('Upload tailored résumé now')
+  await upload.click()
   await until('the résumé', () => sent.length)
   same('the upload', sent, ['POST /upload Sam-Example-Fabrikam-Search-Engineer.pdf'])
   await form.locator('#question_6').fill('typed over it')
@@ -177,7 +191,7 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
   same('Lever', await values(), lever)
   same('Lever left', (await count('Lever', 9)).left, ['Current company', 'Can you work without sponsorship?', 'We may use AI notetakers. Your decision will not impact your candidacy.', 'Gender', 'Additional information'])
   await shot('lever', form)
-  await press('Upload tailored résumé now')
+  await upload.click()
   await until('the résumé', () => sent.length)
   await page.waitForTimeout(300)
   same('Lever after its reading of the résumé', await values(), { ...lever, org: 'read by the site' })
@@ -192,11 +206,11 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
   await press('Record applied')
   await bar.getByRole('button', { name: 'Leave' }).click()
   await page.getByRole('button', { name: 'Record', exact: true }).waitFor()
-  same('recorded by itself', (await get('/leads')).find(({ id }) => id === roles.lever[0]).stage, 'Saved')
+  same('recorded by itself', (await lead('lever')).stage, 'Saved')
 
   // --- Ashby: drawn late, in two steps, and saving as it goes
   form = await open('ashby')
-  await bar.getByText('Ashby saves each answer as soon as it is filled in.').waitFor()
+  await bar.getByText('Each answer is sent to Ashby as it is filled in, before you submit.').waitFor()
   await fill(form)
   same('Ashby, first step', await form.evaluate(() => Object.fromEntries(Object.entries(window.form).filter(([, value]) => value))), { _systemfield_name: 'Sam Example', _systemfield_email: 'sam@example.com', phone: '+1 555-010-0142', github: contact[4][1] })
   await count('Ashby, step 1', 4)
@@ -209,9 +223,128 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
   same('Ashby sent anything but its own saves', sent.filter((line) => !line.startsWith('POST /api/non-user-graphql?op=ApiSetFormValue')), [])
   same('Ashby saved', sent.length, 8)
   await shot('ashby', form)
+  await press('Close')
+  await bar.getByText('Leave this form? Ashby already has what’s in it.').waitFor()
+  await press('Stay')
   await press('Clear')
   await until('clearing', async () => (await names('Filled')).length === 0)
   same('Ashby after Clear', await form.evaluate(() => Object.values(window.form).filter((value) => value !== undefined && value !== '')), [])
+  await press('Close')
+  await bar.waitFor({ state: 'detached' })
+
+  // --- the résumé: for every target and length, the file that goes is the one shown, and it is the one recorded
+  const targets = await get('/resume-targets.json')
+  const short = (name) => name.replace(/ Engineering$/, '')
+  const looked = bar.getByRole('region', { name: 'Résumé to upload' })
+  const refused = []
+  const again = async (name) => (await page.goto(origin), await page.reload(), open(name))
+  for (const [target, length] of [...Object.keys(targets).flatMap((target) => [[target, 'short'], [target, 'long']]), ['master', 'short']]) {
+    const [name, words] = [target === 'master' ? 'master' : short(targets[target].name), length === 'long' ? ' with projects' : '']
+    form = await again('greenhouse')
+    await bar.getByRole('button', { name: /^(Look at it|Choose another)$/ }).click()
+    await looked.getByRole('button', { name: target === 'master' ? 'Master' : name, exact: true }).click()
+    if (target !== 'master') await looked.getByRole('group', { name: 'Length' }).getByRole('button').nth(length === 'long' ? 1 : 0).click()
+    const go = looked.getByRole('button', { name: `Upload ${name} résumé${words}`, exact: true })
+    const problem = looked.getByRole('alert').filter({ hasText: `The ${name} résumé${words} can’t be built` })
+    await go.and(looked.locator('[aria-disabled=false]')).or(problem).waitFor()
+    if (await problem.isVisible()) {
+      same('an upload of what can’t be built', await go.count(), 0)
+      await press('Back to the form')
+      await bar.getByRole('button', { name: 'Choose another' }).waitFor()
+      same('another one offered in its place', await upload.count(), 0)
+      await page.screenshot({ path: path.join(shots, 'apply-problem.png') })
+      refused.push(name + words)
+      await press('Close')
+      continue
+    }
+    const shown = await looked.getByRole('img').evaluateAll((images) => images.map((image) => image.src.split(',')[1]))
+    if (target !== 'master' && length === 'short') await page.screenshot({ path: path.join(shots, 'apply-look.png') })
+    await go.click()
+    const file = await until('the upload', () => form.evaluate(() => window.uploads.at(-1)))
+    await bar.getByText(`Uploaded: ${name} résumé${words}`).waitFor()
+    if (JSON.stringify(drawn(file)) !== JSON.stringify(shown)) throw Error(`the ${name} résumé${words} uploaded is not the one shown`)
+    await press('Record applied')
+    await bar.getByRole('button', { name: 'Leave' }).click()
+    await page.getByRole('button', { name: 'Record', exact: true }).click()
+    const applied = await until('the application', async () => ((found) => found.stage === 'Applied' && found)(await lead('greenhouse')))
+    const recorded = await fetch(`${origin}/applications/${applied.sent.at(-1).file}.pdf`).then((response) => response.arrayBuffer())
+    if (Buffer.from(recorded).toString('base64') !== file) throw Error(`the ${name} résumé${words} recorded is not the file uploaded`)
+    await save(`/leads/${encodeURIComponent(applied.id)}/undo`, { requestId: applied.events.at(-1).request, version: applied.version })
+  }
+  if (refused.length > 4) throw Error(`too few résumés to compare; refused: ${refused}`)
+  report('résumé: every target and length went as shown and was recorded byte for byte; can’t be built:', refused.join(', ') || 'none')
+
+  // --- picked in the Tailor tab, then Apply after coming back; then edited elsewhere while the form is open
+  const second = short(Object.values(targets)[1].name)
+  await page.goto(`${origin}/#role/${roles.greenhouse[0]}?tab=tailor`)
+  await page.getByRole('group', { name: 'Switch target' }).getByRole('button', { name: second, exact: true }).click()
+  await page.getByText('Your choice').waitFor()
+  await page.getByRole('group', { name: 'Length' }).getByRole('button').first().click()
+  await page.getByText(/^(?!Tailoring).*from master v1/).waitFor()
+  form = await again('greenhouse')
+  same('the résumé named', await upload.innerText(), `Upload ${second} résumé`)
+  await save('/document', { base: 1, label: 'Smoke, edited', document: { ...document, summary: 'Engineer who builds product search for grocery distributors.' } })
+  await upload.click()
+  await bar.getByText(`The ${second} résumé changed since you last saw it.`).waitFor()
+  same('uploaded after an edit nobody looked at', [sent, await form.evaluate(() => window.uploads)], [[], []])
+  await page.screenshot({ path: path.join(shots, 'apply-changed.png') })
+  await press('Look at it')
+  await looked.getByRole('img').first().waitFor()
+  await press('Back to the form')
+  await upload.waitFor()
+  await press('Close')
+  await bar.waitFor({ state: 'detached' })
+  report('résumé: the one picked before was kept, and an edit nobody looked at did not go')
+
+  // --- a role that isn't in Applications: Fill saves it, Record applied outlives the thank-you page, and closing asks once
+  fs.writeFileSync(path.join(data, 'boardsearch.json'), JSON.stringify({ sources: [], jobs: [{ id: roles.found[0], company: roles.found[1], title: 'Search Engineer', location: 'New York, NY', url: roles.found[2], description: 'You will own product search for our toy store.' }] }))
+  form = await again('found')
+  same('saved before anything was used', await lead('found'), undefined)
+  await fill(form)
+  same('saved by Fill', (await until('the role saved', () => lead('found'))).stage, 'Saved')
+  await form.goto('https://jobs.lever.co/wingtip/submitted')
+  await bar.getByRole('button', { name: 'Record applied', exact: true }).waitFor()
+  await page.waitForTimeout(1500)
+  await shot('submitted', form)
+  await press('Close')
+  await bar.getByText('Did you apply?').waitFor()
+  await page.screenshot({ path: path.join(shots, 'apply-asked.png') })
+  await press('Not yet')
+  await bar.waitFor({ state: 'detached' })
+  form = await again('found')
+  await fill(form)
+  await form.goto('https://jobs.lever.co/wingtip/submitted')
+  await page.waitForTimeout(1500)
+  await press('Close')
+  await bar.getByRole('alertdialog').getByRole('button', { name: 'Record applied' }).click()
+  await page.getByRole('button', { name: 'Record', exact: true }).click()
+  await until('the application', async () => (await lead('found')).stage === 'Applied')
+  report('applying: saved by Fill, asked once, recorded after the thank-you page')
+
+  // --- the keyboard: it starts in the bar, and F6 or Tab past an end goes to the form and back
+  const hint = 'To the form and back: F6'
+  form = await again('ashby')
+  await form.getByText('Phone Number').waitFor()
+  same('focus at first', [await at(page), await at(form)], [hint, null])
+  await page.screenshot({ path: path.join(shots, 'apply-keyboard.png') })
+  // F6 itself is caught before the page, where only a real key press gets
+  await page.keyboard.press('Enter')
+  await until('the form, by the first button', () => at(form))
+  const around = async (view, other, keys, what) => {
+    await other.evaluate(() => document.activeElement.blur())
+    for (let count = 0; count < 40; count++) {
+      await view.keyboard.press(keys)
+      await page.waitForTimeout(150)
+      if (view === form ? await at(page) : !(await at(page))) return at(page)
+    }
+    throw Error(`${what} never got out`)
+  }
+  same('Tab past the end of the form', await around(form, page, 'Tab', 'Tab in the form'), hint)
+  same('Shift+Tab past the start of the bar', await around(page, form, 'Shift+Tab', 'Shift+Tab in the bar'), null)
+  await until('the form', () => at(form))
+  same('Shift+Tab past the start of the form', await around(form, page, 'Shift+Tab', 'Shift+Tab in the form'), 'Record applied')
+  same('Tab past the end of the bar', await around(page, form, 'Tab', 'Tab in the bar'), null)
+  report('keyboard: in and out of the form by Tab, both ways')
   await press('Close')
   await bar.waitFor({ state: 'detached' })
 
@@ -236,5 +369,6 @@ exports.check = async ({ page, browser, origin, get, post, until, report, shots 
   spy.close()
   report('hostile page: nothing reached, opened, sent or read')
   await press('Close')
+  await bar.getByRole('button', { name: 'Not yet' }).click()
   await bar.waitFor({ state: 'detached' })
 }

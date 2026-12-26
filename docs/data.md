@@ -30,8 +30,10 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Company reports | `reports` |
 | Résumé | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
 | Job boards | document `sources`: `added` boards and the ones turned `off` (id prefixes), over the shipped list or your `sources.json`. The feed keeps the postings of a board that is off, unseen |
-| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), resume-choices (per role, the target and length last picked or shown, and a hash of what that résumé held), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
+| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs (the relocation figures, and the offers typed without an application), voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), resume-choices (per role, the target and length last picked or shown, and a hash of what that résumé held), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
 | Research (imported from its files) | `research_jobs`, `community_notes`; not shown yet: `research_sources`, `research_updates`, `feedback`, `opportunity_evidence` |
+
+An offer's base pay is the lead's `pay` and its deadline is `due`. `leads.offer` holds the rest (bonus, sign-on, equity, vesting, hours, place); `offers.py` reads and writes all three.
 
 ## Résumé PDFs
 

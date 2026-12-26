@@ -21,7 +21,7 @@ event_of = dict(Saved='saved', Applied='applied', Recruiter='recruiter_reply', I
                 Offer='offer', Closed='closed')
 types = (*stage_of, 'follow_up_sent', 'note')
 clearing = ('recruiter_reply', 'interview', 'offer', 'rejected', 'closed', 'ghosted')
-owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews', 'uploaded', 'last')
+owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews', 'uploaded', 'last', 'offer')
 timestamp = re.compile(r'\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:\d\d)?)?')
 clock = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d')
 # the next step a role is saved with (immigration.next_step), which an offer or a closed role has no use for
@@ -76,6 +76,7 @@ schema = dict(
     interviews=lambda value: isinstance(value, list) and all(map(is_round, value)),
     uploaded=lambda value: isinstance(value, dict) and isinstance(value.get('file'), str),
     last=lambda value: isinstance(value, dict) and isinstance(value.get('was'), dict),
+    offer=lambda value: isinstance(value, dict) and all(isinstance(part, scalar) for part in value.values()),
     **dict.fromkeys(text, lambda value: isinstance(value, str)),
     due=lambda value: value == '' or bool(plan_day(value)),
     alternates=lambda value: isinstance(value, list) and all(

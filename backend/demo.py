@@ -76,9 +76,14 @@ community = (
     (200, 'Example Forum', 'Referrals sent before applying', 'Commenters report faster replies when the referral came first.', 'Ask a contact before you submit the form.'))
 # name, the days since it was last looked at, and the filters
 saved = (('Remote over $180K', 2.5, dict(market='Remote', pay=180)), ('Search in New York', 2.5, dict(q='search', market='NYC')))
-# stage, next step, and the events after `applied` with the days back each happened
-moved = (('Interview', 'Final round on Friday', dict(interview=4)), ('Offer', 'Answer by next Wednesday', dict(interview=9, offer=6)),
+# stage, next step, the events after `applied` with the days back each happened, and for an offer what it says and the days left to answer
+moved = (('Interview', 'Final round on Friday', dict(interview=4)), ('Offer', 'Answer the offer', dict(interview=9, offer=6)),
          ('Closed', '', dict(rejected=12)))
+offered = dict(pay='$212,000', edits=['pay'], offer=dict(bonus=20_000, equity=160_000, years=4))
+answering = 3
+# one with no application, typed into the comparison
+typed = dict(id='demo-offer', company='Wingtip Toys', title='Senior Software Engineer, Search', currency='USD', per='year', base=198_000, bonus=15_000,
+             signOn=25_000, equity=240_000, years=4, place='nyc')
 # DEMO=1 runs the demo for good; DEMO=try is a demo started from the app, which can go back to the user's data
 mode = os.environ.get('DEMO', '')
 home = Path.cwd()
@@ -129,9 +134,11 @@ def build(now):
         leads.append(dict(id=job['id'], company=job['company'], title=job['title'], location=job['location'], pay=job['pay'], visa='Unknown',
                           url=job['url'], next=step, notes='', draft='', stage=stage, source='Employer site', due='', version=1, interviews=[],
                           events=[dict(at=day(max(steps.values()) + 7), type='applied', note=''),
-                                  *(dict(at=day(back), type=kind, note='') for kind, back in steps.items())]))
+                                  *(dict(at=day(back), type=kind, note='') for kind, back in steps.items())])
+                     | (dict(offered, due=day(-answering)[:10]) if stage == 'Offer' else {}))
     fixtures.install(Path.cwd(), openings=feed, leads=leads)
     db.put_document('searches', [dict(id=f'{n:016x}', name=name, filters=filters, seen=day(back)) for n, (name, back, filters) in enumerate(saved)])
+    db.put_document('insights-inputs', dict(offers=[dict(typed, due=day(-8)[:10])], move={}))
     kit.reload()
     sent = jobs[-len(moved) - 1]
     pipeline.post(f'/leads/{sent["id"]}/apply', dict(requestId='demo', job=sent, at=day(2)[:10], resume='auto'), now, sent=application)

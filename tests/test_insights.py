@@ -72,22 +72,20 @@ class Taxes(unittest.TestCase):
 class Calculators(unittest.TestCase):
     @fixtures.profile(baseline='seattle')
     def test_offer_spreads_equity_and_counts_the_sign_on_once(self):
-        row = insights.clean(dict(offers=[dict(place='seattle', base=210_000, bonus=20_000, equity=200_000, years=4, signOn=30_000)]))
-        result = insights.calculate(row)['offers'][0]
+        result = insights.offer(dict(place='seattle', base=210_000, bonus=20_000, equity=200_000, years=4, signOn=30_000))
         self.assertEqual((result['recurring'], result['first'], result['net'], result['adjusted']), (280_000, 310_000, 202_647, 202_647))
 
     def test_relocation_break_even(self):
         move = dict(current=200_000, offered=250_000, spending=5_000, cost=8_000, **{'from': 'seattle', 'to': 'nyc'})
-        result = insights.relocation(insights.clean(dict(move=move))['move'])
+        result = insights.relocation(insights.clean(dict(move=move)))
         self.assertEqual(result, dict(netChange=11038, prices=973, yearly=10065, fiveYear=42323, months=9.5))
 
     def test_a_move_that_never_pays_back(self):
         move = dict(current=200_000, offered=200_000, spending=5_000, cost=8_000, **{'from': 'seattle', 'to': 'sanFrancisco'})
-        self.assertIsNone(insights.relocation(insights.clean(dict(move=move))['move'])['months'])
+        self.assertIsNone(insights.relocation(insights.clean(dict(move=move)))['months'])
 
     def test_inputs_are_checked(self):
-        for bad in (dict(offers=[dict(base='lots')]), dict(offers=[dict(base=-1)]), dict(offers=[dict(base=True)]),
-                    dict(offers=[{}] * 4), dict(offers=[dict(place='mars')]), dict(move=dict(to='mars')), dict(move=[])):
+        for bad in (dict(move=dict(current='lots')), dict(move=dict(cost=-1)), dict(move=dict(offered=True)), dict(move=dict(to='mars')), dict(move=[])):
             with self.assertRaises(ValueError, msg=bad):
                 insights.clean(bad)
 
@@ -147,13 +145,14 @@ class Overview(unittest.TestCase):
             with urlopen(Request(f'http://127.0.0.1:{httpd.server_port}{path}', data, headers), timeout=10) as response:
                 return json.loads(response.read())
 
-        self.assertEqual(request('/insights')['inputs'], dict(offers=[], move={}))
-        saved = request('/insights/calculate', dict(offers=[dict(place='seattle', base=200_000)]))
-        self.assertEqual(saved['results']['offers'][0]['recurring'], 200_000)
-        self.assertEqual(request('/insights')['inputs']['offers'][0]['base'], 200_000)
-        self.assertEqual(db.document('insights-inputs')['offers'][0]['place'], 'seattle')
+        self.assertEqual(request('/insights')['inputs'], dict(move={}))
+        db.put_document('insights-inputs', dict(offers=[dict(place='seattle', base=200_000)], move={}))
+        saved = request('/insights/calculate', dict(move=dict(current=200_000, offered=250_000), offers=[]))
+        self.assertEqual(saved['results']['move']['months'], 0)
+        self.assertEqual(request('/insights')['inputs']['move']['offered'], 250_000)
+        self.assertEqual(db.document('insights-inputs')['offers'], [dict(place='seattle', base=200_000)])
         with self.assertRaises(HTTPError) as caught:
-            request('/insights/calculate', dict(offers=[dict(base=10 ** 9)]))
+            request('/insights/calculate', dict(move=dict(current=10 ** 9)))
         self.assertEqual(caught.exception.code, 422)
 
 

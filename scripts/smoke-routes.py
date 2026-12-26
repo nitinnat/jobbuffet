@@ -19,6 +19,7 @@ cases = [
     ('#pipeline', '#applications', 'Applications', None),
     ('#pipeline?lead=missing', '#applications?lead=missing', 'Applications', None),
     ('#applications', '#applications', 'Applications', None),
+    ('#offers', '#offers', 'Applications', None),
     ('#resume', '#resume', 'Résumé', 'Résumé'),
     ('#prep', '#prep', 'Résumé', 'Stories'),
     ('#insights', '#market', 'Market', None),

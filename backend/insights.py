@@ -23,7 +23,6 @@ levels = [('Principal', r'principal|senior staff|sr\.? staff|distinguished'), ('
           ('Senior', r'\bsenior\b|\bsr\b|\blead\b|founding|technical staff'),
           ('Mid', r'\bII\b|\bmid-?level\b'), ('Entry', r'new[- ]?grad|early[- ]career|entry[- ]level|\bjunior\b|\bassociate\b|\bintern(?:ship)?\b|\bI\b')]
 config = dict(strong=70, family=16, top=40, learn=8, employers=6, companies=10)
-offer_fields = ('base', 'bonus', 'equity', 'years', 'signOn')
 move_fields = ('current', 'offered', 'spending', 'cost')
 most = 100_000_000
 
@@ -220,7 +219,7 @@ def overview(now=None):
                 multiMarket=sum(len(names & set(job.get('cities') or ())) > 1 for job in jobs),
                 recommendation=recommend(markets, immigration.current()['sponsored']),
                 pay=dict(pay_view(jobs, line), floor=line), families=families(jobs), skills=skills(jobs),
-                reference=dict(reference, baseline=user.current()['baseline'], markets=user.places(), homes=homes()), inputs=load(), results=calculate(load()))
+                reference=dict(reference, baseline=user.current()['baseline'], markets=user.places(), homes=homes()), inputs=dict(move=load()['move']), results=calculate(load()['move']))
 
 
 def load():
@@ -250,24 +249,23 @@ def homes():
 
 
 def clean(item):
-    offers, move = item.get('offers', []), item.get('move', {})
-    if not isinstance(offers, list) or len(offers) > 3 or not all(isinstance(o, dict) for o in offers) or not isinstance(move, dict):
-        raise ValueError('offers is a list of up to three objects and move an object')
+    move = item.get('move', {})
+    if not isinstance(move, dict):
+        raise ValueError('move is an object')
     home, away = homes()
-    return dict(
-        offers=[dict({key: amount(offer.get(key)) for key in offer_fields}, place=place(offer.get('place', home))) for offer in offers],
-        move=dict({key: amount(move.get(key)) for key in move_fields},
-                  **{key: place(move.get(key, default)) for key, default in (('from', home), ('to', away))}))
+    return dict({key: amount(move.get(key)) for key in move_fields},
+                **{key: place(move.get(key, default)) for key, default in (('from', home), ('to', away))})
 
 
 def offer(row):
-    years = row['years'] or 4
-    recurring = (row['base'] or 0) + (row['bonus'] or 0) + (row['equity'] or 0) / years
+    """A year of an offer: what is None counts as nothing, and without a reference place there is no tax estimate."""
+    recurring = (row['base'] or 0) + (row['bonus'] or 0) + (row['equity'] / row['years'] if row['equity'] else 0)
     first = recurring + (row['signOn'] or 0)
+    if not row['place']:
+        return dict(recurring=round(recurring), first=round(first))
     tax = taxes(recurring, row['place'])
     after = recurring - sum(tax.values())
-    return dict(recurring=round(recurring), first=round(first), taxes=tax, net=round(after),
-                firstNet=round(net(first, row['place'])), adjusted=in_baseline(after, row['place']))
+    return dict(recurring=round(recurring), first=round(first), taxes=tax, net=round(after), adjusted=in_baseline(after, row['place']))
 
 
 def relocation(move):
@@ -282,8 +280,8 @@ def relocation(move):
                 months=round(12 * cost / yearly, 1) if yearly > 0 and cost else 0 if yearly > 0 else None)
 
 
-def calculate(item):
-    return dict(offers=[offer(row) if row['base'] else None for row in item['offers']], move=relocation(item['move']))
+def calculate(move):
+    return dict(move=relocation(move))
 
 
 def get(url):
@@ -292,8 +290,8 @@ def get(url):
 
 @store.locked
 def post(url, item):
-    item = clean(item)
-    db.put_document('insights-inputs', item)
-    print('[insights.post]', len(item['offers']), 'offers', 'move' if item['move'].get('current') else '')
-    return dict(inputs=item, results=calculate(item)), 200
+    move = clean(item)
+    db.put_document('insights-inputs', load() | dict(move=move))
+    print('[insights.post]', 'move' if move['current'] else '')
+    return dict(inputs=dict(move=move), results=calculate(move)), 200
 

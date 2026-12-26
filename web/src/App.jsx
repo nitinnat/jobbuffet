@@ -18,6 +18,7 @@ import { Segmented } from './ui/bento'
 const pages = {
   Roles: () => import('./Roles'),
   Pipeline: () => import('./Pipeline'),
+  Offers: () => import('./Offers'),
   Résumé: () => import('./Resume'),
   Companies: () => import('./Companies'),
   People: () => import('./People'),
@@ -200,6 +201,7 @@ export default function App() {
   const wizard = view === 'Setup' || (view === 'Today' && setup?.needed && !skipped)
   const { [view]: View, Settings } = views
   const place = destinationOf(view)
+  const switched = place?.views.filter(([, , hidden]) => !hidden) ?? []
   const market = useExtra('market')
   // Market is a destination while it is switched on or open
   const places = destinations.filter((item) => item.name !== 'Market' || market || item === place)
@@ -216,7 +218,7 @@ export default function App() {
   // the other views' code loads once the first screen is idle, so switching to one does not wait on the network
   useEffect(() => void (window.requestIdleCallback ?? setTimeout)(() => Object.keys(pages).forEach(load)), [])
   useEffect(() => {
-    const title = wizard ? 'Set up' : place && place.name !== view && place.views.length > 1 ? `${view} · ${place.name}` : (place?.name ?? view)
+    const title = wizard ? 'Set up' : place && place.name !== view && (switched.length > 1 || !switched.some(([name]) => name === view)) ? `${view} · ${place.name}` : (place?.name ?? view)
     document.title = `${title} · Jobbuffet`
   }, [view, wizard])
   // after a change of page, keyboard and screen reader users start at the new page rather than on the link they left
@@ -315,11 +317,11 @@ export default function App() {
           </Boundary>
         ) : (
           <>
-            {place?.views.length > 1 && (
+            {switched.length > 1 && (
               <Segmented
                 label={place.name}
                 value={view}
-                options={place.views.filter(([, , hidden]) => !hidden).map(([name, href, , label = name]) => ({ value: name, label, href }))}
+                options={switched.map(([name, href, , label = name]) => ({ value: name, label, href }))}
                 className="mb-4 w-fit max-w-full print:hidden"
               />
             )}

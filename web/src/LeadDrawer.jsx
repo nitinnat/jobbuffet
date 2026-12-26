@@ -373,6 +373,11 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
                 </button>
               ))}
             </div>
+            {lead.stage === 'Offer' && (
+              <a href="#offers" className={`mt-3 inline-block ${link}`}>
+                Decide on this offer
+              </a>
+            )}
             {reminder && (
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-page px-3 py-2.5">
                 {due ? <Due row={due} /> : <span className="font-medium">{ordinal[reminder.reminder - 1]} follow-up · due {short(reminder.due)}</span>}

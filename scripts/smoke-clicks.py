@@ -74,7 +74,7 @@ def screens():
         role, lead = request.get(base + '/feed').json()['jobs'][0]['id'], request.get(base + '/leads').json()[0]['id']
     # the longest first, so no browser is left alone with one at the end
     return ['#find', '#companies', 'board', *(f'#settings/{section}' for section in ('sources', 'profile', 'ai', 'voice', 'work', 'email', 'data', 'advanced')),
-            '#resume', '#prep', '#today', '#applications', '#market', '#vet', f'#applications?lead={lead}', f'#role/{role}',
+            '#resume', '#prep', '#today', '#applications', '#offers', '#market', '#vet', f'#applications?lead={lead}', f'#role/{role}',
             *(f'#role/{role}?tab={tab}' for tab in ('tailor', 'who', 'prep', 'notes'))]
 
 

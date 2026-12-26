@@ -87,7 +87,7 @@ Jobbuffet is a job-search app you run on your own computer. It scans over 200 pu
     </td>
     <td valign="top">
       <img src="docs/screenshots/applications.png" alt="Applications: a board from Saved to Offer with follow-ups"><br>
-      <b>An applications board.</b> Saved to Offer with follow-up reminders, an interview log per role, a funnel and response rates. Paste a recruiter message and it becomes a lead; paste a rejection, an interview invitation, a test or an offer and it finds the application and fills in the next step for you to confirm. Connect Gmail, read-only, and those emails come in on their own.
+      <b>An applications board.</b> Saved to Offer with follow-up reminders, an interview log per role, a funnel and response rates. Paste a recruiter message and it becomes a lead; paste a rejection, an interview invitation, a test or an offer and it finds the application and fills in the next step for you to confirm. Connect Gmail, read-only, and those emails come in on their own. Offers line up side by side, filled in from what you recorded.
     </td>
   </tr>
   <tr>

@@ -530,7 +530,11 @@ export default function Pipeline() {
               hidden={stage !== tab}
               onToggle={closed ? () => setClosedOpen(!closedOpen) : undefined}
               actions={
-                stage === 'Saved' &&
+                stage === 'Offer' && cards.length > 0 ? (
+                  <a href="#offers" className="rounded-full px-2 text-meta font-bold underline underline-offset-2">
+                    Decide
+                  </a>
+                ) : stage === 'Saved' &&
                 selected.length > 0 && (
                   <Confirm question={`Move ${selected.length} saved ${roles} to Closed?`} action="Archive" onConfirm={archive} className={`${quiet} whitespace-nowrap`}>
                     Archive {selected.length} selected

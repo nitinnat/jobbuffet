@@ -45,6 +45,8 @@ Versions of a target's or a role's own edits are rows of `resume_layers`; their 
 
 A document may have a `layout`: `pages`, 1 or 2, and `tight`, a step of `resume.looks` from 0 to the tightest (9 pt text, 0.44 in side margins). Without one it is drawn on one page at step 0, exactly as before layouts existed; `tests/fakes/golden.json` holds the hashes that prove it, so never change step 0. A layer keeps a layout only once that copy was given its own.
 
+A document whose every character the PDF standard fonts have (`script.simple`) is drawn with those alone. In any other, `backend/script.py` draws the lines Helvetica lacks a letter for, with the fonts in `backend/fonts/` that it names in order. HarfBuzz joins the letters, `backend/bidi.py` orders right-to-left text, and the PDF carries each shape once with the letters it stands for, so that programs read the text back. A document with more right-to-left letters than others is mirrored. A character none of the fonts has stops a publish.
+
 ## Importing
 
 The JSON files of older versions are imported when the database is first opened, in one transaction, and never again. If a file cannot be read nothing is imported and the app does not start; its log names the file. Fix it or move it out of the folder, then start the app again.

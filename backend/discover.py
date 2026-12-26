@@ -352,7 +352,7 @@ def dedupe(jobs):
     kept, urls, roles = [], {}, {}
     for job in sorted(jobs, key=lambda job: (bool(job.get('stale')), not on_board(job), job.get('firstSeen') or '', job['id'])):
         url, company = canonical(job['url']), sponsors.normalize(job['company'])
-        peers = roles.setdefault((company, re.sub(r'[^a-z0-9]+', ' ', job['title'].lower()).strip()), []) if company else []
+        peers = roles.setdefault((company, ' '.join(re.findall(r'[^\W_]+', job['title'].lower()))), []) if company else []
         first = urls.get(url) or next((peer for peer in peers if same_role(peer, job)), None)
         if first is None:
             first = job

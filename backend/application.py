@@ -13,6 +13,7 @@ import importer
 import kit
 import pipeline
 import resume
+import script
 import store
 import user
 
@@ -87,7 +88,7 @@ def facts(job):
     found = dict(reversed(person()))  # the first of each kind
     if name := found.get('name', '').split():
         found |= dict(first=name[0], last=' '.join(name[1:]))
-    filled = {key: dict(text=text, check=key in ('first', 'last') and len(name) > 2) for key, text in {**found, **saved}.items() if text}
+    filled = {key: dict(text=text, check=key in ('first', 'last') and (len(name) != 2 or script.eastern_name(found['name']))) for key, text in {**found, **saved}.items() if text}
     return filled | {kind: dict(text=text, check=not edited) for kind, (text, edited) in answers.written(job).items()}
 
 

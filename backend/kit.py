@@ -173,13 +173,13 @@ def condensed(text, limit):
     rows = [part for row in rows for part in (sentence.split(row) if len(row) > 1000 else [row])]
     deciding, asked_for = eligibility.decisive(text), [line for line, _ in requirements(text)[0]]
     holds = lambda row, lines: len(row.strip()) > 2 and any(line in row or row.strip(' -–—*•·') in line for line in lines)
-    ranks = [0 if holds(row, deciding) else 1 if holds(row, asked_for) else 2 for row in rows]
+    ranks = [0 if holds(row, deciding) else 3 if not holds(row, asked_for) else 1 if signal.search(row) or asked(row)[0] else 2 for row in rows]
     kept, left = set(), limit
     for index in sorted(range(len(rows)), key=lambda index: ranks[index]):
         if len(rows[index]) + 3 <= left:
             kept.add(index)
             left -= len(rows[index]) + 3
-        elif ranks[index] == 2:
+        elif ranks[index] == 3:
             break
     return '\n'.join(row if index in kept else '…' for index, row in enumerate(rows) if index in kept or index - 1 in kept)
 

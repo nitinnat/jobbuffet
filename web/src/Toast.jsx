@@ -63,7 +63,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
             className="rounded-lg px-2.5 py-1.5 font-semibold text-[#f6cf85] transition-colors hover:bg-white/10 focus-visible:outline-[#f6cf85]"
           >
             Undo
-            <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:inline">U</kbd>
+            <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:pointer-fine:inline">U</kbd>
           </button>
         )}
         <button
@@ -78,7 +78,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
       </div>
       {asking && (
         <div role="group" aria-label="Why pass?" aria-keyshortcuts="R" data-reasons className="mt-2.5 mr-2 mb-1 flex flex-wrap items-center gap-1.5">
-          <kbd title="Press R to pick a reason" className="hidden rounded border border-white/40 px-[5px] py-px font-mono text-[10.5px] text-white/70 sm:inline">
+          <kbd title="Press R to pick a reason" className="hidden rounded border border-white/40 px-[5px] py-px font-mono text-[10.5px] text-white/70 sm:pointer-fine:inline">
             R
           </kbd>
           {reasons.map((text) => (

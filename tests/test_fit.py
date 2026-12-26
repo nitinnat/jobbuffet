@@ -377,7 +377,7 @@ class Pages(Editing):
         status, made = self.request('/kit', dict(id='gh-acme-1', preview=True))
         self.assertEqual((status, len(made['pages'])), (200, 2))
         self.assertEqual(len(self.request('/kit', dict(id='gh-acme-1', preview=True, length='long'))[1]['pages']), 3)
-        status, _ = self.request('/leads/gh-acme-1/apply', dict(requestId='r', job=dict(id='gh-acme-1', company='Acme', title='Billing Engineer', url='https://example.com/1'), resume=dict(kind='tailored')))
+        status, _ = self.request('/leads/gh-acme-1/apply', dict(requestId='r', job=dict(id='gh-acme-1', company='Acme', title='Billing Engineer', url='https://example.com/1'), resume=dict(kind='tailored', length='short')))
         self.assertEqual(status, 200)
         lead = editor.kit.importer.db.rows('lead_resumes')[0]
         sent = resume.stored(lead['file'] + '.pdf')

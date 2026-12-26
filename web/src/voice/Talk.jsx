@@ -156,7 +156,7 @@ export default function Talk({ tab }) {
         summary: `A link to ${host}`,
         offers: [
           { label: 'Add to Applications', detail: 'Opens the add-role form with this link, to review before it is saved', run: () => go('Pipeline', { handler: 'lead.add', slots: { url: spoken } }) },
-          { label: 'Capture the posting', detail: 'Opens the posting in a new tab: click the Capture bookmark there to bring it in', run: () => (close(), window.open(spoken, '_blank', 'noopener')) },
+          ...(window.applying ? [] : [{ label: 'Capture the posting', detail: 'Opens the posting in a new tab: click the Capture bookmark there to bring it in', run: () => (close(), window.open(spoken, '_blank', 'noopener')) }]),
           vet(host),
         ],
       }
@@ -299,7 +299,7 @@ export default function Talk({ tab }) {
       >
         <Mic />
         <span className="hidden flex-1 text-left lg:inline">Paste or say anything</span>
-        <kbd aria-hidden="true" className="hidden rounded-[6px] bg-page px-1.5 py-0.5 font-sans text-meta font-bold text-ink sm:inline">⌘K</kbd>
+        <kbd aria-hidden="true" className="hidden rounded-[6px] bg-page px-1.5 py-0.5 font-sans text-meta font-bold text-ink sm:pointer-fine:inline">⌘K</kbd>
       </button>
       {open && (
         <Modal label="Paste or say anything" onClose={close} size="mx-auto mt-[10vh] w-[calc(100%-1.5rem)] max-w-[620px]">
@@ -354,7 +354,7 @@ export default function Talk({ tab }) {
                       {lines.length ? lines.map((line) => <li key={line}>{line}</li>) : <li className="list-none">Nothing is in Today’s queue yet.</li>}
                     </ol>
                   )}
-                  {ready && <p className="mt-1 text-meta text-muted">This changes your data, so it waits for you. It sends nothing to anyone.</p>}
+                  {ready && command.changes && <p className="mt-1 text-meta text-muted">This changes your data, so it waits for you. It sends nothing to anyone.</p>}
                 </div>
               )}
             </div>
@@ -373,7 +373,7 @@ export default function Talk({ tab }) {
                         <span className="block font-bold">{offer.label}</span>
                         <span className={`block text-meta ${index === picked ? 'text-[#c8c8c2]' : 'text-muted'}`}>{offer.detail}</span>
                       </span>
-                      <kbd className={`hidden rounded-[6px] px-1.5 py-0.5 font-sans text-meta font-bold sm:inline ${index === picked ? 'bg-progress text-ink' : 'bg-page text-ink'}`}>{keys[index]}</kbd>
+                      <kbd className={`hidden rounded-[6px] px-1.5 py-0.5 font-sans text-meta font-bold sm:pointer-fine:inline ${index === picked ? 'bg-progress text-ink' : 'bg-page text-ink'}`}>{keys[index]}</kbd>
                     </button>
                   </li>
                 ))}
@@ -385,7 +385,7 @@ export default function Talk({ tab }) {
               </div>
             )}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
-              <p id="palette-keys" className="text-meta text-muted">
+              <p id="palette-keys" className="text-meta text-muted pointer-coarse:hidden">
                 {ready ? 'Enter or “yes” confirms, Esc or “no” cancels.' : offers.length ? '↑↓ to choose, Enter runs it. Nothing is sent anywhere.' : 'Enter reads it, Shift+Enter for a new line, Esc closes.'}
               </p>
               {ready && (

@@ -24,14 +24,15 @@ const whole = (text) => {
   return Number(text)
 }
 
-// each change is saved on its own, over the latest file, so two sections saving at once never collide
-function usePreferences() {
+// each change is saved on its own, over the latest file, so two sections saving at once never collide; one that adds to a
+// field is a function of that file
+export function usePreferences() {
   const stored = useResource('/preferences')
   const queue = useQueue()
   const save = (patch) =>
     queue(() =>
       get('/preferences')
-        .then((latest) => post('/preferences', { version: latest.version ?? 0, ...patch }))
+        .then((latest) => post('/preferences', { version: latest.version ?? 0, ...(typeof patch === 'function' ? patch(latest) : patch) }))
         .then(stored.reload, (error) => {
           throw Error(messages[error.body?.error?.split(' ')[0]] ?? 'Couldn’t save that. Try again.')
         }),
@@ -142,7 +143,7 @@ function Switch({ name, preferences }) {
         [true, 'On'],
         [false, 'Off'],
       ]}
-      onChange={(on) => preferences.save({ extras: on ? [...extras, name] : extras.filter((other) => other !== name) }).then(reloadExtras, () => {})}
+      onChange={(on) => preferences.save(({ extras = [] }) => ({ extras: on ? [...extras, name] : extras.filter((other) => other !== name) })).then(reloadExtras, () => {})}
     />
   )
 }
@@ -199,7 +200,7 @@ export function Answers() {
               <AutoInput
                 label={item.label}
                 value={answers[item.key]}
-                save={(text) => preferences.save({ answers: { ...answers, [item.key]: text } }).then(questions.reload)}
+                save={(text) => preferences.save((latest) => ({ answers: { ...latest.answers, [item.key]: text } })).then(questions.reload)}
                 placeholder={item.suggested ? `Suggested: ${item.suggested}` : examples[item.key]}
                 title={item.suggested || undefined}
                 maxLength={500}

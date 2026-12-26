@@ -85,7 +85,7 @@ function Anywhere() {
   const place = (market) => (market === 'Remote' ? remote : linkedin[market] && [linkedin[market]])
   return (
     <aside className="flex flex-col gap-5 rounded-2xl bg-page p-4 text-[12.5px] leading-[1.45] text-muted">
-      <section>
+      {!window.applying && <section>
         <h3 className="text-[13px] font-semibold text-ink">Save from any page</h3>
         <p className="mt-1">
           Drag this to your bookmarks bar. On a posting, select the description, or nothing to send the page, then click it. The role
@@ -100,7 +100,7 @@ function Anywhere() {
           <i className="size-2 rounded-sm bg-ink" />
           Save to Jobbuffet
         </a>
-      </section>
+      </section>}
       <section>
         <h3 className="text-[13px] font-semibold text-ink">LinkedIn, past 24 hours</h3>
         <p className="mt-1">Newest first, in your browser. The app sends nothing to LinkedIn.</p>

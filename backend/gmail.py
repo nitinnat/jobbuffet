@@ -27,14 +27,14 @@ import pipeline
 import store
 import triage
 
-route = re.compile(r'/gmail/(?:client|check|disconnect|dismiss)')
+route = re.compile(r'/gmail/(?:client|check|disconnect|dismiss|restore)')
 # the client and the sign-in; every data folder's .gitignore already covers *.key, and backups leave it out
 file = Path('gmail.key')
 scope = 'https://www.googleapis.com/auth/gmail.readonly'
 urls = dict(sign_in='https://accounts.google.com/o/oauth2/v2/auth', token='https://oauth2.googleapis.com/token',
             revoke='https://oauth2.googleapis.com/revoke', mail='https://gmail.googleapis.com/gmail/v1/users/me')
 # pace keeps the reads, 60 units each, under Google's 6,000 units a minute
-config = dict(seconds=30, minutes=10, first=30, overlap=1, names=20, most=300, seen=5000, keep=60, pace=0.6, tries=5, sign_in=15, label='Jobs')
+config = dict(seconds=30, minutes=10, first=30, overlap=1, names=20, most=300, seen=5000, keep=60, pace=0.6, tries=5, sign_in=15, undo=20, label='Jobs')
 offline = 'Google could not be reached.'
 
 senders = ('greenhouse.io', 'greenhouse-mail.io', 'lever.co', 'ashbyhq.com', 'myworkday.com', 'myworkdayjobs.com', 'smartrecruiters.com', 'icims.com',
@@ -50,6 +50,8 @@ bulk = '-category:promotions -category:social'
 checking = Lock()
 pending = {}
 access = {}
+# dismissed messages, only in memory, for an undo
+removed = []
 
 
 class SignedOut(Exception):
@@ -204,6 +206,7 @@ def disconnect():
         held = load()
         connection.execute('DELETE FROM mail')
         connection.execute("DELETE FROM documents WHERE name = 'gmail'")
+        removed.clear()
         if held.get('refresh'):
             llm.save_private(file, dict(id=held['id'], secret=held['secret']))
     pending.clear()
@@ -296,7 +299,8 @@ def sorted_out(item, labelled):
         return None
     if not found['kind']:
         named = found['candidates'] and messages.decision.search(item['text'])
-        if not labelled and not named and not set(found['guesses']) - {'other'}:
+        # signs are looked for in English: from a sender known for job mail, another language is no reason to drop it
+        if not labelled and not named and not set(found['guesses']) - {'other'} and not (known and not messages.english(item['text'])):
             return None
         found = ask()
         if found['kind'] == 'other' and not labelled:
@@ -401,6 +405,10 @@ def waiting():
     found = []
     for row in db.rows('mail', 'ORDER BY received DESC'):
         lead = leads.get(row.get('lead'))
+        new = messages.fresh(messages.plain(row['text']))[0]
+        # one kept as a plain confirmation by an earlier version, though it asks for something
+        if row.get('kind') == 'confirmation' and messages.requests(new):
+            row['kind'] = messages.classify(new, row.get('subject') or '', row.get('sender') or '')['kind']
         if row['text'] not in held and not (lead and recorded(row, lead)):
             found.append(row | dict(lead=lead and lead['id'], company=(lead or row).get('company', ''), title=(lead or row).get('title', '')))
     return found
@@ -438,7 +446,16 @@ def post(url, item):
         if not isinstance(item.get('id'), str):
             raise ValueError('id')
         with db.transaction() as connection:
+            rows = [row for row in db.rows('mail') if row['id'] == item['id']]
             connection.execute('DELETE FROM mail WHERE id = ?', (item['id'],))
+        removed[:] = [*removed, *rows][-config['undo']:]
+    elif url == '/gmail/restore':
+        row = next((row for row in removed if row['id'] == item.get('id')), None)
+        if not row:
+            return dict(error='gone'), 409
+        with db.transaction():
+            db.put('mail', row)
+        removed.remove(row)
     return status(), 200
 
 

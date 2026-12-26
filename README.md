@@ -45,7 +45,7 @@ irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1 |
 
 > **The download is version 0.3.0.** This page describes the code here, which is ahead of it. Coming in 0.4.0: filling in application forms, sharing data with a copy in Docker or your browser, entry and mid levels, reading a résumé file without AI, whole-résumé edits, saved searches and choosing the job boards. [Run it with Docker](#run-it-with-docker) for all of these today except filling in forms.
 
-The app opens when it is done. It starts empty, takes you through a short setup and keeps everything on your computer. You need no account, no AI and no administrator password. Choose **Try with demo data** to look around first.
+The app opens when it is done. It starts empty, takes you through a short setup and keeps your data on your computer. You need no account, no AI and no administrator password. Choose **Try with demo data** to look around first.
 
 - **Open it later** from Applications in your home folder on a Mac, or from the Start or applications menu.
 - **Use it in your browser too:** Data → Open in Browser, while the app is open.
@@ -146,8 +146,8 @@ The desktop app can open a Greenhouse, Lever or Ashby application form and fill 
 
 - **Local only.** The server binds to `127.0.0.1` and has no login, because nobody else can reach it. Don't expose it to a network (see [SECURITY.md](SECURITY.md)).
 - **Your data lives in `DATA_DIR`**, a folder outside the code checkout (default `../job-hunt-data`; the desktop app has [its own](docs/desktop.md#how-it-fits-together)). The code is mounted read-only, so nothing you enter can end up in a git commit of this repository.
-- **What leaves your machine:** read-only requests to public job boards and public data sources (SEC EDGAR, Wikidata, GDELT, Hacker News, DOL), and, only if you turn AI on, the text a feature needs sent to the provider you chose. AI is off by default, and each provider has its own "Send your data" switch.
-- **Application forms, in the desktop app.** The employer's page is an ordinary website: it can read what is filled into it and see that it is open in Jobbuffet, and it may keep cookies. All three systems upload a résumé as soon as it is chosen and look up a typed location, so each has its own button that says so. Ashby also saves every answer as it is entered, before you submit, whether you or Jobbuffet enters it; the app says so beside Fill.
+- **What leaves your machine:** requests to public job boards, where Workday and Amazon are searched for your kind of work. When you check a company, its name or web address goes to its own site, SEC EDGAR (with the contact you set for it), Wikidata, Wikipedia, GDELT, Google News, Hacker News, GitHub, rdap.org and Google Public DNS. A speech model comes from Hugging Face if you download one. Only if you turn AI on, the text a feature needs is sent to the provider you chose. AI is off by default, and each provider has its own "Send your data" switch.
+- **Application forms, in the desktop app.** The employer's page is an ordinary website: it can read what is filled into it and see that it is open in Jobbuffet, and it may keep cookies. All three systems upload a résumé as soon as it is chosen and look up a typed location, so each has its own button that says so. The résumé that goes is the one you last saw or picked for that role; the button names it and you can look at it first. Ashby also saves every answer as it is entered, before you submit, whether you or Jobbuffet enters it; the app says so beside Fill.
 - **Gmail, if you connect it, is read-only.** The app searches it for likely job mail, downloads only what matches and sorts it on your computer; a provider sees an email only if the rules can't sort it and you allowed that provider. Nothing changes on an application until you confirm it. The connection uses a Google project of your own (the steps are in Settings, under Email), and Disconnect ends it and deletes the emails waiting for review.
 
 ## Run it with Docker
@@ -177,7 +177,7 @@ To run the demo on its own: `DEMO=1 docker compose up -d`.
 
 | Provider | How to connect | What it enables |
 |---|---|---|
-| None | Nothing to do | Everything listed above. Nothing is sent anywhere. |
+| None | Nothing to do | Everything listed above. Nothing is sent to an AI. |
 | Codex sign-in | `docker compose run --rm dashboard codex login --device-auth`, then follow the device code | Generative features: the AI fit read that re-ranks your top roles, résumé import and AI résumé edits, form-answer drafts, prep outlines and likely questions, the people read, Vet company resolution with web search and summaries, and an optional daily web search for jobs. Uses your own OpenAI account and its terms. |
 | Claude API key | `ANTHROPIC_API_KEY` in `.env`, or paste it in Settings | The same generative features. Pay per use, with a daily budget you set. |
 | Jev key (TypeSafe) | `TYPESAFE_API_KEY` in `.env`, or paste it in Settings | Cheap yes/no and score decisions: a fit pre-screen over every live role so the generative read skips sure misses, a typed read of recruiter messages, and a second opinion on scam signals. |

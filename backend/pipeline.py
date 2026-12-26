@@ -13,7 +13,7 @@ import store
 import user
 
 config = dict(intervals=(7, 14), snooze_days=3, max_snooze_days=30, weeks=8, note_limit=8000,
-              planned_snooze_days=3)
+              planned_snooze_days=3, interview_days=5)
 stages = ('Saved', 'Applied', 'Recruiter', 'Interview', 'Offer', 'Closed')
 stage_of = dict(saved='Saved', applied='Applied', recruiter_reply='Recruiter', interview='Interview',
                 offer='Offer', rejected='Closed', closed='Closed', ghosted='Closed', inbound='Recruiter')
@@ -21,18 +21,19 @@ event_of = dict(Saved='saved', Applied='applied', Recruiter='recruiter_reply', I
                 Offer='offer', Closed='closed')
 types = (*stage_of, 'follow_up_sent', 'note')
 clearing = ('recruiter_reply', 'interview', 'offer', 'rejected', 'closed', 'ghosted')
-owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews')
+owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews', 'uploaded', 'last')
 timestamp = re.compile(r'\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:\d\d)?)?')
 clock = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d')
 # the next step a role is saved with (immigration.next_step), which an offer or a closed role has no use for
 starter = re.compile(r'Confirm location(?: and|,) salary band')
-route = re.compile(r'/leads/(.+)/(events|event|followup|apply|undo|interview)')
+route = re.compile(r'/leads/(.+)/(events|event|followup|apply|undo|interview|form|withdraw)')
 actions = {None: ('snooze', 'dismiss'), 'planned': ('snooze', 'done')}
 scalar = (str, int, float, bool, type(None))
 text = ('company', 'title', 'location', 'pay', 'visa', 'url', 'next', 'notes', 'source', 'draft', 'description',
         'caution', 'visaText', 'posted', 'postingId', 'firstSeen', 'lastSeen', 'updated', 'archiveReason')
 round_kinds = ('recruiter_screen', 'technical', 'system_design', 'behavioral', 'onsite', 'hiring_manager')
 outcomes = ('pending', 'passed', 'rejected', 'cancelled')
+after_interview = 'Follow up on the interview'
 
 
 def moment(value):
@@ -73,6 +74,8 @@ schema = dict(
     link=lambda value: isinstance(value, dict) and isinstance(value.get('id'), str),
     sent=lambda value: isinstance(value, list) and all(isinstance(record, dict) for record in value),
     interviews=lambda value: isinstance(value, list) and all(map(is_round, value)),
+    uploaded=lambda value: isinstance(value, dict) and isinstance(value.get('file'), str),
+    last=lambda value: isinstance(value, dict) and isinstance(value.get('was'), dict),
     **dict.fromkeys(text, lambda value: isinstance(value, str)),
     due=lambda value: value == '' or bool(plan_day(value)),
     alternates=lambda value: isinstance(value, list) and all(
@@ -236,11 +239,11 @@ def derive(lead):
     return lead
 
 
-def record(lead, kind, now, at=None, note='', stage=None, request=None):
+def record(lead, kind, now, at=None, note='', stage=None, request=None, done=None):
     applications = replay(lead)['applications']
     lead.setdefault('events', [seed(lead)]).append(
         dict(at=stamp(at, now), type=kind, note=note, **(dict(stage=stage) if stage else {}),
-             **(dict(request=request) if request else {})))
+             **(dict(request=request) if request else {}), **(dict(done=done) if done else {})))
     # snoozes and dismissals belong to one application, so only an event that starts or withdraws one clears them
     if replay(lead)['applications'] != applications:
         lead.pop('followUp', None)
@@ -347,32 +350,59 @@ def awaiting(lead, today):
     for event in sorted(lead.get('events') or [seed(lead)], key=lambda event: day(event['at']) if event['at'] else date.min):
         if event['type'] in ('recruiter_reply', 'inbound') or event.get('stage') == 'Recruiter':
             since = day(event['at']) if event['at'] else today
-        elif event['type'] == 'follow_up_sent':
+        elif event['type'] == 'follow_up_sent' or event.get('done'):
             since = None
     return since
+
+
+def quiet(lead, today):
+    """The last round held at the Interview stage while no other is scheduled, unless its follow-up is done."""
+    if replay(lead)['stage'] != 'Interview':
+        return None
+    rounds = [row for row in lead.get('interviews') or [] if row['outcome'] != 'cancelled']
+    if not rounds or any(row['at'][:10] >= today.isoformat() for row in rounds):
+        return None
+    last = max(rounds, key=lambda row: row['at'])
+    return None if any(event.get('done') == last['id'] for event in lead.get('events') or []) else last
 
 
 def planned(lead, today):
     if replay(lead)['stage'] == 'Closed':
         return None
-    due = plan_day(lead.get('due'))
-    if when := due or awaiting(lead, today):
-        return dict(kind='planned', lead=lead, due=when.isoformat(), daysOverdue=max(0, (today - when).days), reply=not due)
+    due, held = plan_day(lead.get('due')), None
+    when = due or awaiting(lead, today)
+    if not when and (held := quiet(lead, today)):
+        when = date.fromisoformat(held['at'][:10]) + timedelta(days=config['interview_days'])
+    if when:
+        return dict(kind='planned', lead=lead, due=when.isoformat(), daysOverdue=max(0, (today - when).days), reply=not due and not held,
+                    **(dict(held=held['at'][:10]) if held else {}))
 
 
-def replan(lead, action, now, days=None):
+def replan(lead, action, now, days=None, request=None):
     today = local(now)
     days = config['planned_snooze_days'] if days is None else days
     if action not in actions['planned'] or type(days) is not int or not 1 <= days <= config['max_snooze_days']:
         raise ValueError('action must be snooze or done; days 1 to %d' % config['max_snooze_days'])
     if not planned(lead, today):
         raise LookupError('no planned follow-up')
+    dated = plan_day(lead.get('due'))
+    held = quiet(lead, today) if not dated or lead.get('next') == after_interview else None
     if action == 'snooze':
         lead['due'] = (today + timedelta(days=days)).isoformat()
+        if held:
+            lead['next'] = after_interview
         return
     lead.pop('due', None)
-    if awaiting(lead, today):
-        record(lead, 'follow_up_sent', now, note='Replied to the recruiter')
+    task = '' if starter.match(lead.get('next') or '') else lead.get('next')
+    if task and (dated or held or awaiting(lead, today)):
+        lead['next'] = ''
+    if held:
+        record(lead, 'follow_up_sent', now, note='Followed up on the interview', request=request, done=held['id'])
+    elif awaiting(lead, today):
+        if task and not re.match(r'(?:reply|respond|answer|write back)\b', task, re.I):
+            record(lead, 'note', now, note='Done: ' + task, request=request, done=True)
+        else:
+            record(lead, 'follow_up_sent', now, note='Replied to the recruiter', request=request)
 
 
 def summary(leads, now):
@@ -448,20 +478,36 @@ def get(url, now=None):
     return (history(lead), 200) if lead else (dict(error='unknown lead'), 404)
 
 
+def create(leads, lead_id, item, now, posting):
+    job = item.get('job', {})
+    if not isinstance(job, dict):
+        raise ValueError('job must be an object')
+    lead = validate({key: value for key, value in {**posting(lead_id, job), 'id': lead_id}.items()
+                     if key not in (*owned, 'stage', 'version', 'deleted')})
+    lead['events'] = []
+    record(lead, 'saved', now, request=item.get('requestId'))
+    leads.insert(0, lead)
+    return lead
+
+
+def form(leads, lead, lead_id, item, now, posting, sent):
+    """The role's application form was filled in or given a résumé: the role is saved if it wasn't, and the file is kept until the
+    application is recorded with it. Returns the lead, the file to store and the one it replaces."""
+    lead = lead or create(leads, lead_id, item, now, posting)
+    if 'resume' not in item:
+        return lead, None, []
+    kept, content = sent.uploaded(item['resume'])
+    dropped = [lead['uploaded']] if 'uploaded' in lead else []
+    lead['uploaded'] = kept
+    return lead, (f'{kept["file"]}.pdf', content), dropped
+
+
 def apply(leads, lead, lead_id, item, now, posting, sent):
     """Creates the lead if needed and records the application in one write. A retry with the same requestId changes
     nothing, so an interrupted request can be resent. With `resume`, the résumé sent is kept with the lead: its PDF is
     returned as a name and content, for the caller to store in the same transaction."""
     stamp(item.get('at'), now)
-    if lead is None:
-        job = item.get('job', {})
-        if not isinstance(job, dict):
-            raise ValueError('job must be an object')
-        lead = validate({key: value for key, value in {**posting(lead_id, job), 'id': lead_id}.items()
-                         if key not in (*owned, 'stage', 'version', 'deleted')})
-        lead['events'] = []
-        record(lead, 'saved', now, request=item['requestId'])
-        leads.insert(0, lead)
+    lead = lead or create(leads, lead_id, item, now, posting)
     kept, content = item.get('resume') and sent.keep(lead, item['resume'], item['requestId']) or (None, None)
     if kept:
         lead.setdefault('sent', []).append(kept)
@@ -491,17 +537,44 @@ def undo(leads, lead, item):
     """Withdraws exactly what one apply request recorded, and deletes the lead when that request created it. The
     stored résumés it returns are deleted by the caller once the change is saved."""
     events = [event for event in lead.get('events', []) if event.get('request') == item['requestId']]
-    if not events:
+    last = lead.pop('last', {})
+    if last.get('request') == item['requestId']:
+        for name, value in last['was'].items():
+            lead.pop(name, None) if value is None else lead.update({name: value})
+    elif not events:
         raise LookupError('nothing to undo')
     dropped = [kept for kept in lead.get('sent', []) if kept['request'] == item['requestId']]
     for kept in dropped:
         lead['sent'].remove(kept)
-    if events[0]['type'] == 'saved':
+    if events and events[0]['type'] == 'saved' and events[0] is lead['events'][0]:
         leads.remove(lead)
-        return dict(id=lead['id'], deleted=True), dropped
+        return dict(id=lead['id'], deleted=True), dropped + ([lead['uploaded']] if 'uploaded' in lead else [])
     lead['events'] = [event for event in lead['events'] if event not in events]
     for event in events:
         restore(lead, event)
+    return derive(lead), dropped
+
+
+def withdraw(lead, item):
+    """Deletes one wrong entry of the history, which everything else is derived from: with it goes the round it scheduled,
+    what a message filled in with it if that still stands, and the résumé it holds, which `resume` must name as known."""
+    events, at = lead.get('events', []), item.get('entry')
+    if type(at) is not int or not 0 <= at < len(events) or events[at]['type'] != item.get('type'):
+        raise LookupError('unknown entry')
+    event = events[at]
+    if len(events) == 1 or not at and event['type'] == 'saved':
+        raise ValueError('the first entry stays: remove the role instead')
+    request = event.get('request') or ''
+    dropped = [kept for kept in lead.get('sent', []) if event['type'] == 'applied' and kept['request'] == request]
+    if dropped and item.get('resume') is not True:
+        raise ValueError('this entry holds the résumé you sent')
+    del events[at]
+    for kept in dropped:
+        lead['sent'].remove(kept)
+    if event['type'] == 'interview' and request.startswith('round-'):
+        lead['interviews'] = [row for row in lead.get('interviews', []) if 'round-' + row['id'] != request]
+    if 'after' in event and all(lead.get(name) == value for name, value in event['after'].items()):
+        restore(lead, dict(before=event['before']))
     return derive(lead), dropped
 
 
@@ -514,15 +587,18 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
     except ValueError as error:
         return dict(error=str(error)), 500
     lead = find(leads, match[1])
-    if not lead and match[2] != 'apply':
+    if not lead and match[2] not in ('apply', 'form'):
         return dict(error='unknown lead'), 404
     dropped, pdf = [], None
     try:
         if not isinstance(item, dict):
             raise ValueError('body must be an object')
-        if match[2] in ('apply', 'undo') and not (isinstance(item.get('requestId'), str) and 0 < len(item['requestId']) <= 100):
+        if (match[2] in ('apply', 'undo') or 'requestId' in item) and not (isinstance(item.get('requestId'), str) and 0 < len(item['requestId']) <= 100):
             raise ValueError('requestId must be text')
-        if match[2] == 'apply' and lead and any(event.get('request') == item['requestId'] for event in lead.get('events', [])):
+        request = item.get('requestId')
+        if match[2] != 'undo' and lead and request and request in (lead.get('last', {}).get('request'), *(event.get('request') for event in lead.get('events', []))):
+            return lead, 200
+        if match[2] == 'form' and lead and 'resume' not in item:
             return lead, 200
         if match[2] == 'undo' and type(item.get('version')) is not int:
             raise ValueError('version is required')
@@ -530,21 +606,32 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
             raise ValueError('action must be one of ' + ', '.join(actions.get(item.get('kind'), actions[None])))
         if lead and item.get('version', lead.get('version', 0)) != lead.get('version', 0):
             raise LookupError('changed elsewhere')
+        if match[2] != 'undo' and lead:
+            lead.pop('last', None)
+            if request and match[2] in ('event', 'followup'):
+                lead['last'] = dict(request=request, was={name: lead.get(name) for name in ('due', 'next', 'followUp')})
         if match[2] == 'apply':
             lead, pdf = apply(leads, lead, unquote(match[1]), item, now, posting, sent)
+        elif match[2] == 'form':
+            lead, pdf, dropped = form(leads, lead, unquote(match[1]), item, now, posting, sent)
         elif match[2] == 'undo':
             lead, dropped = undo(leads, lead, item)
+        elif match[2] == 'withdraw':
+            lead, dropped = withdraw(lead, item)
         elif match[2] == 'interview':
             interview(lead, item, now)
         elif match[2] == 'followup':
-            (replan if item.get('kind') == 'planned' else defer)(lead, item.get('action'), now, item.get('days'))
+            if item.get('kind') == 'planned':
+                replan(lead, item.get('action'), now, item.get('days'), request)
+            else:
+                defer(lead, item.get('action'), now, item.get('days'))
         else:
             kind, note = item.get('type'), item.get('note', '')
             if kind not in types:
                 raise ValueError('type must be one of ' + ', '.join(types))
             if not isinstance(note, str) or len(note) > config['note_limit']:
                 raise ValueError('note must be text of at most %d characters' % config['note_limit'])
-            record(lead, kind, now, item.get('at'), note.strip())
+            record(lead, kind, now, item.get('at'), note.strip(), request=request)
     except LookupError as error:
         return dict(error=str(error)), 409
     except ValueError as error:

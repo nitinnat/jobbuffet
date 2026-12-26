@@ -44,6 +44,7 @@ export function useVerdicts({ where, onAct, onReturn, onChange }) {
   const dismiss = (id) => setToasts((all) => all.filter((toast) => toast.id !== id))
   // anything else that can be taken back, with the same undo
   const offer = (text, revert) => setToasts((all) => [...all, { id: ++ids.current, text, saved: true, revert }])
+  const say = (text) => setToasts((all) => [...all, { id: ++ids.current, text }])
   const notify = (error) => setToasts((all) => [...all, { id: ++ids.current, error }])
   const restore = (job, previous) => {
     setDone(({ [job.id]: _, ...rest }) => (previous === undefined ? rest : { ...rest, [job.id]: previous }))
@@ -103,5 +104,5 @@ export function useVerdicts({ where, onAct, onReturn, onChange }) {
       () => notify(`Couldn’t restore ${job.company}.`),
     )
 
-  return { done, toasts, act, undo, offer, dismiss, notify, reason, reopen, locked }
+  return { done, toasts, act, undo, offer, say, dismiss, notify, reason, reopen, locked }
 }

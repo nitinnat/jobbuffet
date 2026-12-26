@@ -4,13 +4,15 @@ import { verbs } from './actions'
 import { AddRole, addRole, useCapture } from './Capture'
 import Confirm from './Confirm'
 import LeadDrawer, { Due } from './LeadDrawer'
+import { moment, upcoming } from './Interviews'
 import { ReferralChip, warm } from './Referrals'
-import FollowUps from './FollowUps'
+import FollowUps, { dueNow } from './FollowUps'
 import Funnel from './Funnel'
 import Modal, { Notice, input, primary, quiet } from './Modal'
 import Toasts from './Toast'
 import useSentResume from './SentResume'
 import Tailor from './Tailor'
+import Unpublished from './editor/Unpublished'
 import Triage from './Triage'
 import { Failure, Initial } from './ui'
 import { BigNumber, Button, Label, Segmented, Tile } from './ui/bento'
@@ -48,8 +50,10 @@ const postings = {
   none: ['No posting link', 'ring-1 ring-[#b6bbc6] ring-inset'],
 }
 
-function meta(lead) {
+function meta(lead, later) {
   const since = entered(lead)
+  if (lead.stage === 'Interview' && upcoming([lead])[0]) return `Next: ${moment(upcoming([lead])[0].round.at)}`
+  if (lead.stage === 'Interview' && later) return `Follow up ${short(later.due)}`
   if (lead.stage === 'Saved') {
     const saved = lead.events?.find((event) => event.type === 'saved')?.at
     return saved ? `Saved ${ago(daysSince(saved))}` : lead.location
@@ -60,7 +64,7 @@ function meta(lead) {
   return lead.appliedAt ? `Applied ${short(lead.appliedAt)}` : lead.location
 }
 
-function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick, onTailor }) {
+function LeadCard({ lead, due, later, onOpen, onDetails, onMove, onDrag, picked, onPick, onTailor }) {
   const tier = useSponsored() && tiers[lead.sponsor?.tier]
   const [posting, dot] = postings[lead.posting ?? 'none']
   return (
@@ -101,7 +105,7 @@ function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick
           )}
         </div>
       )}
-      <p className="mt-2 text-[11.5px] text-muted">{meta(lead)}</p>
+      <p className="mt-2 text-[11.5px] text-muted">{meta(lead, later)}</p>
       <div className="mt-1 -mr-1.5 flex items-center justify-end gap-1">
         <button
           onClick={() => onDetails(lead.id)}
@@ -130,13 +134,13 @@ function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick
       </div>
       {onTailor && (
         <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-muted">
-          <label className="relative flex items-center gap-1.5 rounded-full px-1.5 py-0.5 whitespace-nowrap transition-colors hover:bg-page hover:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
+          <label className="relative flex min-w-0 items-center gap-1.5 rounded-full px-1.5 py-0.5 leading-tight transition-colors hover:bg-page hover:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
             <input
               type="checkbox"
               checked={picked}
               onChange={() => onPick(lead.id)}
               aria-label={`Select ${lead.company}, ${lead.title}`}
-              className="size-3.5 cursor-pointer accent-ink"
+              className="size-3.5 flex-none cursor-pointer accent-ink"
             />
             <i className={`size-1.5 flex-none rounded-full ${dot}`} />
             {posting}
@@ -144,7 +148,7 @@ function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick
           <button
             onClick={() => onTailor(lead.id)}
             aria-label={`Tailor résumé for ${lead.company}, ${lead.title}`}
-            className="relative rounded-full bg-page px-3 py-1 font-semibold text-ink transition-colors hover:bg-pill active:scale-[0.97]"
+            className="relative flex-none rounded-full bg-page px-3 py-1 font-semibold text-ink transition-colors hover:bg-pill active:scale-[0.97]"
           >
             Tailor
           </button>
@@ -217,7 +221,7 @@ function Column({ stage, leads, total, filtered, collapsed, hidden, onToggle, ac
 
 function AppliedPrompt({ lead, notice, onSubmit, onClose }) {
   const [at, setAt] = useState(today)
-  const [resume, picker] = useSentResume(`mt-1 ${input}`)
+  const [resume, picker] = useSentResume(`mt-1 ${input}`, lead.uploaded)
   const refused = notice?.status === 422 && notice.reason
   const late = at > today() || (refused && refused.startsWith('at must'))
   return (
@@ -258,6 +262,7 @@ function AppliedPrompt({ lead, notice, onSubmit, onClose }) {
             {picker}
           </label>
         )}
+        <Unpublished id={lead.id} onOpen={onClose} className="mt-3" />
         <div className="mt-3 empty:hidden">
           <Notice>{!late && (refused ? `Nothing was recorded: ${refused}` : notice?.error)}</Notice>
         </div>
@@ -358,6 +363,7 @@ export default function Pipeline() {
   const record = (lead, body) => run(() => post(address(lead, 'event'), { ...body, version: lead.version ?? 0 }))
   const edit = (lead, fields) => run(() => post('/leads', { id: lead.id, version: lead.version ?? 0, ...fields }))
   const defer = (lead, action, kind) => run(() => post(address(lead, 'followup'), { action, kind, version: lead.version ?? 0 }), deferred[action](lead))
+  const withdraw = (lead, body) => run(() => post(address(lead, 'withdraw'), { ...body, version: lead.version ?? 0 }), 'Deleted the entry')
   const interview = (lead, body) => run(() => post(address(lead, 'interview'), { ...body, version: lead.version ?? 0 }))
 
   useCommands(
@@ -370,7 +376,7 @@ export default function Pipeline() {
         if (!state.leads) return false
         if (!lead) return
         setOpen(lead.id)
-        record(lead, action === 'add_follow_up' ? { type: 'follow_up_sent', note: note ?? '' } : { type: 'note', note: `Interview: ${note}` })
+        record(lead, action === 'add_follow_up' ? { type: 'follow_up_sent', note: note ?? '' } : { type: 'note', note: action === 'add_note' ? note : `Interview: ${note}` })
       },
     },
     { leadId: open },
@@ -421,11 +427,12 @@ export default function Pipeline() {
 
   const { leads, followups, summary } = state
   const dueRows = new Map(followups.due.map((row) => [row.lead.id, row]))
+  const dueIds = dueNow(followups, leads)
   const words = query.trim().toLowerCase()
   const filtered = Boolean(words || dueOnly)
   const shown = leads
-    .filter((lead) => (!dueOnly || dueRows.has(lead.id)) && (!words || `${lead.company} ${lead.title}`.toLowerCase().includes(words)))
-    .sort((a, b) => dueRows.has(b.id) - dueRows.has(a.id) || b.score - a.score)
+    .filter((lead) => (!dueOnly || dueIds.has(lead.id)) && (!words || `${lead.company} ${lead.title}`.toLowerCase().includes(words)))
+    .sort((a, b) => dueIds.has(b.id) - dueIds.has(a.id) || b.score - a.score)
   const find = (id) => leads.find((lead) => lead.id === id)
   const selected = picked.filter((id) => find(id)?.stage === 'Saved')
   const toggle = (id) => setPicked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
@@ -468,9 +475,9 @@ export default function Pipeline() {
             />
           </label>
           <Button onClick={() => setDueOnly(!dueOnly)} aria-pressed={dueOnly} variant={dueOnly ? 'decide' : 'quiet'}>
-            Follow-up due
-            <span className={`rounded-chip px-1.5 text-meta tabular-nums ${dueOnly ? 'bg-white/20' : dueRows.size ? 'bg-urgent text-ink' : 'bg-pill text-muted'}`}>
-              {dueRows.size}
+            Due
+            <span className={`rounded-chip px-1.5 text-meta tabular-nums ${dueOnly ? 'bg-white/20' : dueIds.size ? 'bg-urgent text-ink' : 'bg-pill text-muted'}`}>
+              {dueIds.size}
             </span>
           </Button>
           <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
@@ -541,6 +548,7 @@ export default function Pipeline() {
                   key={lead.id}
                   lead={lead}
                   due={dueRows.get(lead.id)}
+                  later={followups.upcoming.find((row) => row.lead.id === lead.id && row.kind === 'planned')}
                   onOpen={openRole}
                   onDetails={setOpen}
                   onMove={move}
@@ -557,7 +565,7 @@ export default function Pipeline() {
         <Tile>
           <Label as="h2">Reply rate</Label>
           <BigNumber value={stats ? percent(stats.rate) : '–'} size="md" className="mt-2" />
-          <p className="mt-1 text-meta text-muted">{stats && `${stats.responses} of ${stats.applied}`}</p>
+          <p className="mt-1 text-meta text-muted">{stats && `${stats.responses} of ${stats.applied}, all time`}</p>
         </Tile>
         <Tile>
           <Label as="h2">Median days to reply</Label>
@@ -572,7 +580,7 @@ export default function Pipeline() {
         className="mt-3"
         followups={{ data: followups, reload: load }}
         notify={(error) => setNotice({ id: Date.now(), error })}
-        onChange={(text) => setNotice({ id: Date.now(), text })}
+        offer={(text, undo) => setNotice({ id: Date.now(), text, saved: true, undo })}
       />
       <Funnel metrics={metrics} onOpen={setOpen} open={statsOpen} onToggle={() => setStatsOpen(!statsOpen)} />
 
@@ -591,6 +599,7 @@ export default function Pipeline() {
           onEdit={edit}
           onDefer={defer}
           onRound={interview}
+          onWithdraw={withdraw}
           onRemove={(lead) => run(() => post('/leads', { id: lead.id, version: lead.version ?? 0, deleted: true }))}
           onUnlink={(lead) => run(() => post(address(lead, 'unlink'), { version: lead.version ?? 0 }))}
           onRelink={(lead) => run(() => post(address(lead, 'link'), { version: lead.version ?? 0 }))}

@@ -114,6 +114,26 @@ class Gmail(test_integrity.Http):
         self.check()
         self.assertEqual((self.mail(), db.rows('mail'), self.google.read), ([], [], ['m1']))
 
+    def test_a_dismissal_can_be_undone_once(self):
+        self.google.mail = [message('m1', PITCH, 'Grace Hopper <grace@fabrikam.example>', found='phrases')]
+        self.connect()
+        before = self.mail()
+        self.call('POST', '/gmail/dismiss', dict(id='m1'))
+        self.assertEqual([self.call('POST', '/gmail/restore', dict(id='m1'))[0] for _ in range(2)], [200, 409])
+        self.assertEqual(self.mail(), before)
+
+    def test_a_confirmation_that_asks_for_something_is_shown(self):
+        self.lead()
+        self.google.mail = [message('m1', 'Hi Ada,\n\nThank you for applying to Contoso. The next step is a coding challenge, complete it by Monday.', 'Contoso <no-reply@greenhouse.io>', 'Application received'),
+                            message('m2', 'Thank you for applying to Contoso. Please send us two references by Friday.', 'Contoso <no-reply@greenhouse.io>', 'Application received'),
+                            message('m3', 'Hola Ada,\n\nGracias por postularte a Contoso. El siguiente paso es una prueba de programación. Complétala antes del lunes.', 'Contoso <no-reply@greenhouse.io>', 'Gracias por tu solicitud')]
+        self.connect()
+        self.assertEqual({row['id']: row.get('kind') for row in self.mail()}, {'m1': 'assessment', 'm2': None, 'm3': None})
+        # one an earlier version kept as a confirmation, and hid, is shown too
+        with db.transaction():
+            db.put('mail', dict(next(row for row in db.rows('mail') if row['id'] == 'm2'), kind='confirmation'))
+        self.assertIn('m2', [row['id'] for row in self.mail()])
+
     def test_the_label_keeps_a_message_the_rules_would_drop(self):
         self.google.mail = [message('m1', RECEIPT, 'Someone <a@b.example>', found='label')]
         self.connect()

@@ -628,7 +628,8 @@ function Privacy() {
       <Tile>
         <h2 className="text-heading font-black tracking-[-0.03em]">Where your data lives</h2>
         <p className="mt-1 max-w-[62ch] text-muted">
-          In your data folder on this computer. Nothing about you is sent anywhere except the AI calls above and the lookup below.
+          In your data folder on this computer. What leaves it: what is filled in or uploaded on an application form, the AI calls above, Gmail if you
+          connect it, the kind of work you want when Workday and Amazon are searched, the names of companies you check, and the contact below.
         </p>
         <div className="mt-3">
           <SecContact />

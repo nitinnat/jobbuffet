@@ -171,7 +171,7 @@ function Record({ result, company, onUse }) {
       )}
       {leads.length > 0 && (
         <p className="text-[12.5px] text-muted">
-          Already in your pipeline:{' '}
+          Already in Applications:{' '}
           {leads.map((lead, index) => (
             <span key={lead.id}>
               {index > 0 && ', '}
@@ -362,7 +362,7 @@ export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, on
               </button>
               <button disabled={!message || state.loading} className={`${primary} disabled:opacity-50`}>
                 {state.loading ? 'Reading…' : 'Read message'}
-                <kbd className="ml-2 hidden font-sans text-[11px] font-medium text-white/60 sm:inline">⌘↵</kbd>
+                <kbd className="ml-2 hidden font-sans text-[11px] font-medium text-white/60 sm:pointer-fine:inline">⌘↵</kbd>
               </button>
             </div>
           </div>

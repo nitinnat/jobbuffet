@@ -607,7 +607,7 @@ function InApp({ local, done }) {
       )}
       {local.leads.length > 0 && (
         <>
-          <h3 className="mt-4 text-[12px] font-medium text-muted">Your pipeline</h3>
+          <h3 className="mt-4 text-[12px] font-medium text-muted">Your applications</h3>
           <ul className="mt-1 flex flex-col gap-1">
             {local.leads.map((lead) => (
               <li key={lead.id} className="flex items-baseline justify-between gap-3">

@@ -25,7 +25,8 @@ LEADS = [dict(id='f1', company='Fabrikam', title='ML Platform Engineer', stage='
 today = dict(tab='Today', roleId='c1')
 # (what was said, where it was said, the action, the role or company it names)
 PHRASES = [
-    ('go to the pipeline', {}, 'open_tab', 'Pipeline'),
+    ('go to the pipeline', {}, 'open_tab', 'Applications'),
+    ('open applications', {}, 'open_tab', 'Applications'),
     ('open my résumé', {}, 'open_tab', 'Résumé'),
     ('show me the people tab', {}, 'open_tab', 'People'),
     ('take me to insights', {}, 'open_tab', 'Insights'),
@@ -51,6 +52,7 @@ PHRASES = [
     ('vet Fabrikam', {}, 'vet_company', 'Fabrikam'),
     ('is Datum Corporation legit', {}, 'vet_company', 'Datum Corporation'),
     ('add a follow-up for Proseware: sent a thank you note to the recruiter', {}, 'add_follow_up', 'lead-p'),
+    ('add a note to Proseware: ask about on-call', {}, 'add_note', 'lead-p'),
     ('interview note for Adventure Works, they asked about streaming joins', {}, 'add_interview_note', 'lead-a'),
     ("let's start the apply sprint", {}, 'start_sprint', None),
     ('open the AI settings', {}, 'open_settings', 'ai'),
@@ -106,10 +108,34 @@ class Rules(Store):
         self.assertGreaterEqual(accuracy, 0.9)
 
     def test_search_slots(self):
-        self.assertEqual(self.say('find remote ML platform roles')['slots'], dict(query=None, city=None, remote=True, family='ML platform'))
+        self.assertEqual(self.say('find remote ML platform roles')['slots'], dict(query=None, city=None, remote=True, family='ML platform', pay=None))
         self.assertEqual(self.say('search for machine learning jobs in New York')['slots'],
-                         dict(query=None, city='NYC', remote=False, family='ML'))
+                         dict(query=None, city='NYC', remote=False, family='ML', pay=None))
         self.assertEqual(self.say('look for payments jobs in seattle')['slots']['query'], 'payments')
+
+    def test_least_pay_is_read_in_other_words(self):
+        for text, pay in (('show remote roles over 200k', 200), ('find jobs paying at least $180,000', 180), ('list roles above 150K in Seattle', 150),
+                          ('remote jobs $220k+', 220), ('find roles that pay more than 90,000', 90), ('find jobs in Seattle', None)):
+            found = self.say(text)
+            self.assertEqual((found['action'], found['slots']['pay'], found['slots']['query'], found['confirm']), ('search_roles', pay, None, False), text)
+        self.assertIn('paying $200K or more', self.say('show remote roles over 200k')['summary'])
+
+    def test_what_a_command_cannot_do_is_said_before_it_runs(self):
+        for text, words in (('find remote roles under 200k', 'under 200k'), ('find payments roles posted yesterday', 'posted yesterday'),
+                            ('reject Fabrikam because of the commute and email them', None), ('remind me to call Fabrikam on Friday', 'remind call friday')):
+            found = self.say(text)
+            if words:
+                self.assertTrue(found['confirm'] and not found['changes'], text)
+                self.assertIn(f'“{words}”', found['summary'])
+        self.assertFalse(self.say('open Fabrikam')['confirm'])
+
+    def test_a_note_is_added_whatever_it_says(self):
+        for text, note in (('Add note to Proseware: ask about on-call', 'ask about on-call'), ('please leave a note for Proseware saying tailor the résumé and save it', 'tailor the résumé and save it'),
+                           ('note on Proseware - follow up on Friday', 'follow up on Friday'), ('add a note to Proseware: Contoso is a rival', 'Contoso is a rival')):
+            found = self.say(text)
+            self.assertEqual((found['action'], found['slots']['note'], found['confirm'], found['missing'], found['slots']['role']['id']), ('add_note', note, True, [], 'lead-p'), text)
+        self.assertEqual(self.say('add a note: ask about parking', dict(leadId='lead-a'))['slots']['role']['id'], 'lead-a')
+        self.assertEqual(self.say('add note to Proseware')['missing'], ['note'])
 
     def test_company_and_role_names_match_despite_transcription_slips(self):
         self.assertEqual(self.say('open the contosso payments role')['slots']['role']['id'], 'c2')
@@ -137,7 +163,7 @@ class Rules(Store):
 
     def test_every_data_changing_action_asks_for_confirmation(self):
         changing = {name for name, entry in voice_commands.actions.items() if entry['changes']}
-        self.assertEqual(changing, {'save_role', 'pass_role', 'mark_applied', 'vet_company', 'add_follow_up', 'add_interview_note'})
+        self.assertEqual(changing, {'save_role', 'pass_role', 'mark_applied', 'vet_company', 'add_follow_up', 'add_interview_note', 'add_note'})
         seen = set()
         for text, context, action, _ in PHRASES:
             found = self.say(text, context)

@@ -15,6 +15,13 @@ test('a role is new when it was first seen after the last look', () => {
   assert.equal(count([role('a')], undefined, day(14)), 0)
 })
 
+test('the new roles Today counts are the ones its link lists', () => {
+  const jobs = [role('a'), role('b', { firstSeen: day(9) }), role('c', { status: 'Passed' }), role('d', { similarTo: 'a' }), role('e', { similarTo: 'b' })]
+  const filters = unpack(new URLSearchParams({ since: day(10) }))
+  assert.deepEqual(arrange(find(jobs, filters, markets), () => false).rows.map((job) => job.id), ['a', 'e'])
+  assert.equal(addressOf(filters), `#find?since=${encodeURIComponent(day(10))}`)
+})
+
 test('nothing is new to a search saved or edited on this scan, nor to one saved before the first scan ended', () => {
   assert.equal(count([role('a')], undefined, day(14)), 0)
   assert.equal(count([role('a')], undefined, null, { first: day(14) }), 0)

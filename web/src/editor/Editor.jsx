@@ -1090,7 +1090,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
               className="rounded-lg px-2.5 py-1.5 font-semibold whitespace-nowrap text-[#f6cf85] transition-colors hover:bg-white/10 focus-visible:outline-[#f6cf85]"
             >
               Undo
-              <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:inline">⌘Z</kbd>
+              <kbd className="ml-2 hidden rounded border border-current px-[5px] py-px font-mono text-[10.5px] opacity-80 sm:pointer-fine:inline">⌘Z</kbd>
             </button>
             <button
               onClick={() => setUndo(null)}

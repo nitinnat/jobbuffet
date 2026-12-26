@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('applying', {
   place: ask('place'),
   fill: ask('fill'),
   clear: ask('clear'),
+  focus: ask('focus'),
+  look: ask('look'),
   back: ask('back'),
   reload: ask('reload'),
   external: ask('external'),

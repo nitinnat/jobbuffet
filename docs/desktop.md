@@ -41,7 +41,7 @@ The app never keeps a second set of data without saying so. At the start:
 
 ## Filling an application form
 
-Apply on a Greenhouse, Lever or Ashby role opens the employer's form in the window, under a bar with its address. Fill enters your contact details, saved answers and this role's drafts, outlines each one on the page and lists what was filled, what to check and what was left empty. You submit it on the page. Clear takes back what was filled and not changed since. Docker and an ordinary browser have no Apply button; Posting opens a new tab as before.
+Apply on a Greenhouse, Lever or Ashby role opens the employer's form in the window, under a bar with its address. Fill enters your contact details, saved answers and this role's drafts, outlines each one on the page and lists what was filled, what to check and what was left empty. You submit it on the page. Clear takes back what was filled and not changed since. Fill or an upload saves the role in Applications, and closing a form that was used asks once whether you applied. Docker and an ordinary browser have no Apply button; Posting opens a new tab as before.
 
 `fill.js` holds the matching and the code that runs in the page, and uses nothing from Electron. The shell reads the page's fields, matches them itself, and passes in only the answers it matched.
 
@@ -54,6 +54,10 @@ What each system's page sends by itself, read from its public scripts in Decembe
 | Ashby | uploaded when chosen | looked up as typed | **each saved as it is entered** |
 
 So the résumé and the location have buttons of their own, and on Ashby the app says what Fill sets off.
+
+**The résumé** is the target and length last picked or shown for the role, built again when it is uploaded. If it would no longer hold what was shown, because the résumé or the role's copy was edited, or if it can't be built, nothing goes until you have looked or picked another. The uploaded file is kept, and Record applied keeps that same file with the application.
+
+**The keyboard** starts in the bar. F6 goes to the form and back, and Tab past either end of one enters the other.
 
 `smoke-forms.js` checks this in the installed app against copies of the three forms in `fixtures/`, with invented employers, and against a page that attacks. It has not been run on real employers' live forms, which can differ from the copies and change at any time.
 

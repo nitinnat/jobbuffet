@@ -21,12 +21,12 @@ event_of = dict(Saved='saved', Applied='applied', Recruiter='recruiter_reply', I
                 Offer='offer', Closed='closed')
 types = (*stage_of, 'follow_up_sent', 'note')
 clearing = ('recruiter_reply', 'interview', 'offer', 'rejected', 'closed', 'ghosted')
-owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews', 'last')
+owned = ('events', 'appliedAt', 'followUp', 'link', 'unlinked', 'edits', 'sent', 'interviews', 'uploaded', 'last')
 timestamp = re.compile(r'\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:\d\d)?)?')
 clock = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d')
 # the next step a role is saved with (immigration.next_step), which an offer or a closed role has no use for
 starter = re.compile(r'Confirm location(?: and|,) salary band')
-route = re.compile(r'/leads/(.+)/(events|event|followup|apply|undo|interview|withdraw)')
+route = re.compile(r'/leads/(.+)/(events|event|followup|apply|undo|interview|form|withdraw)')
 actions = {None: ('snooze', 'dismiss'), 'planned': ('snooze', 'done')}
 scalar = (str, int, float, bool, type(None))
 text = ('company', 'title', 'location', 'pay', 'visa', 'url', 'next', 'notes', 'source', 'draft', 'description',
@@ -74,6 +74,7 @@ schema = dict(
     link=lambda value: isinstance(value, dict) and isinstance(value.get('id'), str),
     sent=lambda value: isinstance(value, list) and all(isinstance(record, dict) for record in value),
     interviews=lambda value: isinstance(value, list) and all(map(is_round, value)),
+    uploaded=lambda value: isinstance(value, dict) and isinstance(value.get('file'), str),
     last=lambda value: isinstance(value, dict) and isinstance(value.get('was'), dict),
     **dict.fromkeys(text, lambda value: isinstance(value, str)),
     due=lambda value: value == '' or bool(plan_day(value)),
@@ -477,20 +478,36 @@ def get(url, now=None):
     return (history(lead), 200) if lead else (dict(error='unknown lead'), 404)
 
 
+def create(leads, lead_id, item, now, posting):
+    job = item.get('job', {})
+    if not isinstance(job, dict):
+        raise ValueError('job must be an object')
+    lead = validate({key: value for key, value in {**posting(lead_id, job), 'id': lead_id}.items()
+                     if key not in (*owned, 'stage', 'version', 'deleted')})
+    lead['events'] = []
+    record(lead, 'saved', now, request=item.get('requestId'))
+    leads.insert(0, lead)
+    return lead
+
+
+def form(leads, lead, lead_id, item, now, posting, sent):
+    """The role's application form was filled in or given a résumé: the role is saved if it wasn't, and the file is kept until the
+    application is recorded with it. Returns the lead, the file to store and the one it replaces."""
+    lead = lead or create(leads, lead_id, item, now, posting)
+    if 'resume' not in item:
+        return lead, None, []
+    kept, content = sent.uploaded(item['resume'])
+    dropped = [lead['uploaded']] if 'uploaded' in lead else []
+    lead['uploaded'] = kept
+    return lead, (f'{kept["file"]}.pdf', content), dropped
+
+
 def apply(leads, lead, lead_id, item, now, posting, sent):
     """Creates the lead if needed and records the application in one write. A retry with the same requestId changes
     nothing, so an interrupted request can be resent. With `resume`, the résumé sent is kept with the lead: its PDF is
     returned as a name and content, for the caller to store in the same transaction."""
     stamp(item.get('at'), now)
-    if lead is None:
-        job = item.get('job', {})
-        if not isinstance(job, dict):
-            raise ValueError('job must be an object')
-        lead = validate({key: value for key, value in {**posting(lead_id, job), 'id': lead_id}.items()
-                         if key not in (*owned, 'stage', 'version', 'deleted')})
-        lead['events'] = []
-        record(lead, 'saved', now, request=item['requestId'])
-        leads.insert(0, lead)
+    lead = lead or create(leads, lead_id, item, now, posting)
     kept, content = item.get('resume') and sent.keep(lead, item['resume'], item['requestId']) or (None, None)
     if kept:
         lead.setdefault('sent', []).append(kept)
@@ -531,7 +548,7 @@ def undo(leads, lead, item):
         lead['sent'].remove(kept)
     if events and events[0]['type'] == 'saved' and events[0] is lead['events'][0]:
         leads.remove(lead)
-        return dict(id=lead['id'], deleted=True), dropped
+        return dict(id=lead['id'], deleted=True), dropped + ([lead['uploaded']] if 'uploaded' in lead else [])
     lead['events'] = [event for event in lead['events'] if event not in events]
     for event in events:
         restore(lead, event)
@@ -570,7 +587,7 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
     except ValueError as error:
         return dict(error=str(error)), 500
     lead = find(leads, match[1])
-    if not lead and match[2] != 'apply':
+    if not lead and match[2] not in ('apply', 'form'):
         return dict(error='unknown lead'), 404
     dropped, pdf = [], None
     try:
@@ -580,6 +597,8 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
             raise ValueError('requestId must be text')
         request = item.get('requestId')
         if match[2] != 'undo' and lead and request and request in (lead.get('last', {}).get('request'), *(event.get('request') for event in lead.get('events', []))):
+            return lead, 200
+        if match[2] == 'form' and lead and 'resume' not in item:
             return lead, 200
         if match[2] == 'undo' and type(item.get('version')) is not int:
             raise ValueError('version is required')
@@ -593,6 +612,8 @@ def post(url, item, now=None, posting=lambda lead_id, job: job, sent=None):
                 lead['last'] = dict(request=request, was={name: lead.get(name) for name in ('due', 'next', 'followUp')})
         if match[2] == 'apply':
             lead, pdf = apply(leads, lead, unquote(match[1]), item, now, posting, sent)
+        elif match[2] == 'form':
+            lead, pdf, dropped = form(leads, lead, unquote(match[1]), item, now, posting, sent)
         elif match[2] == 'undo':
             lead, dropped = undo(leads, lead, item)
         elif match[2] == 'withdraw':

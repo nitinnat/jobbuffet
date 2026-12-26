@@ -8,12 +8,11 @@ import { useUnpublished } from './editor/unpublished'
 import { post, useResource } from './api'
 import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
+import { useLatest } from './Saved'
+import { resumeName } from './SentResume'
+import { Targets, lengths } from './TargetPicker'
 import { Failure, Initial, Pages, Segmented, heading } from './ui'
 
-const lengths = (pages) => [
-  ['short', pages > 1 ? 'Two pages' : 'One page'],
-  ['long', 'With projects'],
-]
 const arrow = (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M3 1h6v6M9 1 1 9" />
@@ -136,11 +135,11 @@ function Coverage({ coverage, before }) {
 
 // inline, it renders as a workspace section instead of its own dialog
 export default function Tailor({ id, job: known, status, onClose, onRecord, inline }) {
-  const profiles = useResource('/resume-targets.json')
   // a link here can ask for this role's copy to be opened, to publish what was edited
   const unpublished = useUnpublished(id)
   const [editing] = useState(() => Boolean(unpublished) && new URLSearchParams(location.hash.split('?')[1] ?? '').has('edit') && location.hash.startsWith('#role/'))
-  const [choice, setChoice] = useState({ length: 'short', ...(editing && { target: unpublished }) })
+  // nothing picked here yet shows the target and length last seen for this role
+  const [choice, setChoice] = useState({ ...(editing && { target: unpublished }) })
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ loading: true })
   const [at, setAt] = useState(today)
@@ -150,14 +149,15 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
   // the must-haves covered before and after the last edit of this role's copy
   const [edited, setEdited] = useState(null)
 
+  const last = useLatest()
   const health = useResource('/health')
   const resume = health.data?.resume ?? (health.error ? true : null)
   useEffect(() => {
     if (!resume) return
     let current = true
     setState((previous) => ({ kit: previous.kit, failed: previous.failed, loading: true }))
-    post('/kit', { id, ...choice, preview: true }).then(
-      (kit) => current && setState((previous) => ({ kit, failed: previous.failed })),
+    last(() => post('/kit', { id, ...choice, preview: true })).then(
+      (kit) => current && kit && setState((previous) => ({ kit, failed: previous.failed })),
       (error) => current && setState(error.body?.gate ? { kit: error.body } : { error }),
     )
     return () => (current = false)
@@ -165,6 +165,8 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
 
   const { kit, loading, error } = state
   const missing = resume === false || error?.body?.error === 'no_master'
+  const length = choice.length ?? kit?.length ?? 'short'
+  const target = 'target' in choice ? choice.target : kit?.chosen ? kit.target : null
   const job = known ?? kit?.job
   const lead = kit?.job?.lead
   const applied = status === 'Applied' || Boolean(lead?.appliedAt)
@@ -181,7 +183,8 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
 
   function record(kind) {
     setRecording(kind)
-    const resume = kind === 'apply' && file ? { version: kit.version, target: kit.target, length: kit.length } : undefined
+    const shown = file ? { version: kit.version, target: kit.target, length: kit.length } : undefined
+    const resume = kind === 'apply' ? (lead?.uploaded && !downloaded ? { kind: 'uploaded' } : shown) : undefined
     Promise.resolve(onRecord(kind, { at: at === today() ? undefined : at, lead, job: kit.job, resume }))
       .then(
         () => setState((previous) => ({ ...previous, failed: null })),
@@ -227,7 +230,19 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
         <AddResume onClick={onClose} />
       ) : error ? (
         <div className="flex-1 p-6">
-          <Failure what="the tailored résumé" retry={() => setAttempt((count) => count + 1)} />
+          {error.body?.error ? (
+            <div className="flex flex-col items-start gap-3">
+              <p role="alert">This résumé can’t be built: {error.body.error}</p>
+              <Targets value={target} onChange={(target) => setChoice({ target, length })} />
+              {length === 'long' && (
+                <button onClick={() => setChoice({ target, length: 'short' })} className={quiet}>
+                  Without projects
+                </button>
+              )}
+            </div>
+          ) : (
+            <Failure what="the tailored résumé" retry={() => setAttempt((count) => count + 1)} />
+          )}
         </div>
       ) : (
         <div className={`grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] ${inline ? '' : 'overflow-y-auto lg:overflow-hidden'}`}>
@@ -239,7 +254,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                     ? 'Tailoring…'
                     : `${kit.edits.number ? `Your copy for this role (v${kit.edits.number}) of the ${kit.targetName} target` : `${kit.targetName} target`}, from master v${kit.version} · ${kit.pages.length} ${kit.pages.length === 1 ? 'page' : 'pages'}`}
                 </p>
-                <Segmented label="Length" value={choice.length} options={lengths(kit ? kit.pages.length - (kit.length === 'long' ? 1 : 0) : 1)} onChange={(length) => setChoice({ ...choice, length })} />
+                <Segmented label="Length" value={length} options={lengths(kit ? kit.pages.length - (kit.length === 'long' ? 1 : 0) : 1)} onChange={(length) => setChoice({ target, length })} />
               </div>
               <div className={`relative flex flex-col gap-4 ${open ? '' : 'max-lg:max-h-[300px] max-lg:overflow-hidden'}`}>
                 <Pages images={kit?.pages} label="Tailored résumé" stale={loading} />
@@ -248,7 +263,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
               <button onClick={() => setOpen(!open)} aria-expanded={open} className={`${quiet} self-center bg-white shadow-card lg:hidden`}>
                 {open ? 'Show less' : 'Show the full page'}
               </button>
-              <FormAnswers />
+              <FormAnswers id={id} />
               {resume && <Answers id={id} />}
             </div>
           </div>
@@ -262,29 +277,15 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <b className="text-[15px] font-semibold">{kit.targetName}</b>
                   <span className="rounded-full bg-page px-2 py-0.5 text-[11px] font-medium text-muted">
-                    {choice.target ? 'Your choice' : kit.targetReason}
+                    {target ? 'Your choice' : kit.targetReason}
                   </span>
                 </p>
               ) : (
                 <div className="skeleton mt-2 h-6 w-56" />
               )}
-              <div role="group" aria-label="Switch target" className="mt-3 flex flex-wrap gap-1.5">
-                {Object.entries(profiles.data ?? {}).map(([key, profile]) => (
-                  <button
-                    key={key}
-                    title={profile.detail}
-                    aria-pressed={kit?.target === key}
-                    onClick={() => setChoice({ ...choice, target: key })}
-                    className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                      kit?.target === key ? 'bg-ink text-white' : 'bg-page text-ink hover:bg-pill'
-                    }`}
-                  >
-                    {profile.name.replace(/ Engineering$/, '')}
-                  </button>
-                ))}
-              </div>
-              {choice.target && (
-                <button onClick={() => setChoice({ length: choice.length })} className="mt-2.5 text-[12px] font-medium text-muted underline decoration-pill underline-offset-2 hover:text-ink">
+              <Targets className="mt-3" value={kit?.target} onChange={(target) => setChoice({ target, length })} />
+              {target && (
+                <button onClick={() => setChoice({ target: null, length })} className="mt-2.5 text-[12px] font-medium text-muted underline decoration-pill underline-offset-2 hover:text-ink">
                   Back to the suggested target
                 </button>
               )}
@@ -379,6 +380,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
             <p className="py-2 text-[12.5px] text-muted">Recorded as applied. Follow-up reminders are on.</p>
           ) : (
             <>
+              {lead?.uploaded && !downloaded && <p className="text-[12px] text-muted">Uploaded: {resumeName(lead.uploaded)}</p>}
               {!saved && (
                 <button onClick={() => record('save')} disabled={!kit || Boolean(recording)} className={`${quiet} whitespace-nowrap disabled:opacity-50`}>
                   Save<span className="hidden sm:inline"> for later</span>

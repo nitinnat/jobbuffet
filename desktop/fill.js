@@ -47,6 +47,24 @@ const rules = {
 const written = new Set(['why_role', 'why_company', 'project', 'cover_note'])
 const checked = new Set(['sponsorship', 'authorization', 'salary', 'relocation'])
 
+// the yes or no a saved sentence states for its own question; nothing when it depends on something or says neither
+const hedged = /\b(but|unless|until|except|however|only|if|once|though|while)\b/
+const states = {
+  authorization(said, question) {
+    if (/^i (am|m) an? (us|u s|american) (citizen|permanent resident)\b/.test(said)) return 'yes'
+    const [, not, rest] = /^i (?:am|m) (not )?(?:(?:currently|legally|fully|already) )*(?:authori[sz]ed|eligible|permitted|allowed) to (?:legally )?work\b(.*)$/.exec(said) ?? []
+    if (rest === undefined || (/^ (in|outside)\b/.test(rest) && !/^ in (the )?(us|usa|u s|united states)\b/.test(rest))) return
+    if (/\bany employer\b/.test(question) && !/\bany employer\b/.test(rest)) return
+    return not ? 'no' : 'yes'
+  },
+  sponsorship(said) {
+    if (/^i ((do|will|would) not|(don|won|wouldn) t|never) (\w+ )*(need|require)\b.*\bsponsor|^i (will |would )?(need|require) no\b.*\bsponsor/.test(said))
+      return /\b(now|currently|today|yet|at present)\b/.test(said) && !/\bfuture\b/.test(said) ? undefined : 'no'
+    if (/^i ((will|ll|would|do|currently|now) )*(need|require)\b.*\b(sponsor\w*|transfer|petition)\b/.test(said)) return 'yes'
+  },
+}
+const stated = (name, text, question) => /^(yes|no)\b/i.exec(text)?.[1] ?? (hedged.test(plain(text)) ? undefined : states[name]?.(plain(text), question))
+
 // what to put where: fields as `page` reports them, facts as {name: {text, check}}
 function match(fields, facts, company = '') {
   const names = Object.keys(rules).filter((name) => facts[name]?.text)
@@ -65,8 +83,8 @@ function match(fields, facts, company = '') {
     let { text, check } = facts[name]
     if (field.kind === 'number') text = /^\D*([\d,]+)\D*$/.exec(text)?.[1].replaceAll(',', '')
     if (!text || (field.most && text.length > field.most)) continue
-    // a choice takes the answer word for word, or the Yes or No it opens with
-    const options = [text, /^(yes|no)\b/i.exec(text)?.[1]].filter(Boolean).map(plain)
+    // a choice takes the answer word for word, or the Yes or No it states
+    const options = [text, stated(name, text, question)].filter(Boolean).map(plain)
     if (field.kind === 'choice' && field.options.length && !field.options.some((option) => options.includes(plain(option)))) continue
     found.push({ id: field.id, name, kind: field.kind, text, options, check: Boolean(check) || checked.has(name) })
   }
@@ -74,9 +92,29 @@ function match(fields, facts, company = '') {
 }
 
 // Runs inside the page, on its own: it can use nothing from above. `look` reports the fields, `put` fills the ones it is
-// given, `clear` takes back what `put` wrote.
+// given, `clear` takes back what `put` wrote, `focused` and `end` follow the keyboard.
 async function page(task, items) {
   const known = (globalThis.known ??= { ids: new WeakMap(), fields: new Map(), wrote: new Map(), next: 0 })
+  if (task === 'focused') return document.activeElement !== document.body
+  // answered once Tab goes past an end of the page, which starts it over at the other
+  if (task === 'end')
+    return new Promise((resolve) => {
+      const heard = Boolean(known.end)
+      known.end = resolve
+      if (heard) return
+      let from = null
+      addEventListener('keydown', (event) => (from = event.isTrusted && event.key === 'Tab' && document.activeElement !== document.body ? { element: document.activeElement, back: event.shiftKey, at: Date.now() } : null), true)
+      addEventListener(
+        'focusin',
+        ({ target }) => {
+          if (!from || Date.now() - from.at > 500) return
+          const { element, back } = from
+          from = null
+          if (Boolean(element.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) === back) known.end(back ? 'start' : 'end')
+        },
+        true,
+      )
+    })
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   const until = async (check, ms) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(50)) {

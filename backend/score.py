@@ -544,10 +544,10 @@ def rows(jobs, decisions, leads):
 
 def today(jobs, decisions, leads, now=None):
     now = now or datetime.now(timezone.utc)
-    return pick(ranked(list(open_roles(jobs, decisions, leads, now))), jobs, now)
+    return pick(ranked(list(open_roles(jobs, decisions, leads, now))), jobs, now, decisions=decisions)
 
 
-def pick(queue, jobs, now, first=None):
+def pick(queue, jobs, now, first=None, decisions=(), listed=None):
     """Today's roles from the ranked open roles: representatives only, a few per company. Roles the `first` scan found are not new."""
     limits = config['today']
     picked, companies = [], {}
@@ -565,5 +565,9 @@ def pick(queue, jobs, now, first=None):
             job['requisition'] = job.get('postingId') or job['id']
     live = [job for job in jobs if not job.get('stale')]
     since = max(now - timedelta(days=1), datetime.fromisoformat(first) if first else datetime.min.replace(tzinfo=timezone.utc))
-    fresh = sum(datetime.fromisoformat(job['firstSeen']) > since for job in live if job.get('firstSeen'))
-    return dict(generated=now.isoformat(), scanned=len(live), fresh=fresh, jobs=picked)
+    passed = {name for decision_key in decisions for name in (decision_key, *(decisions[decision_key].get('keys') or []))}
+    # counted as Find lists them: without the passed ones, and similar requisitions as one
+    new = {job['id']: job for job in listed or live if job.get('firstSeen') and datetime.fromisoformat(job['firstSeen']) > since
+           and not (passed and passed & {job['id'], key(job), *copies(job)})}
+    fresh = sum(job.get('similarTo') not in new for job in new.values())
+    return dict(generated=now.isoformat(), scanned=len(live), fresh=fresh, since=since.isoformat(), jobs=picked)

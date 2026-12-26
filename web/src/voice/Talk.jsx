@@ -354,7 +354,7 @@ export default function Talk({ tab }) {
                       {lines.length ? lines.map((line) => <li key={line}>{line}</li>) : <li className="list-none">Nothing is in Today’s queue yet.</li>}
                     </ol>
                   )}
-                  {ready && <p className="mt-1 text-meta text-muted">This changes your data, so it waits for you. It sends nothing to anyone.</p>}
+                  {ready && command.changes && <p className="mt-1 text-meta text-muted">This changes your data, so it waits for you. It sends nothing to anyone.</p>}
                 </div>
               )}
             </div>

@@ -3,6 +3,8 @@ import AddResume from './AddResume'
 import Answers from './Answers'
 import FormAnswers from './FormAnswers'
 import Copy from './editor/Copy'
+import Unpublished from './editor/Unpublished'
+import { useUnpublished } from './editor/unpublished'
 import { post, useResource } from './api'
 import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
@@ -136,7 +138,10 @@ function Coverage({ coverage, before }) {
 // inline, it renders as a workspace section instead of its own dialog
 export default function Tailor({ id, job: known, status, onClose, onRecord, inline }) {
   const profiles = useResource('/resume-targets.json')
-  const [choice, setChoice] = useState({ length: 'short' })
+  // a link here can ask for this role's copy to be opened, to publish what was edited
+  const unpublished = useUnpublished(id)
+  const [editing] = useState(() => Boolean(unpublished) && new URLSearchParams(location.hash.split('?')[1] ?? '').has('edit') && location.hash.startsWith('#role/'))
+  const [choice, setChoice] = useState({ length: 'short', ...(editing && { target: unpublished }) })
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ loading: true })
   const [at, setAt] = useState(today)
@@ -323,7 +328,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
                     {kit.edits.number > 0 && <p className="mt-2">A line you changed only for this role is fixed with “Edit copy” below.</p>}
                   </div>
                 ))}
-              {kit && <Copy id={id} kit={kit} company={job.company} onSaved={(coverage) => (setEdited(coverage), setAttempt((count) => count + 1))} />}
+              {kit && <Copy id={id} kit={kit} start={editing} company={job.company} onSaved={(coverage) => (setEdited(coverage), setAttempt((count) => count + 1))} />}
             </section>
 
             {kit ? (
@@ -369,6 +374,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
           </a>
         )}
         {state.failed && <span className="text-[12px] text-amber-800" role="alert">{state.failed}</span>}
+        {!applied && !inline && <Unpublished id={id} onOpen={onClose} className="w-full" />}
         <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
           {applied ? (
             <p className="py-2 text-[12.5px] text-muted">Recorded as applied. Follow-up reminders are on.</p>

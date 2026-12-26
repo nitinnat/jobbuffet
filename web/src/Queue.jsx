@@ -116,13 +116,17 @@ export default function Queue({ today, done, current, onSelect, onTailor, classN
         </ol>
       )}
       {today.data && (
-        <a href="#find" title={terms.feed[1]} className="-mx-2 mt-2 flex items-center justify-between rounded-[10px] px-2 py-2.5 font-bold pointer-coarse:min-h-11 text-muted transition-colors hover:bg-page/70 hover:text-ink">
-          <span>
+        <div className="mt-2 flex items-center gap-2 font-bold">
+          <a href="#find" title={terms.feed[1]} className="-ml-2 flex flex-1 items-center justify-between rounded-[10px] px-2 py-2.5 text-muted transition-colors hover:bg-page/70 hover:text-ink pointer-coarse:min-h-11">
             All {counted(today.data.scanned, 'feed')}
-            {today.data.fresh > 0 && <Chip className="ml-2">{today.data.fresh} new</Chip>}
-          </span>
-          <span aria-hidden="true">→</span>
-        </a>
+            <span aria-hidden="true">→</span>
+          </a>
+          {today.data.fresh > 0 && (
+            <a href={`#find?since=${encodeURIComponent(today.data.since)}`} aria-label={`${today.data.fresh} new roles`} className="flex items-center pointer-coarse:min-h-11">
+              <Chip className="hover:brightness-95">{today.data.fresh} new</Chip>
+            </a>
+          )}
+        </div>
       )}
     </Tile>
   )

@@ -12,7 +12,8 @@ export const views = {
   passed: (job, status) => status === 'Passed',
 }
 
-export const defaults = { q: '', market: null, family: null, tier: null, fit: null, pay: null, research: null, sort: 'score', view: 'open' }
+export const defaults = { q: '', market: null, family: null, tier: null, fit: null, pay: null, research: null, since: null, sort: 'score', view: 'open' }
+const at = (time) => Date.parse(time) || 0
 const words = (text) => plain(text).split(/\s+/).filter(Boolean)
 export const says = (job, query) => {
   const text = plain(`${job.company} ${job.title} ${job.location}`)
@@ -30,6 +31,7 @@ const tests = {
   // the most a posting says it pays, in thousands; one that says nothing is not found
   pay: (job, pay) => job.payTop >= pay * 1000,
   research: (job) => Boolean(job.research),
+  since: (job, since) => at(job.firstSeen) > at(since),
 }
 export const passes = (job, filters, markets, ...skipped) =>
   Object.keys(tests).every((name) => !filters[name] || skipped.includes(name) || tests[name](job, filters[name], markets))
@@ -44,7 +46,6 @@ export const fold = (jobs) => {
   const leaders = new Set(jobs.filter((job) => !job.similarTo).map((job) => job.id))
   return jobs.filter((job) => !leaders.has(job.similarTo))
 }
-const at = (time) => Date.parse(time) || 0
 // new: first seen after the scan the search was last looked at from and after the first scan under the current targets, and not
 // passed on, saved or applied to
 export const newSince = (feed, seen, statusOf = own) => {

@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Info from './Info'
 import { undoWindow, useVerdicts } from './actions'
-import { get, post, useResource, useSponsored } from './api'
-import { applying as browser } from './Apply'
+import { post, useResource, useSponsored } from './api'
+import { useForm } from './Apply'
 import Connections from './Connections'
 import { EventForm, TextForm, Timeline } from './LeadDrawer'
 import Modal, { Close, input } from './Modal'
@@ -62,13 +62,13 @@ function Overview({ job }) {
   const sponsored = useSponsored()
   return (
     <div className="grid gap-3 lg:grid-cols-2">
-      {job.gone && (
+      {job.gone && job.posting === 'closed' && (
         <p role="status" className="rounded-[10px] bg-white px-4 py-3 ring-1 ring-tile-line ring-inset lg:col-span-2">
-          This posting has left the feed, so there is no match score. Its record in Applications is below.
+          This posting has left the job boards.
         </p>
       )}
       {job.researchId && <Research job={job} />}
-      <Tile>
+      {(job.judge || job.reasons.length > 0) && <Tile>
         <Label as="h2">Why this one</Label>
         <ul className="mt-3 space-y-1.5">
           {job.judge && (
@@ -84,7 +84,7 @@ function Overview({ job }) {
             </li>
           ))}
         </ul>
-      </Tile>
+      </Tile>}
       <Tile>
         <Label as="h2" className="mb-3">
           Score breakdown
@@ -211,9 +211,9 @@ function Notes({ job, lead, onChange, onSave }) {
   )
 }
 
-function Applied({ onRecord, onCancel }) {
+function Applied({ uploaded, fromForm, onRecord, onCancel }) {
   const [at, setAt] = useState(today)
-  const [resume, picker] = useSentResume(`${input} w-auto max-w-[220px] text-ink`)
+  const [resume, picker] = useSentResume(`${input} w-auto max-w-[220px] text-ink`, uploaded, fromForm ? 'none' : 'tailored')
   return (
     <form
       onSubmit={(event) => {
@@ -299,9 +299,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
   const vetted = vetOf(useResource('/vet').data?.history, role.data?.company ?? '')
   const [section, setSection] = useState(sectionOf)
   const [applying, setApplying] = useState(recording)
-  // whether the desktop app can open and fill this role's form
-  const [form, setForm] = useState(false)
-  useEffect(() => void (browser && get(`/application-form/${encodeURIComponent(id)}`).then(() => setForm(true), () => {})), [id])
+  const form = useForm(id)
   const refresh = () => {
     role.reload()
     leads.reload()
@@ -319,8 +317,8 @@ export default function Role({ id, onClose, onApply, recording = false }) {
     setSection(name)
   }
   const lead = leads.data?.find((row) => row.id === id)
-  // a role in Applications whose posting left the feed opens from its lead, without a match score
-  const job = role.data ?? (role.error?.status === 404 && lead ? { ...lead, gone: true, reasons: [], factors: [] } : null)
+  // a role in Applications that isn't in the feed, because its posting left or it was added by hand, opens from its lead
+  const job = role.data ?? (role.error?.status === 404 && lead ? { reasons: [], factors: [], ...lead, gone: true } : null)
   const status = job && (id in done ? done[id] : job.status)
   const applied = Boolean(lead?.appliedAt) || status === 'Applied'
   const stage = lead?.stage ?? status
@@ -376,8 +374,10 @@ export default function Role({ id, onClose, onApply, recording = false }) {
             onChange={pick}
             options={Object.entries(sections).map(([value, label]) => ({ value, label: value === 'who' && count ? `${label} · ${count}` : label }))}
           />
-          {applying ? (
+          {applying && (leads.data || leads.error) ? (
             <Applied
+              uploaded={lead?.uploaded}
+              fromForm={recording}
               onCancel={() => setApplying(false)}
               onRecord={(at, resume) => {
                 setApplying(false)

@@ -57,9 +57,43 @@ test('written answers go in text boxes, by what the question asks', () => {
 
 test('a choice takes a saved Yes or No, never a guess', () => {
   assert.equal(given('Are you willing to relocate?', { kind: 'choice', options: ['Yes, with help', 'No, I am settled'] }), undefined)
-  assert.equal(match([field('Work authorization', yesNo)], { authorization: text('I am authorized to work in the US.') })[0], undefined)
   assert.equal(given('Desired salary', { kind: 'number' }).text, '190000')
   assert.equal(match([field('Desired salary', { kind: 'number' })], { salary: text('$180,000 to $200,000') })[0], undefined)
+})
+
+test('a saved sentence answers a yes or no question it states the answer to', () => {
+  const able = 'Are you legally authorized to work in the United States?'
+  const need = 'Will you now or in the future require visa sponsorship?'
+  const said = (name, question, answer) => match([field(question, yesNo)], { [name]: text(answer) })[0]
+  for (const [answer, wanted] of [
+    ['Yes, I am authorized to work in the US', 'yes'],
+    ['I am authorized to work in the US; no sponsorship needed.', 'yes'],
+    ['I am a US citizen, authorized to work in the US; no sponsorship needed.', 'yes'],
+    ['I am authorized to work in the US on F-1 OPT and will need H-1B sponsorship later.', 'yes'],
+    ['I’m legally authorised to work in the U.S.', 'yes'],
+    ['I am not currently authorized to work in the US.', 'no'],
+    ['I will need H-1B sponsorship to work in the US.', undefined],
+    ['I am authorized to work in Canada.', undefined],
+    ['I am authorized to work only for my current employer.', undefined],
+  ]) {
+    const found = said('authorization', able, answer)
+    assert.equal(found?.options[1], wanted, answer)
+    if (wanted) assert.deepEqual([found.check, found.text], [true, answer])
+  }
+  for (const [answer, wanted] of [
+    ['No.', 'no'],
+    ['Yes, an H-1B transfer.', 'yes'],
+    ['I do not need sponsorship now or in the future.', 'no'],
+    ['I will require visa sponsorship.', 'yes'],
+    ['I need no sponsorship.', 'no'],
+    ['I don’t currently need sponsorship.', undefined],
+    ['I do not need sponsorship now but will in the future.', undefined],
+    ['Only a TN support letter, no petition.', undefined],
+    ['Not while my H-4 EAD is valid.', undefined],
+  ]) assert.equal(said('sponsorship', need, answer)?.options[1], wanted, answer)
+  // one question's answer never answers another
+  assert.equal(said('authorization', need, 'I am authorized to work in the US; no sponsorship needed.'), undefined)
+  assert.equal(said('authorization', 'Are you authorized to work in the US for any employer?', 'I am authorized to work in the US on an H-1B.'), undefined)
 })
 
 test('a field that holds something is left alone', () => {

@@ -6,7 +6,8 @@
    Abstractions: every event is dated the same day, so replay's day order is the recorded order, every application
    has the same date (followUp always names the current one) and a `saved` always withdraws what came before it. A
    `note` changes nothing replay reads and `closed` and `ghosted` replay as `rejected`, so none is drawn as an event; `closed`
-   is still recorded by a stage change to Closed. Versions (409 on a stale one) are left out. *)
+   is still recorded by a stage change to Closed. Versions (409 on a stale one) are left out, and so is the file
+   uploaded to an application form (lead['uploaded']), which no event names. *)
 EXTENDS Naturals, Sequences
 
 CONSTANTS Requests, MaxEvents, Fixed
@@ -84,7 +85,8 @@ Record(es, k, s, r) ==
 
 Did(act, k, r) == last' = [act |-> act, kind |-> k, req |-> r, fresh |-> FALSE]
 
-\* POST /leads for a new lead: server.py:493-499 into pipeline.edited (229-247), a `saved` event and the stage asked for
+\* POST /leads for a new lead: server.py:493-499 into pipeline.edited (229-247), a `saved` event and the stage asked for;
+\* POST /leads/<id>/form for a new lead (pipeline.form) is this with Saved, and changes nothing here for a stored one
 Create(s) ==
     /\ ~exists
     /\ exists' = TRUE /\ sent' = {} /\ followUp' = NoFollowUp

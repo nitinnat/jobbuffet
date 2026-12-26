@@ -6,6 +6,8 @@ import Select from 'react-select'
 
 const post = (path, body) => fetch(path, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }).catch(() => {})
 const state = (window.form = {})
+const uploads = (window.uploads = [])
+const given = (file) => file.arrayBuffer().then((bytes) => uploads.push(btoa(String.fromCharCode(...new Uint8Array(bytes)))))
 
 const Text = ({ id, label, required, value: given = '', long, ...props }) => {
   const [value, setValue] = useState(given)
@@ -43,7 +45,7 @@ function Upload({ id, label }) {
           <div>
             <button type="button">Attach</button>
             <label className="visually-hidden" htmlFor={id}>Attach</label>
-            <input id={id} className="visually-hidden" type="file" accept=".pdf" onChange={(event) => (setFile(event.target.files[0].name), post('/upload', event.target.files[0].name))} />
+            <input id={id} className="visually-hidden" type="file" accept=".pdf" onChange={(event) => (setFile(event.target.files[0].name), given(event.target.files[0]), post('/upload', event.target.files[0].name))} />
           </div>
         )}
       </div>

@@ -883,7 +883,7 @@ export default function Companies() {
                 <Button as="a" variant="quiet" href="#vet">Vet history</Button>
                 <Button variant="decide" onClick={() => openPalette()}>
                   Vet a company
-                  <kbd className="text-meta opacity-70">⌘K</kbd>
+                  <kbd className="text-meta opacity-70 pointer-coarse:hidden">⌘K</kbd>
                 </Button>
               </div>
             </div>

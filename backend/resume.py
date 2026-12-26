@@ -83,7 +83,8 @@ def discard(name):
     with db.transaction() as connection:
         gone = connection.execute('''DELETE FROM pdfs WHERE file = :name AND file NOT IN (
             SELECT _pdf FROM resume_versions WHERE _pdf NOTNULL UNION SELECT resumePdf FROM lead_events WHERE resumePdf NOTNULL
-            UNION SELECT file || '.pdf' FROM lead_resumes WHERE file NOTNULL)''', dict(name=name)).rowcount
+            UNION SELECT file || '.pdf' FROM lead_resumes WHERE file NOTNULL
+            UNION SELECT json_extract(_extra, '$.uploaded.file') || '.pdf' FROM leads WHERE json_extract(_extra, '$.uploaded.file') NOTNULL)''', dict(name=name)).rowcount
     if gone:
         (folder / name).unlink(missing_ok=True)
 

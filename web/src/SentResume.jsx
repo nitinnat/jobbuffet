@@ -1,17 +1,23 @@
 import { useState } from 'react'
 import { useResource } from './api'
 
-// asks which résumé an application was sent with while it is recorded; its exact PDF is then kept with the application.
-// Returns the choice for /leads/<id>/apply and the field, which is absent until there is a master résumé
-export default function useSentResume(className) {
+export const targetLabel = (name) => name.replace(/ Engineering$/, '')
+export const resumeName = ({ target, targetName, length }) => (target === 'master' ? 'master résumé' : `${targetLabel(targetName)} résumé${length === 'long' ? ' with projects' : ''}`)
+
+// asks which résumé an application was sent with while it is recorded; its exact PDF is then kept with the application. The
+// one uploaded to the role's form comes first. Returns the choice for /leads/<id>/apply and the field, which is absent until
+// there is a master résumé
+export default function useSentResume(className, uploaded, otherwise = 'tailored') {
   const library = useResource('/resume/library')
-  const [choice, setChoice] = useState('tailored')
+  const [picked, setChoice] = useState(null)
+  const choice = picked ?? (uploaded ? 'uploaded' : otherwise)
   if (library.data?.length === 0) return [null, null]
   const targets = library.data?.slice(1) ?? []
-  const resume = choice === 'none' ? null : choice === 'tailored' || choice === 'master' ? { kind: choice } : { kind: 'target', target: choice }
+  const resume = choice === 'none' ? null : ['uploaded', 'tailored', 'master'].includes(choice) ? { kind: choice } : { kind: 'target', target: choice }
   return [
     resume,
     <select aria-label="Résumé you sent" value={choice} onChange={(event) => setChoice(event.target.value)} className={className}>
+      {uploaded && <option value="uploaded">Uploaded: {resumeName(uploaded)}</option>}
       <option value="tailored">Tailored for this role</option>
       <option value="master">Master résumé</option>
       {targets.map((target) => (

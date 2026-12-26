@@ -37,6 +37,9 @@ function boardOf(url) {
   return system && protocol === 'https:' ? { system, board: `${system}/${searchParams.get('for') ?? pathname.split('/')[1]}`.toLowerCase() } : null
 }
 
+// what is known about a page before it is read
+const blank = { tried: false, attached: null, started: false, filled: [], check: [], left: [], resume: null, place: false }
+
 module.exports = function browser({ window, origin, unsaved }) {
   let form = null
   // while answers go in, nothing leaves the page: false, or the resource types that still may
@@ -85,24 +88,59 @@ module.exports = function browser({ window, origin, unsaved }) {
     if (!form) return
     Object.assign(form.state, change)
     const { webContents } = form.view
-    form.view.setVisible(!form.state.failed)
+    form.view.setVisible(!form.state.failed && !form.covered)
     window().webContents.send('applying', { ...form.state, url: webContents.getURL() || form.url, back: webContents.navigationHistory.canGoBack(), fillable: fillable() })
   }
+  const ask = (id, path = '') => fetch(`${origin()}/application-form/${encodeURIComponent(id)}${path}`).then((response) => (response.ok ? response.json() : null))
+  // once its form is used the role is saved, with the very file the site was given; tried again until the server has it
+  async function keep(shown) {
+    const owed = shown.owed
+    const kept = await fetch(`${origin()}/leads/${encodeURIComponent(shown.id)}/form`, { method: 'POST', headers: { Origin: origin(), 'Content-Type': 'application/json' }, body: JSON.stringify(owed) }).then(({ ok }) => ok, () => false)
+    if (kept && shown.owed === owed) shown.owed = null
+    if (form === shown) show({ unkept: Boolean(shown.owed) })
+  }
+
+  // F6 goes from the form to the bar and back, and Tab past either end of one enters the other
+  const f6 = ({ type, key, alt, control, meta }) => type === 'keyDown' && key === 'F6' && !alt && !control && !meta
+  function toBar(from) {
+    window().webContents.focus()
+    show({ focus: { from, at: Date.now() } })
+  }
+  async function toForm() {
+    if (!form || form.state.failed || form.covered) return false
+    const { webContents } = form.view
+    webContents.focus()
+    if (!(await run('focused').catch(() => true))) for (const type of ['keyDown', 'keyUp']) webContents.sendInputEvent({ type, keyCode: 'Tab' })
+    return true
+  }
+  const fromBar = (event, input) => {
+    if (!f6(input)) return
+    event.preventDefault()
+    toForm()
+  }
+  async function ends(shown) {
+    for (let end; (end = await run('end').catch(() => null)) && form === shown; ) toBar(end)
+  }
+
   function summarize(fields) {
     const name = (field) => ({ question: field.question || 'Unnamed field', required: field.required })
     const ours = fields.filter((field) => field.state === 'ours' && field.kind !== 'file')
-    const waiting = new Set(match(fields, form.facts, form.company).filter(({ name, kind }) => (name === 'resume' ? form.resume : kind === 'lookup')).map(({ id }) => id))
+    const { resume } = form
+    // anything filled here or typed there makes it an application to ask about on closing
+    form.state.worked ||= ours.length > 0 || Boolean(form.state.attached) || (form.touched > 0 && fields.some((field) => field.state === 'theirs'))
+    const waiting = new Set(match(fields, form.facts, form.company).filter(({ name, kind }) => (name === 'resume' ? resume : kind === 'lookup')).map(({ id }) => id))
     show({
       started: fields.some((field) => field.state !== 'empty') || form.state.attached,
       filled: ours.filter((field) => !form.check.has(field.id)).map(name),
       check: ours.filter((field) => form.check.has(field.id)).map(name),
       left: fields.filter((field) => field.state === 'empty' && !waiting.has(field.id)).sort((one, other) => other.required - one.required).map(name),
-      resume: form.resume && !form.state.attached && fields.some((field) => waiting.has(field.id) && field.kind === 'file') ? form.resume.kind : null,
+      resume: resume && !form.state.attached && fields.some((field) => waiting.has(field.id) && field.kind === 'file') ? { ...resume, content: undefined } : null,
       place: fields.some((field) => waiting.has(field.id) && field.kind === 'lookup'),
     })
   }
   async function watch(shown) {
     while (form === shown) {
+      if (shown.owed && !holding) await keep(shown)
       if (!holding && !shown.state.loading && fillable()) await look().then((fields) => form === shown && !holding && summarize(fields), () => {})
       await new Promise((resolve) => setTimeout(resolve, 1000))
     }
@@ -126,18 +164,23 @@ module.exports = function browser({ window, origin, unsaved }) {
   const actions = {
     async open(id) {
       if (typeof id !== 'string' || id.length > 2048) return false
-      const get = (path) => fetch(`${origin()}/application-form/${encodeURIComponent(id)}${path}`).then((response) => (response.ok ? response.json() : null))
-      const found = await get('')
+      const found = await ask(id)
       const at = found && boardOf(found.url)
       if (!at) return false
       actions.close(true)
       ses ??= shield()
-      const view = new WebContentsView({ webPreferences: { partition: 'persist:apply', sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: process.platform === 'darwin', safeDialogs: true } })
-      const shown = { view, ...at, url: found.url, facts: found.facts, company: found.company, resume: null, check: new Set(), touched: 0, state: { open: true, loading: true, saves: systems[at.system].saves ? at.system : null } }
+      const view = new WebContentsView({ webPreferences: { partition: 'persist:apply', sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: process.platform === 'darwin', safeDialogs: true, focusOnNavigation: false } })
+      const shown = { id, view, ...at, url: found.url, facts: found.facts, company: found.company, resume: null, check: new Set(), touched: 0, owed: null, covered: false, state: { open: true, loading: true, saves: systems[at.system].saves ? at.system : null } }
       form = shown
       const { webContents } = view
       webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
       webContents.on('input-event', (_, { type }) => /^(mouseDown|rawKeyDown|keyDown)$/.test(type) && (shown.touched = Date.now()))
+      webContents.on('before-input-event', (event, input) => {
+        if (!f6(input)) return
+        event.preventDefault()
+        toBar('form')
+      })
+      webContents.on('dom-ready', () => form === shown && ends(shown))
       // a window the person asked for opens in their own browser; one the page opens by itself doesn't open
       webContents.setWindowOpenHandler(({ url }) => {
         if (Date.now() - shown.touched < 1000) external(url)
@@ -151,16 +194,17 @@ module.exports = function browser({ window, origin, unsaved }) {
         if (form !== shown) return
         shown.sure = false
         shown.check.clear()
-        show({ loading: true, failed: false, tried: false, attached: null, started: false, filled: [], check: [], left: [], resume: null, place: false })
+        show({ ...blank, loading: true, failed: false })
       })
       webContents.on('will-prevent-unload', (event) => (shown.sure || unsaved()) && event.preventDefault())
       for (const name of ['dom-ready', 'did-stop-loading']) webContents.on(name, () => form === shown && show({ loading: false }))
       webContents.on('did-navigate-in-page', () => form === shown && show())
-      webContents.on('did-fail-load', (_, code, __, ___, main) => main && code !== -3 && form === shown && show({ failed: true, loading: false }))
+      webContents.on('did-fail-load', (_, code, __, ___, main) => main && code !== -3 && form === shown && show({ ...blank, failed: true, loading: false }))
       webContents.on('render-process-gone', () => form === shown && show({ failed: true, loading: false }))
       window().contentView.addChildView(view)
+      window().webContents.on('before-input-event', fromBar)
       webContents.loadURL(found.url).catch(() => {})
-      get('/resume').then((resume) => (shown.resume = resume), () => {})
+      ask(id, '/resume').then((resume) => (shown.resume = resume), () => {})
       watch(shown)
       return true
     },
@@ -174,18 +218,49 @@ module.exports = function browser({ window, origin, unsaved }) {
       if (!form || holding || !fillable() || !['answers', 'resume', 'place'].includes(part)) return
       const shown = form
       const { saves } = systems[form.system]
+      if (part === 'resume') {
+        // what goes is what the button named, or nothing: the résumé can have been edited or picked anew elsewhere
+        const named = shown.resume
+        const now = await ask(shown.id, '/resume').catch(() => named)
+        if (form !== shown || holding) return
+        shown.resume = now
+        if (!now?.content || now.changed || now.held !== named?.held) return actions.look(false)
+      }
       await working(part === 'answers' && !saves ? [] : ['xhr', ...(part === 'answers' ? [] : ['other'])], async () => {
-        const found = match(await look(part === 'answers' ? 5000 : 0), form.facts, form.company)
+        const fields = await look(part === 'answers' ? 5000 : 0)
+        const found = match(fields, form.facts, form.company)
         const items = found.filter(({ name, kind }) => (part === 'resume' ? name === 'resume' : name !== 'resume' && (kind === 'lookup') === (part === 'place')))
         if (part === 'resume') items.splice(1)
         if (form !== shown || !fillable() || (part === 'resume' && !form.resume)) return
+        if (part !== 'place' && fields.length) shown.owed ??= {}
         const done = await run('put', items.map(({ id, text, options, check }) => (part === 'resume' ? { id, text: form.resume.name, content: form.resume.content } : { id, text, options, check })))
         for (const { id, check } of items) if (Array.isArray(done) && done.includes(id) && (check || part === 'place')) form.check.add(id)
-        show({ tried: true, ...(part === 'resume' && Array.isArray(done) && done.length && { attached: form.resume.name }) })
+        show({ tried: true })
+        if (part === 'resume' && Array.isArray(done) && done.length) {
+          const { name, held, changed, ...resume } = form.resume
+          shown.owed = { resume: { ...resume, fileName: name } }
+          show({ attached: name, uploaded: { ...resume, content: undefined, fileName: name } })
+        }
+        if (shown.owed) await keep(shown)
       })
     },
     async clear() {
-      if (form && !holding && fillable()) await working([], () => run('clear'))
+      if (!form || holding || !fillable()) return
+      const shown = form
+      await working([], () => run('clear'))
+      if (form === shown && !shown.state.started && !shown.state.uploaded) show({ worked: false })
+    },
+    focus: toForm,
+    // the app's page shows the résumé where the form is; it may have picked another
+    async look(on) {
+      if (!form) return
+      const shown = form
+      shown.covered = on === true
+      show()
+      if (on === true) return
+      shown.resume = await ask(shown.id, '/resume').catch(() => shown.resume)
+      if (form === shown && !holding && fillable()) await look().then(summarize, () => {})
+      return shown.resume?.held
     },
     back: (sure) => leaving(sure, () => ((form.sure = true), form.view.webContents.navigationHistory.goBack())),
     reload: (sure) => leaving(sure, () => ((form.sure = true), form.view.webContents.reload())),
@@ -194,7 +269,11 @@ module.exports = function browser({ window, origin, unsaved }) {
       leaving(sure, () => {
         const { view } = form
         form = null
-        if (!window().isDestroyed()) window().contentView.removeChildView(view)
+        if (!window().isDestroyed()) {
+          window().contentView.removeChildView(view)
+          window().webContents.off('before-input-event', fromBar)
+          window().webContents.focus()
+        }
         view.webContents.close()
       }),
   }
@@ -214,5 +293,5 @@ module.exports = function browser({ window, origin, unsaved }) {
     if (!senderFrame || senderFrame !== window().webContents.mainFrame || senderFrame.origin !== origin() || !Object.hasOwn(actions, action)) throw Error('refused')
     return actions[action](value)
   })
-  return { close: () => actions.close(true), open: () => form !== null }
+  return { close: () => actions.close(true), open: () => form !== null, saves: () => form?.state.saves }
 }

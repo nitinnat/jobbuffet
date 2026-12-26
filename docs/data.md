@@ -30,7 +30,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Company reports | `reports` |
 | Résumé | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
 | Job boards | document `sources`: `added` boards and the ones turned `off` (id prefixes), over the shipped list or your `sources.json`. The feed keeps the postings of a board that is off, unseen |
-| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
+| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs, voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), resume-choices (per role, the target and length last picked or shown, and a hash of what that résumé held), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
 | Research (imported from its files) | `research_jobs`, `community_notes`; not shown yet: `research_sources`, `research_updates`, `feedback`, `opportunity_evidence` |
 
 ## Résumé PDFs
@@ -39,6 +39,7 @@ A row of `pdfs` names a file in `resumes/` and holds its SHA-256. `resume.keepin
 
 - `master-<number>.pdf` is a master version, exactly as published. `resume_versions._pdf` names it.
 - `<hash>.pdf` is the résumé sent with one application. `lead_events.resumePdf` on its `applied` event names it, and `lead_resumes` holds its file name, target and master version and the posting as it was. Undoing the application or deleting the role deletes it, unless something else refers to it.
+- A lead's `uploaded` is the résumé last given to its application form: the file, its name, target and master version. Recording the application copies it; another upload or deleting the role deletes it.
 
 Versions of a target's or a role's own edits are rows of `resume_layers`; their PDFs are rendered when asked for.
 

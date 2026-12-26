@@ -482,7 +482,7 @@ function Capture({ role, onAdd }) {
           </div>
         )}
       </form>
-      <details className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted">
+      {!window.applying && <details className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted">
         <summary className="cursor-pointer font-medium hover:text-ink">Use a bookmark instead</summary>
         <p className="mt-2">
           Drag this to your bookmarks bar. On a LinkedIn people search or a company’s People page, click it: the names, headlines and profile links you can see open
@@ -504,7 +504,7 @@ function Capture({ role, onAdd }) {
           </a>{' '}
           and can restrict accounts that use them, so using this is your call.
         </p>
-      </details>
+      </details>}
       <p className="sr-only" role="status">
         {found && `${plural(found.length, 'person')} found in the pasted text`}
       </p>

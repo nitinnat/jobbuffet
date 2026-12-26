@@ -130,13 +130,13 @@ function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick
       </div>
       {onTailor && (
         <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-muted">
-          <label className="relative flex items-center gap-1.5 rounded-full px-1.5 py-0.5 whitespace-nowrap transition-colors hover:bg-page hover:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
+          <label className="relative flex min-w-0 items-center gap-1.5 rounded-full px-1.5 py-0.5 leading-tight transition-colors hover:bg-page hover:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
             <input
               type="checkbox"
               checked={picked}
               onChange={() => onPick(lead.id)}
               aria-label={`Select ${lead.company}, ${lead.title}`}
-              className="size-3.5 cursor-pointer accent-ink"
+              className="size-3.5 flex-none cursor-pointer accent-ink"
             />
             <i className={`size-1.5 flex-none rounded-full ${dot}`} />
             {posting}
@@ -144,7 +144,7 @@ function LeadCard({ lead, due, onOpen, onDetails, onMove, onDrag, picked, onPick
           <button
             onClick={() => onTailor(lead.id)}
             aria-label={`Tailor résumé for ${lead.company}, ${lead.title}`}
-            className="relative rounded-full bg-page px-3 py-1 font-semibold text-ink transition-colors hover:bg-pill active:scale-[0.97]"
+            className="relative flex-none rounded-full bg-page px-3 py-1 font-semibold text-ink transition-colors hover:bg-pill active:scale-[0.97]"
           >
             Tailor
           </button>
@@ -217,7 +217,7 @@ function Column({ stage, leads, total, filtered, collapsed, hidden, onToggle, ac
 
 function AppliedPrompt({ lead, notice, onSubmit, onClose }) {
   const [at, setAt] = useState(today)
-  const [resume, picker] = useSentResume(`mt-1 ${input}`)
+  const [resume, picker] = useSentResume(`mt-1 ${input}`, lead.uploaded)
   const refused = notice?.status === 422 && notice.reason
   const late = at > today() || refused?.startsWith('at must')
   return (

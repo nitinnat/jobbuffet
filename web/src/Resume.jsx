@@ -383,7 +383,7 @@ export default function Resume() {
           id={job}
           onClose={() => (location.hash = '#resume')}
           onRecord={(kind, { job: posting, ...options }) =>
-            verbs[kind].save(posting, options).then(() => setNotice({ text: `${verbs[kind].text} ${posting.company}. It is in the pipeline.` }))
+            verbs[kind].save(posting, options).then(() => setNotice({ text: `${verbs[kind].text} ${posting.company}. It is in Applications.` }))
           }
         />
       )}

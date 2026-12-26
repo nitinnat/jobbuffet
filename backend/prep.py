@@ -117,8 +117,8 @@ def roles(now=None):
 def overview(now=None):
     saved = load()
     latest, doc = master()
-    rows = stories(saved.get('stories', {}), doc)
-    return dict(master=latest, llm=drafts.ready(), themes=bank['themes'], checklist=bank['checklist'], visa=immigration.current()['point'],
+    rows, status = stories(saved.get('stories', {}), doc), immigration.current()
+    return dict(master=latest, llm=drafts.ready(), themes=bank['themes'], checklist=[item for item in bank['checklist'] if item['key'] != 'visa' or status['sponsored']], visa=status['point'],
                 stories=rows, prompts=prompts(rows, saved.get('practice', {})), roles=roles(now))
 
 

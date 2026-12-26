@@ -618,20 +618,23 @@ def add(contacts, people, source, today):
 
 def outcome_edit(contact, job, item, today):
     entry = dict(contact.get('roles', {}).get(job['id']) or dict(status='to_ask', on='', followed=[]))
-    action = item.get('action')
-    if action == 'status':
+    action, was = item.get('action'), entry.pop('was', None)
+    if action == 'undo' and was:
+        entry.update(was)
+    elif action == 'status':
         if item.get('status') not in referrals.statuses:
             raise ValueError('unknown status')
         entry['status'] = item['status']
         if item['status'] == 'asked':
             entry.update(on=today.isoformat(), followed=[], snoozed=None)
-    elif action == 'followed' and nudge(entry):
-        entry['followed'] = [*entry.get('followed', []), today.isoformat()]
-        entry['snoozed'] = None
-    elif action == 'snooze' and nudge(entry):
-        entry['snoozed'] = (today + timedelta(days=3)).isoformat()
+    elif action in ('followed', 'snooze') and nudge(entry):
+        entry['was'] = dict(followed=entry.get('followed', []), snoozed=entry.get('snoozed'))
+        if action == 'snooze':
+            entry['snoozed'] = (today + timedelta(days=3)).isoformat()
+        else:
+            entry.update(followed=[*entry.get('followed', []), today.isoformat()], snoozed=None)
     else:
-        raise ValueError('action must be status, followed or snooze, and a follow-up must be pending')
+        raise ValueError('action must be status, followed, snooze or undo, and a follow-up must be pending')
     entry.update(title=job['title'], company=job['company'])
     roles_ = dict(contact.get('roles', {}), **{job['id']: entry})
     states = [row['status'] for row in roles_.values()]

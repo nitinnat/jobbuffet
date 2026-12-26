@@ -8,8 +8,8 @@ import { blank, changes, describe, keyAt, lines, paragraph, plain, read, role, s
 import Field, { Hints, Issues } from './Field'
 import { Marked, Request, useStudio } from './Studio'
 import { button } from '../ui/bento'
+import { keepDraft, stored } from './unpublished'
 
-const stored = 'resume-editor-draft'
 const span = ['', 'one page', 'two pages']
 const lengths = [
   [1, 'One page'],
@@ -369,7 +369,7 @@ function Publish({ number, base, doc, copy, name, onClose, onDone, onStale }) {
             <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Publish v{number + 1}</h2>
             <p className="mt-1 text-[12.5px] text-muted">
               {copy
-                ? `It becomes the ${name} résumé. Lines you did not edit keep following the master${number ? `, and v${number} stays in Versions` : ''}.`
+                ? `${copy.posting ? 'It becomes the résumé for this role only' : `It becomes the ${name} résumé`}. Lines you did not edit keep following the master${number ? `, and v${number} stays in Versions` : ''}.`
                 : number
                   ? `It becomes the master. Targets are rebuilt from it, and v${number} stays in Versions.`
                   : 'It becomes your master résumé. Tailored copies for each role are built from it.'}
@@ -522,8 +522,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const dirty = base && doc && (!same(base.doc, doc) || settled > 0)
   useEffect(() => {
     if (!base) return
-    if (dirty) localStorage.setItem(saving, JSON.stringify({ base: base.number, original: base.doc, doc, unsure }))
-    else localStorage.removeItem(saving)
+    keepDraft(saving, dirty && { base: base.number, original: base.doc, doc, unsure })
   }, [doc, base, unsure])
 
   useEffect(() => {
@@ -791,13 +790,13 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   }
 
   function published(saved) {
-    localStorage.removeItem(saving)
+    keepDraft(saving, null)
     setPublishing(false)
     setBase({ number: saved.number, doc })
     setSettled(0)
     setNotice({
       text: copy
-        ? `Published v${saved.number}, “${saved.label}”. Previews and downloads of ${source.name} use it now.`
+        ? `Published v${saved.number}, “${saved.label}”. ${copy.posting ? 'This role’s résumé' : `Previews and downloads of ${source.name}`} use${copy.posting ? 's' : ''} it now.`
         : `Published v${saved.number}, “${saved.label}”. It is the master now.`,
       coverage: saved.coverage,
     })

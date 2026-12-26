@@ -59,7 +59,15 @@ function Clamp({ text, className }) {
   )
 }
 
-export function Timeline({ events }) {
+// what goes with an entry when it is deleted, asked before anything is
+const loses = (lead, event) => {
+  if (event.type === 'applied' && lead.sent?.some((record) => record.request === event.request)) return 'and the résumé you sent'
+  if (event.type === 'interview' && lead.interviews?.some((round) => event.request === `round-${round.id}`)) return 'and its interview'
+  return ''
+}
+
+export function Timeline({ lead, onWithdraw }) {
+  const events = lead.events ?? []
   const rows = events
     .map((event, recorded) => ({ ...event, recorded, day: event.at ? dayOf(event.at) : '' }))
     .sort((a, b) => b.day.localeCompare(a.day) || b.recorded - a.recorded)
@@ -83,6 +91,18 @@ export function Timeline({ events }) {
               Résumé you sent
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
+          )}
+          {events.length > 1 && !(event.recorded === 0 && event.type === 'saved') && (
+            <span className="mt-0.5 block text-[12px]">
+              <Confirm
+                question={`Delete this entry${loses(lead, event) && ` ${loses(lead, event)}`}?`}
+                action="Delete"
+                label={`Delete the ${labels[event.type].toLowerCase()} entry${event.at ? ` of ${short(event.at)}` : ''}`}
+                onConfirm={() => onWithdraw(lead, { entry: event.recorded, type: event.type, ...(loses(lead, event).includes('résumé') && { resume: true }) })}
+              >
+                Delete
+              </Confirm>
+            </span>
           )}
         </li>
       ))}
@@ -297,7 +317,7 @@ function Sent({ record, at }) {
   )
 }
 
-export default function LeadDrawer({ lead, due, planned, upcoming, notice, status, onClose, onMove, onRecord, onEdit, onDefer, onRound, onRemove, onUnlink, onRelink }) {
+export default function LeadDrawer({ lead, due, planned, upcoming, notice, status, onClose, onMove, onRecord, onEdit, onDefer, onRound, onWithdraw, onRemove, onUnlink, onRelink }) {
   const [editing, setEditing] = useState(false)
   const sponsored = useSponsored()
   const sponsor = lead.sponsor
@@ -373,7 +393,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
             {planned && (
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-page px-3 py-2.5">
                 <Due row={planned} />
-                <span className="min-w-0 text-[12px] text-muted">{lead.next || (planned.reply ? 'Reply to the recruiter' : `Planned for ${short(planned.due)}`)}</span>
+                <span className="min-w-0 text-[12px] text-muted">{planned.held ? `Follow up on the ${short(planned.held)} interview` : lead.next || (planned.reply ? 'Reply to the recruiter' : `Planned for ${short(planned.due)}`)}</span>
                 <span className="ml-auto flex gap-3 text-[12px]">
                   <button onClick={() => onDefer(lead, 'done', 'planned')} className={link}>
                     Done
@@ -458,7 +478,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
 
           <Section title="Timeline">
             <EventForm lead={lead} onRecord={onRecord} />
-            <Timeline events={lead.events ?? []} />
+            <Timeline lead={lead} onWithdraw={onWithdraw} />
           </Section>
 
           <div className="flex items-center justify-end px-1 pb-2 text-[12px]">

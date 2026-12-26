@@ -242,7 +242,7 @@ export default function Roles() {
   const setup = useSetup()
   const profile = useProfile()
   const [{ filters, saved }, setSearch] = useState(asked)
-  const { q: query, market, family, tier, fit, pay, research, sort, view } = filters
+  const { q: query, market, family, tier, fit, pay, research, since: newer, sort, view } = filters
   const set = (change) => setSearch((search) => ({ ...search, filters: { ...search.filters, ...change } }))
   const [naming, setNaming] = useState(null)
   const [shown, setShown] = useState(false)
@@ -273,8 +273,8 @@ export default function Roles() {
     act('pass', job)
   }
 
-  function filter({ query, city, remote, family }) {
-    setSearch({ saved: null, filters: { ...defaults, sort, q: query ?? '', market: city ?? (remote && markets.includes('Remote') ? 'Remote' : null), family } })
+  function filter({ query, city, remote, family, pay }) {
+    setSearch({ saved: null, filters: { ...defaults, sort, q: query ?? '', market: city ?? (remote && markets.includes('Remote') ? 'Remote' : null), family, pay } })
   }
 
   // #find?market=…&family=…&q=… opens the list filtered, as Insights and Today link it
@@ -356,7 +356,7 @@ export default function Roles() {
   const read = jobs.some((job) => job.judge)
   const researched = jobs.some((job) => job.research) || Boolean(feed.data?.leftOut)
   const leftOut = research ? (feed.data?.leftOut ?? []).filter((row) => says(row, query)) : []
-  const narrowed = Boolean(query.trim() || market || family || tier || fit || pay || research)
+  const narrowed = Boolean(query.trim() || market || family || tier || fit || pay || research || newer)
   const picked = [market, tier, fit, pay, research].filter(Boolean).length
   const counts = useMemo(() => new Map(feed.data && profile ? searches?.map((search) => [search.id, countNew(feed.data, search, markets, statusOf)]) : []), [feed.data, profile, searches, markets, done])
   // opening a search is looking at it: its roles stay marked here, and later scans count from this one
@@ -371,7 +371,7 @@ export default function Roles() {
     chip?.parentElement.scrollTo({ left: chip.offsetLeft - chip.parentElement.offsetLeft - 8 })
   }, [current?.id, counts])
   const now = { filters: pack(filters), seen: feed.data?.checked ?? null }
-  const savable = feed.data && searches && ['open', 'lead'].includes(view) && (narrowed || view === 'lead')
+  const savable = feed.data && searches && !newer && ['open', 'lead'].includes(view) && (narrowed || view === 'lead')
   const suggested = [query.trim(), market, family, view === 'lead' && views.lead[0], tier && `${tierChips[tier]} sponsor`, fit && `${fits[fit]} fit`, pay && `$${pay}K+`, research && 'Found by research']
     .filter(Boolean)
     .join(' · ')
@@ -561,6 +561,7 @@ export default function Roles() {
             <>
               {plural(folded.length, 'role')}
               {narrowed ? ' match' : ''}
+              {newer && `, new since ${short(newer)}`}
               {added > 0 && ` · ${number(added)} new`}
               {family ? ` in the ${family} family` : ''}
               {hidden > 0 && ` · ${number(hidden)} similar grouped`}
@@ -617,7 +618,7 @@ export default function Roles() {
                 job={job}
                 member={member}
                 status={statusOf(job)}
-                fresh={current ? isNew(job) : fresh(job)}
+                fresh={current ? isNew(job) : Boolean(newer) || fresh(job)}
                 reason={job.id in notes ? notes[job.id] : job.reason}
                 expanded={Boolean(open[job.id])}
                 on={on}

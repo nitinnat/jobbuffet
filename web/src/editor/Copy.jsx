@@ -2,10 +2,12 @@ import { useState } from 'react'
 import Modal, { Close, quiet } from '../Modal'
 import Versions from '../Versions'
 import Editor from './Editor'
+import { useUnpublished } from './unpublished'
 
 // the tailoring panel's own copy of the résumé for one posting, edited over the target it was made for
-export default function Copy({ id, kit, company, onSaved }) {
-  const [open, setOpen] = useState(false)
+export default function Copy({ id, kit, company, onSaved, start = false }) {
+  const [open, setOpen] = useState(start)
+  const unpublished = useUnpublished(id) === kit.target
   const [stamp, setStamp] = useState(0)
   const { number, conflicts } = kit.edits
   const copy = { target: kit.target, posting: id }
@@ -25,8 +27,9 @@ export default function Copy({ id, kit, company, onSaved }) {
           'Reword, reorder or drop lines for this role only. The target stays as it is.'
         )}
       </p>
+      {unpublished && <p role="alert" className="basis-full text-[12.5px] font-medium text-amber-900">Your latest edits aren’t published, so this résumé is without them.</p>}
       <button onClick={() => setOpen(true)} className={`${quiet} bg-white px-3 py-1.5 text-[12px] shadow-card`}>
-        {number ? 'Edit copy' : 'Edit for this role'}
+        {unpublished ? 'Review and publish' : number ? 'Edit copy' : 'Edit for this role'}
       </button>
       {open && (
         <Modal

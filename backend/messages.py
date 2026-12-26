@@ -151,6 +151,48 @@ hiring = re.compile(r"\b(?:roles?|positions?|interview\w*|applications?|applied|
 common = re.compile(r"\b(?:the|and|you|your|to|is|for|we|a|of|i|with|in|that|it|this)\b", re.I)
 moved = re.compile(r"reschedul|\b(?:mov(?:e|ing)(?! (?:forward|ahead|on\b|you))|push|shift|postpone|change)\b[^.!?]{0,60}\b(?:interview|call|meeting|onsite|on-site|round|screen|to)\b|\bcan we (?:do|move|make it|push|shift|switch|try)\b|\binstead\b|\b(?:push|mov|shift|postpon)\w*\b[^.!?]{0,30}\b(?:our|the|your) (?:\w+ )?(?:call|chat|meeting|conversation|interview)|(?:an? ?)?\b(?:other|different|new) (?:date|day|time|slot)", re.I)
 dropped = re.compile(r"\bcancel", re.I)
+# what a message asks the person to do, looked for in one sentence at a time: a confirmation that asks for anything is never only that
+passive = r"(?:allow|note|be (?:patient|aware|advised|assured)|bear|do not|don't|know that|disregard|ignore|feel free|contact|see|visit|remember|keep in mind|expect|accept|understand|check (?:back|out)|consider (?:the|following)|refer|excuse|join us|follow us)"
+task = (r"(?:complet|submit|upload|send|sign|fill|return|record|provid|answer|repl(?:y|ies)|confirm|verif|choos|pick|select|book|schedul|start|begin|take|finish|solv|attach|share|let us know"
+        r"|tell|click|log ?in|register|hand (?:it )?in|do (?:it|this|the)|prepar|writ|bring|giv|work through|visit the|use (?:it|the|this)|review and|update|add|enter|read and|pass)")
+errand = re.compile(
+    rf"\b(?:please|kindly|pls|plz)\b,? (?:also )?(?!{passive}\b)\w+"
+    rf"|^(?:\W|\d+[.)]|step \d+\W|(?:then|next|now|first|and|also)\b,?)*\s*{task}\w*\b(?=.* (?:by|before|until|within|here|below|link|your|the|it|this|a|an)\b|.*:)"
+    r"|\b(?:action|response|reply|input|answer|information) (?:is )?(?:required|needed|requested)\b|\bnext steps? for you\b"
+    rf"|\byou(?:'ll|'d| will| must| should| now| still| first| also)* (?:need to|have to|must|are (?:now |also |kindly )?(?:required|asked|requested|invited|expected) to|are to|should {task})"
+    r"|\byou have (?:until|till|(?:\d+|one|two|three|four|five|six|seven|ten|a) (?:\w+ )?(?:hours?|days?|weeks?))\b"
+    rf"|\b(?:we|i)(?:'d| would|'ll| will)? (?:ask|require|request|need|like|love|want|invite)\w*\b(?: (?!{no}\b)\w+){{0,3}}? (?:you|your|a|to (?:know|see|have|get))\b(?! (?:for|again))"
+    r"|\b(?:is|are|was) (?:still )?(?:missing|incomplete|not complete|required|needed|due|waiting|pending your)\b(?! (?:to|for) (?:our|us|be))"
+    r"|\byour (?:next step|task|turn)\b|\b(?:the |your )?(?:next|first) (?:up|step|stage|thing)s? (?:is|for you is|:)|^next(?: up)?\W+(?:is )?(?:an?|the|your)\b"
+    rf"|\b(?:deadline|due)\b[^.!?]{{0,25}}\d|\b(?:due|deadline)\b[^.!?]{{0,20}}\b{someday}|\b(?:expires?|closes|good for|valid (?:for|until))\b", re.I)
+# what else may be asking: a question, a link, a demand, something missing, a date to meet, or a sentence that opens with a verb
+opener = (r"(?:thank\w*|if|once|while|when|as|we|our|your?|you|a|an|the|this|that|these|those|it|there|in|on|at|for|from|to|with|by|of|and|but|so|or|i|my|he|she|they|their|his|her|all|any|each|every\w*|both|some|most"
+          r"|due|after|before|during|until|since|because|although|also|best|kind|warm|good|great|hi|hey|hello|dear|no|not|yes|regards|sincerely|cheers|congratulations|welcome|here|what|who|how|why|where|which|over|about|between|given|based|should|unfortunately|wishing|looking|received|submitted|applied|sent|reviewed|only)")
+hint = re.compile(
+    r"\?|https?://|\b(?:must|mandatory|obligat\w+|compulsory|needs?|requires?|required|requested|attached|enclosed|missing|blank|incomplete|unreadable|pending|awaiting|(?:could|can)(?: not|n't)|cannot|unable to|has to|have to|self-serve|is ready|serves? as|deadline)\b"
+    rf"|\b(?:by|before|until|till|within|no later than)\b[^.!?]{{0,25}}(?:\d|\b(?:{someday}|(?:{weekdays}|midnight|noon|tonight)\b))"
+    r"|\b(?:let|tell|send|give|mail|email|call|text|write|show|reply) (?:me|us|back|to us|to me)\b|\b(?:mind|care to|be sure to|make sure|don't forget|remember to)\b"
+    r"|\b(?:once|until|unless|after|as soon as) (?:you|we (?:have|get|receive|see) (?:your|the|them|it|that|these|this))(?:'ve| have)?\b"
+    rf"|(?:^(?!{opener}\b)[a-z]+|[,:;] (?!{opener}\b)(?-i:[a-z]+)) (?:out |in |up |over )?(?:your|their|the|a|an|us|it|me|any|this|these|that|those|at|to)\b", re.I)
+# what a confirmation says besides: what they do next, thanks, where to read more
+harmless = re.compile(
+    r"^(?:what(?:'s| is| happens| comes) (?:happens |comes )?next|what now|what to expect)\b|\b(?:want|curious|like) to (?:know|learn|read|see|hear) more\b"
+    r"|\b(?:learn more|in the meantime|meanwhile|(?:unable|not able) to (?:respond|reply|provide|give|contact)|(?:similar|other|more) jobs|status|blog|careers? (?:page|site)|linkedin|instagram|glassdoor|open positions|other (?:roles|positions|openings)|talent (?:community|network)|job alerts?|privacy)\b"
+    r"|^(?:thank\w*|we appreciate) (?:you )?(?:again )?(?:so much |very much )?(?:for|your)\b(?![^.!?]*(?:[,:;-] |\band (?:please|now)\b))"
+    r"|\b(?:we|it|they)(?:'ll| will| are|'re| expect| aim| try| hope)?(?: \w+)? (?:need|require|take)s? (?:a|some|up to|about|\d|more|one|two) (?:\w+ )?(?:time|days?|weeks?|while|moment)"
+    r"|^(?:we|they|(?:our|the|a|your|someone|one)\b(?: \w+){0,4}? (?:team|recruiters?|managers?|department|staff|engineers?|board|committee|us))\b(?: also| now| then)?(?:'ll| will| would| are|'re| have|'ve| expect to| aim to| hope to)?(?: \w+ly| now| be| also| soon)? "
+    r"(?:read|review|look|consider|go|process|assess|check|contact|reach|get back|respond|reply|let you know|update|notify|call|inform|received?|got|begin|start|finish|cannot (?:give|provide|share|offer|reply|respond)|in touch)\w*\b(?![^.!?]*\b(?:needs?|once you|until you|but|missing)\b)"
+    r"|^please (?:note|be aware|allow|do not|bear)\b(?![^.!?]*\b(?:must|need|required|until|by (?:\w+day|the|\d))\b)"
+    r"|^you(?:'ll| will| should)? (?:hear|be (?:contacted|notified|informed|updated)|receive an? (?:update|response|reply|answer|decision))\b|\byou (?:can|may) (?:also |always )?(?:view|track|check|see|follow|edit|update|withdraw|apply|find|read|visit|log|sign|contact|reach)", re.I)
+offered_help = re.compile(r"\b(?:any|have|with|for|further|more) (?:\w+ )?(?:questions?|concerns|queries|help|accommodations?)\b|\bquestions\?", re.I)
+idle = re.compile(rf"\bno need\b|\bgive us (?:a|some|up to|about|\d)|^(?:the |this )?(?:position|role|posting|job|vacancy) (?:closes|will close|remains|stays|is open)\b|\bno(?:thing| (?:further |other )?(?:action|response|reply|input))\b|\b{no}(?: \w+){{0,2}} (?:need to|have to|required)\b", re.I)
+perhaps = re.compile(r"\b(?:(?:we|it|there|test|assessment|challenge|exercise|process|step|stage|team|recruiter|manager)(?: also)? (?:may|might|could)\b(?! not|n't)|you (?:may|might|could) (?:also )?(?:be|receive|get|hear)"
+                     r"|(?:some|selected|shortlisted|successful|qualified|chosen) (?:\w+ )?(?:candidates|applicants|people)|(?:candidates|applicants|those) (?:who|that|selected)|later (?:stage|on|in)|later\.?$|if (?:you(?:'re| are)? (?:shortlisted|selected|chosen|successful|a (?:\w+ )?(?:fit|match))|your (?:background|profile|application|experience|skills)|the team|we (?:think|feel|decide|see|like)|there is|it looks))", re.I)
+handed = re.compile(rf"^we(?:'ve| have) (?:got |received )?your\b[^.!?,;]*\byour {test}|\b{test}\b[^.!?,;]{{0,20}}\b(?:you(?:'ve| have)? (?:\w+ )?(?:submitted|sent|completed|took|finished|did|returned)|(?:was|has been) received)\b", re.I)
+trial = re.compile(rf"{test}|\b(?:tests?|quiz(?:zes)?|puzzles?|exercises?|challenges?|assessments?|(?:writing|work|code) sample|coding|programming)\b", re.I)
+gathering = re.compile(rf"\b{meeting}\b|\b(?:a|the|your) (?:quick |short |video |phone |intro\w* )*(?:call|chat) with\b", re.I)
+bookable = re.compile(rf"\?|\b(?:book|pick|choose|select|schedule|slot|calendar)\b|\b{someday}\b", re.I)
+notice = re.compile(r"\b(?:security|verification|one[- ]time|confirmation) code\b|job alert|new (?:\w+ )?jobs?\b", re.I)
 robot = re.compile(r"no-?reply|do-?not-?reply|notifications?@|alerts?@|mailer", re.I)
 
 
@@ -182,10 +224,29 @@ def counts(kind, line, match):
     if kind == 'offer':
         return not usual.search(line) and not re.search(rf"{no}(?: \w+){{0,4}}\s*$", before, re.I)
     if kind == 'assessment':
-        return not usual.search(line) and not done.search(before + match[0].split()[0]) and not done.search(before)
+        return not perhaps.search(line) and not handed.search(line) and not usual.search(line) and not done.search(before + match[0].split()[0]) and not done.search(before)
     if kind == 'interview':
-        return not re.search(r'\b(?:only|those|people|applicants)\b[^.]*$', before, re.I) and not usual.search(line) and not done.search(before) and not re.search(rf"{no}(?: \w+){{0,4}}\s*$", before, re.I)
+        return not (idle.search(line) and condition.search(line)) and not re.search(r'\b(?:only|those|people|applicants)\b[^.]*$', before, re.I) and not usual.search(line) and not done.search(before) and not re.search(rf"{no}(?: \w+){{0,4}}\s*$", before, re.I)
     return True
+
+
+def english(text):
+    return len(common.findall(text)) >= len(text.split()) / 12
+
+
+def requests(text):
+    """The sentences that may ask the person to do something now, not if, when or perhaps later. A confirmation is hidden, so
+    whatever is not known to be harmless counts."""
+    found = []
+    for line in sentences(text):
+        if perhaps.search(line) or idle.search(line) or offered_help.search(line) or usual.search(line):
+            continue
+        asked = next((match for match in errand.finditer(line) if not condition.search(line[:match.start()])), None)
+        hinted = not harmless.search(line) and next((match for match in [*hint.finditer(line), *trial.finditer(line), *gathering.finditer(line)]
+                                                     if not condition.search(line[:match.start()])), None)
+        if (asked or hinted) and not handed.search(line):
+            found.append(line)
+    return found
 
 
 def classify(text, subject='', sender='', pitched=False):
@@ -221,6 +282,15 @@ def classify(text, subject='', sender='', pitched=False):
         return result('assessment')
     if 'interview' in clear:
         return result('interview') if context or level['pitch'] < strong else result(None, 'interview', 'pitch')
+    wanted = requests(text) if level['confirmation'] == strong and not level['rejection'] else []
+    if wanted and not notice.search(text):
+        for kind, sign in (('assessment', trial), ('interview', gathering)):
+            if line := next((line for line in wanted if sign.search(line) and counts(kind, line, sign.search(line))
+                             and (kind == 'assessment' or bookable.search(line))), None):
+                found[kind] = (strong, line)
+                return result(kind)
+        found['reply'] = (strong, wanted[0])
+        return result(None, 'reply')
     if level['other'] == strong:
         return result('other')
     asked = any(times.search(part) for part in sentences(text))
@@ -238,9 +308,8 @@ def classify(text, subject='', sender='', pitched=False):
         return result('pitch')
     if answering and not any(level.values()) and not hiring.search(text) and not robot.search(sender) and re.search(r"\?|\bthank|\bI(?:'ll| will)\b", text, re.I):
         return result('reply')
-    english = len(common.findall(text)) >= len(text.split()) / 12
     # a question or a date may be about a job after all, and a message filed as other is never looked at again
-    return result(None) if any(level.values()) or context or not english or hiring.search(text) or '?' in text or dates.search(subject + '\n' + text) else result('other')
+    return result(None) if any(level.values()) or context or not english(text) or hiring.search(text) or '?' in text or dates.search(subject + '\n' + text) else result('other')
 
 
 # dates and times

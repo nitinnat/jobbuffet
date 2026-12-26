@@ -1,6 +1,6 @@
 --------------------------------- MODULE Pipeline ---------------------------------
 (* One lead through the pipeline (pipeline.py): its stage, derived by replaying its event history, the follow-up
-   reminders, "I applied" and its undo. Line numbers are those of this branch; Fixed = FALSE models main before it
+   reminders, "I applied" and its undo, the actions of Your move and theirs, and deleting a wrong entry. Line numbers are those of this branch; Fixed = FALSE models main before it
    (3328cd5): replay's `applied` always moving the stage to Applied, and record() dropping followUp on every `saved`
    or `applied` event.
    Abstractions: every event is dated the same day, so replay's day order is the recorded order, every application
@@ -10,7 +10,9 @@
    uploaded to an application form (lead['uploaded']), which no event names. *)
 EXTENDS Naturals, Sequences
 
-CONSTANTS Requests, MaxEvents, Fixed
+CONSTANTS Requests, MaxEvents, Fixed,
+    Edits       \* whether Your move's undo and deleted entries are drawn; Pipeline.edits.cfg checks them, without `snap` and over
+                \* one request, to stay small
 
 None == "none"
 Stages == {"Saved", "Recruiter", "Applied", "Interview", "Offer", "Closed"}
@@ -61,17 +63,22 @@ VARIABLES
     sent,       \* requests whose résumé copy is kept in lead['sent']
     stage,      \* lead['stage'] as stored
     last,       \* the last action, for the properties
-    snap        \* what the lead showed before the last "I applied"
+    snap,       \* what the lead showed before the last "I applied"
+    was         \* lead['last']['was']: the followUp a Your move action found, which its undo puts back; the next write drops it. Here
+                \* with what the lead showed then
 
-vars == <<exists, events, followUp, sent, stage, last, snap>>
+vars == <<exists, events, followUp, sent, stage, last, snap, was>>
 
 Obs == [exists |-> exists, events |-> events, sent |-> sent, stage |-> stage, reminder |-> Reminder(events, followUp)]
 Gone == exists' = FALSE /\ events' = <<>> /\ followUp' = NoFollowUp /\ sent' = {} /\ stage' = "Saved"
+
+NoWas == [followUp |-> NoFollowUp, obs |-> None]
 
 Init ==
     /\ exists = FALSE /\ events = <<>> /\ followUp = NoFollowUp /\ sent = {} /\ stage = "Saved"
     /\ last = [act |-> "none", kind |-> None, req |-> None, fresh |-> FALSE]
     /\ snap = Obs
+    /\ was = NoWas
 
 Event(k, s, r) == [kind |-> k, stage |-> s, req |-> r]
 
@@ -93,19 +100,19 @@ Create(s) ==
     /\ LET es == IF s = "Saved" THEN <<Event("saved", None, None)>>
                  ELSE <<Event("saved", None, None), Event(EventOf(s), s, None)>> IN
          events' = es /\ stage' = Replay(es).stage
-    /\ Did("create", s, None) /\ UNCHANGED snap
+    /\ Did("create", s, None) /\ UNCHANGED snap /\ was' = NoWas
 
 \* POST /leads/<id>/event: pipeline.post (467-523), record at 505
 AddEvent(k) ==
     /\ exists /\ Len(events) < MaxEvents
     /\ Record(events, k, None, None)
-    /\ Did("event", k, None) /\ UNCHANGED <<exists, sent, snap>>
+    /\ Did("event", k, None) /\ UNCHANGED <<exists, sent, snap>> /\ was' = NoWas
 
 \* POST /leads with a new stage: pipeline.edited, 245-246
 SetStage(s) ==
     /\ exists /\ Len(events) < MaxEvents /\ s # Replay(events).stage
     /\ Record(events, EventOf(s), s, None)
-    /\ Did("stage", s, None) /\ UNCHANGED <<exists, sent, snap>>
+    /\ Did("stage", s, None) /\ UNCHANGED <<exists, sent, snap>> /\ was' = NoWas
 
 \* POST /leads/<id>/apply: pipeline.post 483-484 (a retried request changes nothing) and pipeline.apply (430-447),
 \* which creates the lead with a `saved` event when needed and keeps the résumé sent when one is named:
@@ -113,8 +120,8 @@ SetStage(s) ==
 Apply(r) ==
     /\ Len(events) + 2 <= MaxEvents
     /\ IF exists /\ \E i \in 1..Len(events) : events[i].req = r
-         THEN Did("retry", "applied", r) /\ UNCHANGED <<exists, events, followUp, sent, stage, snap>>
-         ELSE /\ snap' = Obs
+         THEN Did("retry", "applied", r) /\ UNCHANGED <<exists, events, followUp, sent, stage, snap>> /\ was' = NoWas
+         ELSE /\ snap' = (IF Edits THEN snap ELSE Obs) /\ was' = NoWas
               /\ last' = [act |-> "apply", kind |-> "applied", req |-> r, fresh |-> TRUE]
               /\ exists' = TRUE
               /\ \E keep \in BOOLEAN : sent' = (IF exists THEN sent ELSE {}) \cup (IF keep THEN {r} ELSE {})
@@ -129,10 +136,10 @@ Apply(r) ==
 Message(r, k) ==
     /\ exists /\ Len(events) < MaxEvents
     /\ ~\E i \in 1..Len(events) : events[i].req = r
-    /\ snap' = Obs
+    /\ snap' = (IF Edits THEN snap ELSE Obs)
     /\ last' = [act |-> "apply", kind |-> k, req |-> r, fresh |-> TRUE]
     /\ Record(events, k, None, r)
-    /\ UNCHANGED <<exists, sent>>
+    /\ UNCHANGED <<exists, sent>> /\ was' = NoWas
 
 \* POST /leads/<id>/undo: pipeline.undo (450-463) withdraws that request's events and résumé copies, and deletes the
 \* lead when the request created it
@@ -145,16 +152,41 @@ Undo(r) ==
            ELSE /\ events' = kept /\ sent' = sent \ {r} /\ stage' = Replay(kept).stage
                 /\ UNCHANGED <<exists, followUp>>
     /\ last' = [act |-> "undo", kind |-> None, req |-> r, fresh |-> last.act = "apply" /\ last.req = r /\ last.fresh]
-    /\ UNCHANGED snap
+    /\ UNCHANGED snap /\ was' = NoWas
 
-\* POST /leads/<id>/followup: pipeline.defer (292-303)
+\* POST /leads/<id>/followup: pipeline.defer. From Your move it carries a request, and pipeline.post keeps what it found
 Defer(action) ==
     /\ exists
+    /\ was' = IF Edits THEN [followUp |-> followUp, obs |-> Obs] ELSE NoWas
     /\ LET due == Reminder(events, followUp) IN
          /\ due.n > 0
          /\ followUp' = IF action = "dismiss" THEN [dismissed |-> followUp.dismissed + 1, snoozed |-> 0]
                         ELSE [followUp EXCEPT !.snoozed = due.n]
-    /\ Did(action, None, None) /\ UNCHANGED <<exists, events, sent, stage, snap>>
+    /\ Did("list", None, None) /\ UNCHANGED <<exists, events, sent, stage, snap>>
+
+\* POST /leads/<id>/event with a request: "Mark followed up" and "Mark ghosted" (which replays as `rejected`) in Your move
+ListEvent(k) ==
+    /\ exists /\ Len(events) < MaxEvents
+    /\ was' = [followUp |-> followUp, obs |-> Obs]
+    /\ Record(events, k, None, "list")
+    /\ Did("list", k, "list") /\ UNCHANGED <<exists, sent, snap>>
+
+\* its undo, which the version refuses once anything else changed the lead: the event it recorded goes and what it found returns
+ListUndo ==
+    /\ exists /\ last.act = "list"
+    /\ LET kept == IF last.kind = None THEN events ELSE SubSeq(events, 1, Len(events) - 1) IN
+         events' = kept /\ stage' = Replay(kept).stage
+    /\ followUp' = was.followUp
+    /\ Did("listundo", None, None) /\ UNCHANGED <<exists, sent, snap>> /\ was' = NoWas
+
+\* POST /leads/<id>/withdraw: pipeline.withdraw deletes one entry other than the first, with the résumé kept for it. The round
+\* an entry scheduled goes too, and is left out here
+Withdraw(i) ==
+    /\ exists /\ i \in 2..Len(events)
+    /\ LET kept == SubSeq(events, 1, i - 1) \o SubSeq(events, i + 1, Len(events)) IN
+         events' = kept /\ stage' = Replay(kept).stage
+    /\ sent' = IF events[i].kind = "applied" THEN sent \ {events[i].req} ELSE sent
+    /\ Did("withdraw", None, None) /\ UNCHANGED <<exists, followUp, snap>> /\ was' = NoWas
 
 \* POST /leads/<id>/interview: pipeline.interview (376-402). Adding a round before Interview records an `interview`
 \* event tagged with the round (398-401); deleting the round withdraws it (387-390)
@@ -162,14 +194,14 @@ AddRound ==
     /\ exists /\ Len(events) < MaxEvents /\ Replay(events).stage \in {"Saved", "Recruiter", "Applied"}
     /\ ~\E i \in 1..Len(events) : events[i].req = "round"
     /\ Record(events, "interview", None, "round")
-    /\ Did("event", "interview", "round") /\ UNCHANGED <<exists, sent, snap>>
+    /\ Did("event", "interview", "round") /\ UNCHANGED <<exists, sent, snap>> /\ was' = NoWas
 DeleteRound ==
     /\ exists /\ \E i \in 1..Len(events) : events[i].req = "round"
     /\ LET kept == SelectSeq(events, LAMBDA e : e.req # "round") IN events' = kept /\ stage' = Replay(kept).stage
-    /\ Did("round", None, None) /\ UNCHANGED <<exists, followUp, sent, snap>>
+    /\ Did("round", None, None) /\ UNCHANGED <<exists, followUp, sent, snap>> /\ was' = NoWas
 
 \* POST /leads with deleted: server.py:497-502
-Delete == exists /\ Gone /\ Did("delete", None, None) /\ UNCHANGED snap
+Delete == exists /\ Gone /\ Did("delete", None, None) /\ UNCHANGED snap /\ was' = NoWas
 
 Next ==
     \/ \E s \in Stages : Create(s) \/ SetStage(s)
@@ -177,6 +209,9 @@ Next ==
     \/ \E r \in Requests : Apply(r) \/ Undo(r)
     \/ \E r \in Requests, k \in {"rejected", "offer", "recruiter_reply", "inbound"} : Message(r, k)
     \/ \E action \in {"dismiss", "snooze"} : Defer(action)
+    \/ Edits /\ (\/ \E k \in {"follow_up_sent", "rejected"} : ListEvent(k)
+                 \/ ListUndo
+                 \/ \E i \in 2..MaxEvents : Withdraw(i))
     \/ AddRound \/ DeleteRound \/ Delete
 
 Spec == Init /\ [][Next]_vars
@@ -185,7 +220,9 @@ Spec == Init /\ [][Next]_vars
 \* the stored stage is always the one the history replays to
 StageDerived == exists => stage = Replay(events).stage
 
-\* undoing "I applied" straight after it leaves the lead as it was: history, résumé copies, stage and reminders
+\* undoing "I applied" or an action of Your move straight after it leaves the lead as it was: history, résumé copies, stage and
+\* reminders. A résumé copy is never kept without the application it was sent with
+SentKept == \A r \in sent : \E i \in 1..Len(events) : events[i].kind = "applied" /\ events[i].req = r
 UndoExact == last.act = "undo" /\ last.fresh => Obs = snap
 
 \* the funnel: an event moves the lead only as the product defines; `saved`, a closing event, a reapplication after
@@ -204,4 +241,5 @@ LegalStep ==
     /\ exists /\ exists' /\ last'.act \in {"event", "apply"} => stage' \in Allowed(last'.kind, stage)
     /\ exists' /\ last'.act \in {"create", "stage"} => stage' = last'.kind
 LegalTransitions == [][LegalStep]_vars
+ListUndoExact == [][last'.act = "listundo" => Obs' = was.obs]_vars
 =============================================================================

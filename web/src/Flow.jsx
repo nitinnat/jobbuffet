@@ -57,7 +57,8 @@ export default function Flow({ metrics, className = '' }) {
             {[
               ['Saved', recent.added, 'bg-ink'],
               ['Applied', recent.applied, 'bg-progress ring-1 ring-ink/20'],
-              ...outcomes.map(([name, count, , dot]) => [name, count, dot]),
+              ...(recent.interview + recent.replied ? [['Replied', recent.interview + recent.replied, 'bg-people']] : []),
+              ...outcomes.filter(([name]) => name !== 'Replied').map(([name, count, , dot]) => [name, count, dot]),
             ].map(([name, count, dot]) => (
               <li key={name} className="flex items-center gap-1.5">
                 <i className={`size-2.5 rounded-full ${dot}`} />

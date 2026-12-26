@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from unittest import mock
 
+import asking_samples as asking
 import message_samples as samples
 import messages
 import pipeline
@@ -48,6 +49,22 @@ class Samples(test_triage.Store):
         found = [(want, triage.read(text, sender, subject, NOW, now=NOW)['kind']) for want, sender, subject, text in samples.unseen]
         self.assertEqual([pair for pair in found if pair[1] and pair[0] != pair[1]], [])
         self.assertGreaterEqual(sum(want == kind for want, kind in found), 28)
+
+    def test_a_confirmation_that_asks_for_something_is_never_only_that(self):
+        rows = asking.asking + asking.later + asking.last
+        unsure = 0
+        for want, subject, text in rows:
+            kind = triage.read(text, 'Hiring <no-reply@greenhouse.example>', subject, NOW, now=NOW)['kind']
+            self.assertIn(kind, (None, 'reply') if want == 'ask' else (None, want), text)
+            unsure += kind is None and want != 'ask'
+        self.assertGreaterEqual(len(rows), 110)
+        self.assertLessEqual(unsure, 12)
+
+    def test_a_model_cannot_hide_a_request_either(self):
+        text = 'Thank you for applying. Please send us two references by Friday.'
+        with mock.patch.object(triage.llm, 'usable', return_value=True), \
+                mock.patch.object(triage.llm, 'ask', return_value=dict(data=dict(kind='confirmation'))):
+            self.assertIsNone(triage.read(text, now=NOW)['kind'])
 
     def test_an_allowed_model_settles_only_what_the_rules_cannot(self):
         text = 'Hi Alex, quick update: the role has been put on hold because of budget changes, so we have to stop the process here.'
@@ -158,6 +175,40 @@ class Reading(test_triage.Store):
 
     def undone(self, lead, request='r1'):
         return pipeline.post(f"/leads/{lead['id']}/undo", dict(requestId=request, version=lead['version']), NOW)
+
+
+class SameRound(Reading):
+    INVITE = "Hi Ada, your technical interview for Senior Software Engineer, Search at Contoso is confirmed for Tuesday, January 5 at 2pm ET."
+
+    def confirmed(self, text, **more):
+        return self.read(text, 'Dana <dana@contoso.example>', 'Contoso interview', **more)
+
+    def test_a_second_message_about_a_round_updates_it(self):
+        first = self.confirmed(self.INVITE)
+        self.assertEqual((first['action']['roundId'], first['action']['rounds']), ('', []))
+        self.act(first, self.INVITE)
+        held = self.lead('contoso-1')['interviews'][0]
+        for text, at in (('Hi Ada, a reminder of your interview at Contoso for Senior Software Engineer, Search on January 5 at 11am PT. Join: https://meet.google.com/abc-defg-hij', held['at']),
+                         ('Hi Ada, your technical interview for Senior Software Engineer, Search at Contoso is on January 6 at 2pm ET.', '2027-01-06')):
+            again = self.confirmed(text)
+            self.assertEqual((again['action']['change'], again['action']['roundId'], again['action']['round']), ('new', held['id'], 'technical'), text)
+            self.act(again, text, request=text[-9:])
+            rounds = self.lead('contoso-1')['interviews']
+            self.assertEqual((len(rounds), rounds[0]['at'].startswith(at), rounds[0]['id']), (1, True, held['id']))
+        self.assertIn('meet.google.com', rounds[0]['notes'])
+
+    def test_another_round_is_not_the_same_one(self):
+        self.act(self.confirmed(self.INVITE), self.INVITE)
+        for text in ('Hi Ada, your system design interview for Senior Software Engineer, Search at Contoso is on January 5 at 4pm ET.',
+                     'Hi Ada, your technical interview for Senior Software Engineer, Search at Contoso is on January 19 at 2pm ET.'):
+            self.assertEqual(self.confirmed(text)['action']['roundId'], '', text)
+
+    def test_deleting_the_entry_takes_what_the_message_set(self):
+        text = 'Hi Ada, please complete the coding assessment for Senior Software Engineer, Search at Contoso by December 20.'
+        lead, _ = self.act(self.confirmed(text), text)
+        self.assertEqual((lead['due'], lead['next']), ('2026-12-20', 'Complete the assessment'))
+        found, status = pipeline.post('/leads/contoso-1/withdraw', dict(entry=len(lead['events']) - 1, type=lead['events'][-1]['type'], version=lead['version']), NOW)
+        self.assertEqual((status, found.get('due'), found.get('next')), (200, None, None))
 
 
 class Match(Reading):

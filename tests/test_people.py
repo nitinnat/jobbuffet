@@ -201,6 +201,13 @@ class Routes(test_prep.Server):
         self.assertEqual((row['kind'], row['lead'], row['person'], row['reminder']),
                          ('referral', dict(id='i1', company='Initech', title=JOB['title']), dict(id=theo, name='Theo Marsh'), 1))
         with mock.patch.object(people.pipeline, 'local', lambda now: (today + timedelta(days=8)).date()):
+            for action in ('followed', 'snooze'):
+                self.request('/people/outcome/i1', dict(contact=theo, action=action, version=page['version']))
+                undone = self.request('/people/outcome/i1', dict(contact=theo, action='undo', version=page['version'] + 1))[1]
+                self.assertEqual({name: undone['people'][0]['outcome'].get(name) for name in ('followed', 'on', 'status')},
+                                 {name: page['people'][0]['outcome'].get(name) for name in ('followed', 'on', 'status')})
+                self.assertEqual(self.request('/people/outcome/i1', dict(contact=theo, action='undo', version=undone['version']))[0], 422)
+                page = undone
             page = self.request('/people/outcome/i1', dict(contact=theo, action='followed', version=page['version']))[1]
             self.assertEqual(page['people'][0]['outcome']['followed'], [(today + timedelta(days=8)).date().isoformat()])
         self.assertEqual(people.followups(today + timedelta(days=14))['due'], [])

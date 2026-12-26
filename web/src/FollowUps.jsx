@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { post } from './api'
 import { moment, unlogged, upcoming } from './Interviews'
 import { kinds } from './MessageStep'
@@ -54,22 +54,59 @@ const until = (iso) => (days(iso) < 0 ? `${count(-days(iso))} overdue` : days(is
 
 // what waits on the user, most pressing first: each move's order, whether it is due now, and how it reads
 const pressing = ['interview', 'offer', 'assessment', 'reply', 'rejection']
+const soon = 3
+// the step triage.act sets for an assessment, whose date is a deadline and no day to follow up on
+const assessment = 'Complete the assessment'
+const near = (day) => Boolean(day) && days(day) <= soon
 const senderOf = (item) => item.sender.replace(/\s*<.*/, '').replaceAll('"', '') || item.sender.replace(/[<>]/g, '')
 
-function moves(due, leads, mail) {
+function moves({ due = [], upcoming: later = [] } = {}, leads, mail) {
   const offers = (leads ?? []).filter((lead) => lead.stage === 'Offer')
+  const tests = later.filter((item) => item.kind === 'planned' && item.lead.next === assessment && near(item.due))
   return [
     ...upcoming(leads)
       .filter(({ round }) => days(round.at) <= 7)
       .map(({ lead, round }) => ({ key: round.id, order: days(round.at) <= 1 ? 0 : 4, day: round.at, now: days(round.at) === 0, kind: 'interview', lead, round })),
-    ...due
+    ...[...due, ...tests]
       .filter((item) => !(item.kind === 'planned' && offers.some((lead) => lead.id === item.lead.id)))
-      .map((item) => ({ key: `${item.lead.id}-${item.kind}-${item.person?.id}`, order: item.reply ? 1 : item.kind === 'planned' ? 3 : 6, day: item.due, now: true, kind: 'due', lead: item.lead, item })),
-    ...offers.map((lead) => ({ key: `${lead.id}-offer`, order: 2, day: lead.due || '9999', now: Boolean(lead.due) && days(lead.due) <= 0, kind: 'offer', lead })),
-    ...mail.map((item) => ({ key: `mail-${item.id}`, order: pressing.includes(item.kind) ? 1.5 : 5.5, day: item.received, now: false, kind: 'mail', item })),
+      .map((item) => ({
+        key: `${item.lead.id}-${item.kind}-${item.person?.id}`,
+        order: item.lead.next === assessment && item.kind === 'planned' && !item.reply ? 0 : item.reply ? 1 : item.kind === 'planned' ? 3 : 6,
+        day: item.due,
+        now: days(item.due) <= 0,
+        kind: 'due',
+        lead: item.lead,
+        item,
+      })),
+    ...offers.map((lead) => ({ key: `${lead.id}-offer`, order: near(lead.due) ? 0 : 2, day: lead.due || '9999', now: Boolean(lead.due) && days(lead.due) <= 0, kind: 'offer', lead })),
+    ...mail.map((item) => ({ key: `mail-${item.id}`, order: pressing.includes(item.kind) ? 1.5 : item.kind ? 5.5 : 2.5, day: item.received, now: false, kind: 'mail', item })),
     ...unlogged(leads).map(({ lead, round }) => ({ key: `${round.id}-log`, order: 5, day: round.at, now: false, kind: 'log', lead, round })),
   ].sort((a, b) => a.order - b.order || a.day.localeCompare(b.day))
 }
+
+const plain = (name) => (name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+// one row per company, its most pressing move, with how many more wait behind it
+function grouped(list) {
+  const rows = new Map()
+  for (const move of list) {
+    const company = plain(move.lead?.company ?? move.item.company) || move.key
+    if (rows.has(company)) rows.get(company).more++
+    else rows.set(company, { ...move, more: 0 })
+  }
+  return [...rows.values()]
+}
+
+// the applications with something due today or earlier, which Today and Applications both count
+export const dueNow = (followups, leads) => {
+  const known = new Set((leads ?? []).map((lead) => lead.id))
+  return new Set(moves(followups, leads, []).filter((move) => move.now && known.has(move.lead.id)).map((move) => move.lead.id))
+}
+
+// a row acted on stays where it was, without its buttons, until the pointer leaves the list, so a second click finds nothing to
+// press; when rows do move, clicks are dropped for a moment
+const settling = 700
+const resting = 6000
 
 const cross = 'flex size-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-page hover:text-ink disabled:opacity-50 pointer-coarse:size-11'
 
@@ -81,10 +118,10 @@ function Cross() {
   )
 }
 
-function Move({ dot, href, onOpen, title, note, children, below }) {
+function Move({ id, dot, href, onOpen, title, note, more, children, below }) {
   const name = 'block max-w-full truncate text-left font-bold hover:underline'
   return (
-    <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-2">
+    <li data-move={id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-2">
       <i aria-hidden="true" className={`size-2.5 flex-none rounded-full ${dot}`} />
       <span className="min-w-0 flex-1 basis-32">
         {onOpen ? (
@@ -96,7 +133,10 @@ function Move({ dot, href, onOpen, title, note, children, below }) {
             {title}
           </a>
         )}
-        <span className="block truncate text-meta text-muted">{note}</span>
+        <span className="flex gap-1.5 text-meta text-muted">
+          <span className="truncate">{note}</span>
+          {more > 0 && <span className="flex-none font-semibold text-ink">+{more} more</span>}
+        </span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5">{children}</span>
       {below}
@@ -104,28 +144,83 @@ function Move({ dot, href, onOpen, title, note, children, below }) {
   )
 }
 
-export default function FollowUps({ followups, leads, mail, title = 'Follow up', className = '', notify, onChange, onMail }) {
+export default function FollowUps({ followups, leads, mail, title = 'Follow up', className = '', notify, offer, onChange, onMail }) {
   const [busy, setBusy] = useState({})
   const [noted, setNoted] = useState(null)
   const [all, setAll] = useState(false)
-  const list = moves(followups.data?.due ?? [], leads, mail?.data?.mail ?? [])
-  const now = list.filter((move) => move.now).length
+  const [held, setHeld] = useState(null)
+  const area = useRef(null)
+  const over = useRef(false)
+  const moved = useRef(0)
+  const found = grouped(moves(followups.data, leads, mail?.data?.mail ?? []))
+  const fresh = new Map(found.map((move) => [move.key, move]))
+  const list = held ? held.keys.map((key) => (key in held.done || !fresh.has(key) ? { key, kind: 'done' } : fresh.get(key))) : found
+  const now = dueNow(followups.data, leads).size
+  const order = (all ? list : list.slice(0, shown)).map((move) => move.key).join()
+  useLayoutEffect(() => void (moved.current = performance.now()), [order])
+  useEffect(() => {
+    if (!held) return
+    const timer = setTimeout(() => !over.current && setHeld(null), resting)
+    return () => clearTimeout(timer)
+  }, [held])
 
-  function send({ lead, person, version }, route, body, failure, done) {
-    setBusy((all) => ({ ...all, [lead.id]: true }))
-    post(person ? `/people/outcome/${encodeURIComponent(lead.id)}` : `/leads/${encodeURIComponent(lead.id)}/${route}`, person ? { ...body, contact: person.id, version } : body)
-      .then(() => (followups.reload(), onChange?.(`${done} ${lead.company}`)), () => notify(`Couldn’t ${failure} ${lead.company}.`))
-      .finally(() => setBusy(({ [lead.id]: _, ...rest }) => rest))
+  // the row stays in place, as tall as it was
+  function hold(key, text) {
+    const height = area.current?.querySelector(`[data-move="${CSS.escape(key)}"]`)?.offsetHeight
+    setHeld((state) => ({ keys: state?.keys ?? list.map((move) => move.key), done: { ...state?.done, [key]: { text, height } } }))
+  }
+  const release = (key) => setHeld((state) => state && { ...state, done: Object.fromEntries(Object.entries(state.done).filter(([other]) => other !== key)) })
+
+  // every action of the list ends the same way: the row rests, and the message has Undo, which U runs too
+  function carry(key, id, run, revert, text, failure) {
+    setBusy((all) => ({ ...all, [id]: true }))
+    run()
+      .then(
+        (result) => {
+          hold(key, text)
+          offer(text, () =>
+            revert(result).then(() => {
+              release(key)
+              return refresh()
+            }),
+          )
+          return refresh()
+        },
+        () => notify(failure),
+      )
+      .finally(() => setBusy(({ [id]: _, ...rest }) => rest))
+  }
+  function refresh() {
+    mail?.reload()
+    followups.reload()
+    onChange?.()
   }
 
-  function due(item, key) {
+  function send({ lead, person, version }, key, route, body, failure, done) {
+    const people = `/people/outcome/${encodeURIComponent(lead.id)}`
+    const own = `/leads/${encodeURIComponent(lead.id)}`
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    carry(
+      key,
+      lead.id,
+      () => (person ? post(people, { ...body, contact: person.id, version }) : post(`${own}/${route}`, { ...body, requestId })),
+      (saved) => (person ? post(people, { action: 'undo', contact: person.id, version: version + 1 }) : post(`${own}/undo`, { requestId, version: saved.version })),
+      `${done} ${lead.company}`,
+      `Couldn’t ${failure} ${lead.company}.`,
+    )
+  }
+
+  function due(item, key, more) {
     const planned = item.kind === 'planned'
     const referral = item.kind === 'referral'
     const reminder = !planned && !referral
     const late = until(item.due)
+    const deadline = planned && !item.reply && item.lead.next === assessment
     return (
       <Move
         key={key}
+        id={key}
+        more={more}
         dot={item.reply || referral ? 'bg-people' : item.daysOverdue ? 'bg-urgent' : 'bg-ink'}
         href={at(item.lead)}
         title={referral ? `${item.person.name} · ${item.lead.company}` : item.lead.company}
@@ -138,7 +233,7 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
               </a>
             </>
           ) : planned ? (
-            `${item.lead.next || (item.reply ? 'Reply to the recruiter' : 'Follow up')} · ${late}`
+            `${item.held ? `Follow up on the ${shortDate(item.held)} interview` : item.lead.next || (item.reply ? 'Reply to the recruiter' : 'Follow up')} · ${late}`
           ) : (
             `${ordinal[item.reminder - 1]} follow-up, ${late} · applied ${shortDate(item.applied)}`
           )
@@ -154,26 +249,28 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
           disabled={busy[item.lead.id]}
           onClick={() =>
             referral
-              ? send(item, null, { action: 'followed' }, 'mark the follow-up sent to', 'Marked the referral follow-up sent for')
+              ? send(item, key, null, { action: 'followed' }, 'mark the follow-up sent to', 'Marked the referral follow-up sent for')
               : planned
-                ? send(item, 'followup', { action: 'done', kind: 'planned' }, 'mark done', 'Marked done:')
-                : send(item, 'event', { type: 'follow_up_sent' }, 'mark the follow-up sent for', 'Marked followed up:')
+                ? send(item, key, 'followup', { action: 'done', kind: 'planned' }, 'mark done', 'Marked done:')
+                : send(item, key, 'event', { type: 'follow_up_sent' }, 'mark the follow-up sent for', 'Marked followed up:')
           }
           className="rounded-[8px] bg-decide px-3 py-1.5 text-meta font-bold text-page transition-colors hover:bg-decide/85 disabled:opacity-50 pointer-coarse:min-h-11"
         >
           {planned ? 'Done' : reminder ? 'Mark followed up' : 'Mark sent'}
         </button>
-        <button
-          disabled={busy[item.lead.id]}
-          onClick={() => send(item, 'followup', referral ? { action: 'snooze' } : { action: 'snooze', kind: item.kind }, 'snooze', 'Snoozed for 3 days:')}
-          className={quiet}
-        >
-          Snooze 3 days
-        </button>
+        {!deadline && (
+          <button
+            disabled={busy[item.lead.id]}
+            onClick={() => send(item, key, 'followup', referral ? { action: 'snooze' } : { action: 'snooze', kind: item.kind }, 'snooze', 'Snoozed for 3 days:')}
+            className={quiet}
+          >
+            Snooze 3 days
+          </button>
+        )}
         {reminder && (
           <button
             disabled={busy[item.lead.id]}
-            onClick={() => send(item, 'event', { type: 'ghosted', note: `No reply ${daysSince(item.applied)} days after applying` }, 'mark ghosted', 'Moved to Closed as ghosted:')}
+            onClick={() => send(item, key, 'event', { type: 'ghosted', note: `No reply ${daysSince(item.applied)} days after applying` }, 'mark ghosted', 'Moved to Closed as ghosted:')}
             className={quiet}
           >
             Mark ghosted
@@ -182,7 +279,7 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
         {reminder && (
           <button
             disabled={busy[item.lead.id]}
-            onClick={() => send(item, 'followup', { action: 'dismiss' }, 'dismiss the reminder for', 'Dismissed the reminder for')}
+            onClick={() => send(item, key, 'followup', { action: 'dismiss' }, 'dismiss the reminder for', 'Dismissed the reminder for')}
             aria-label={`Dismiss the reminder for ${item.lead.company}`}
             title="Dismiss"
             className={cross}
@@ -194,17 +291,22 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
     )
   }
 
-  function dismiss(item) {
-    setBusy((all) => ({ ...all, [item.id]: true }))
-    post('/gmail/dismiss', { id: item.id })
-      .then(mail.reload, () => notify('Couldn’t dismiss that email.'))
-      .finally(() => setBusy(({ [item.id]: _, ...rest }) => rest))
-  }
+  const dismiss = (item, key) =>
+    carry(
+      key,
+      item.id,
+      () => post('/gmail/dismiss', { id: item.id }),
+      () => post('/gmail/restore', { id: item.id }),
+      `Dismissed the email from ${senderOf(item)}`,
+      'Couldn’t dismiss that email.',
+    )
 
   const rows = {
-    mail: ({ key, item }) => (
+    mail: ({ key, item, more }) => (
       <Move
         key={key}
+        id={key}
+        more={more}
         dot="bg-people"
         onOpen={() => onMail(item)}
         title={`${item.company || senderOf(item)} · ${kinds[item.kind] ?? 'Not sure what this is'}`}
@@ -213,33 +315,38 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
         <button onClick={() => onMail(item)} aria-label={`Review the email from ${senderOf(item)}`} className={`${link} bg-decide text-page hover:bg-decide/85`}>
           Review
         </button>
-        <button disabled={busy[item.id]} onClick={() => dismiss(item)} aria-label={`Dismiss the email from ${senderOf(item)}`} title="Dismiss" className={cross}>
+        <button disabled={busy[item.id]} onClick={() => dismiss(item, key)} aria-label={`Dismiss the email from ${senderOf(item)}`} title="Dismiss" className={cross}>
           <Cross />
         </button>
       </Move>
     ),
-    interview: ({ key, lead, round }) => (
-      <Move key={key} dot="bg-warm" href={at(lead)} title={`${lead.company} · ${rounds[round.kind]}`} note={[moment(round.at), ...round.interviewers].join(' · ')}>
+    interview: ({ key, lead, round, more }) => (
+      <Move key={key} id={key} more={more} dot="bg-warm" href={at(lead)} title={`${lead.company} · ${rounds[round.kind]}`} note={[moment(round.at), ...round.interviewers].join(' · ')}>
         <a href={`#prep?job=${encodeURIComponent(lead.id)}`} aria-label={`Prep for the ${lead.company} ${rounds[round.kind].toLowerCase()} round`} className={`${link} bg-warm hover:brightness-95`}>
           Prep
         </a>
       </Move>
     ),
-    offer: ({ key, lead }) => (
-      <Move key={key} dot="bg-decide" href={at(lead)} title={`${lead.company} · Offer`} note={[lead.title, lead.due && `answer ${until(lead.due)}`].filter(Boolean).join(' · ')}>
+    offer: ({ key, lead, more }) => (
+      <Move key={key} id={key} more={more} dot="bg-decide" href={at(lead)} title={`${lead.company} · Offer`} note={[lead.title, lead.due && `answer ${until(lead.due)}`].filter(Boolean).join(' · ')}>
         <a href={at(lead)} aria-label={`Open the ${lead.company} offer`} className={`${link} bg-decide text-page hover:bg-decide/85`}>
           Decide
         </a>
       </Move>
     ),
-    log: ({ key, lead, round }) => (
-      <Move key={key} dot="bg-warm" href={at(lead)} title={`${lead.company} · ${rounds[round.kind]}`} note={`Held ${shortDate(round.at.slice(0, 10))}`}>
+    log: ({ key, lead, round, more }) => (
+      <Move key={key} id={key} more={more} dot="bg-warm" href={at(lead)} title={`${lead.company} · ${rounds[round.kind]}`} note={`Held ${shortDate(round.at.slice(0, 10))}`}>
         <a href={at(lead)} aria-label={`Log how the ${lead.company} ${rounds[round.kind].toLowerCase()} round went`} className={`${link} bg-page hover:bg-pill`}>
           Log how it went
         </a>
       </Move>
     ),
-    due: ({ key, item }) => due(item, key),
+    due: ({ key, item, more }) => due(item, key, more),
+    done: ({ key }) => (
+      <li key={key} data-rest className="flex min-h-14 items-center px-2 py-2 text-muted" style={{ minHeight: held.done[key]?.height }}>
+        {held.done[key]?.text}
+      </li>
+    ),
   }
 
   const ended = mail?.data?.ended
@@ -259,7 +366,19 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
           </a>
         </p>
       )}
-      <ol className="-mx-2 mt-2 divide-y divide-line">{(all ? list : list.slice(0, shown)).map((move) => rows[move.kind](move))}</ol>
+      <ol
+        ref={area}
+        onPointerEnter={(event) => (over.current = event.pointerType === 'mouse')}
+        onPointerLeave={(event) => event.pointerType === 'mouse' && ((over.current = false), setHeld(null))}
+        onClickCapture={(event) => {
+          if (!event.detail || performance.now() - moved.current > settling) return
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+        className="-mx-2 mt-2 divide-y divide-line"
+      >
+        {(all ? list : list.slice(0, shown)).map((move) => rows[move.kind](move))}
+      </ol>
       {list.length > shown && (
         <button onClick={() => setAll(!all)} className="mt-1 self-start rounded-[8px] py-1.5 text-meta font-bold text-muted hover:text-ink pointer-coarse:min-h-11">
           {all ? 'Show less' : `${list.length - shown} more`}

@@ -178,7 +178,7 @@ def check(company, title, location, body='', status=None):
     status = status or immigration.current()
     text = without_boilerplate(' | '.join([title, location, body]))
     reasons = []
-    name = re.sub(r'[^a-z0-9]', '', company.lower())
+    name = user.bare(company)
     if any(name.startswith(entry) for entry in user.blocked()):
         reasons.append('Blocked company')
     if not status['citizen'] and citizenship.search(text):

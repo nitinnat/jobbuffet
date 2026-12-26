@@ -212,7 +212,8 @@ class Reader:
         found = re.search(r'([\w-]*[^\W\d_]+)-$', before)
         ahead = re.match(r'[^\W\d_]+', after)
         if not found:
-            return f'{before} {after}', False
+            # scripts written without spaces break a line anywhere
+            return before + ('' if layout.unspaced.match(before[-1:]) and (layout.unspaced.match(after) or before[-1] in '、。，．：；！？）」』】》') else ' ') + after, False
         kept = before + after
         left, right = found[1].split('-')[-1], ahead[0] if ahead else ''
         if not right or not right[0].islower() or not self.broken or left != found[1]:

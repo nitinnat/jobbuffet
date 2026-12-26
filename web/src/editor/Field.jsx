@@ -52,6 +52,7 @@ export default function Field({ name, value, label, onChange, bold, issues, hint
       contentEditable={bold ? true : 'plaintext-only'}
       suppressContentEditableWarning
       role="textbox"
+      dir="auto"
       tabIndex={0}
       aria-label={label}
       aria-invalid={issues?.length > 0 || undefined}

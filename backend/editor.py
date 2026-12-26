@@ -20,7 +20,7 @@ shapes = {'draft': dict(document=dict), 'edit': dict(document=dict, instruction=
           'dismiss': dict(text=str, gone=bool), 'copy/draft': dict(document=dict)}
 saves = (('base', 'restore'), ('base', 'reset'), ('base', 'label', 'document'))
 fields = dict(base=int, restore=int, reset=bool, label=str, document=dict, requestId=(str, type(None)))
-word = re.compile(r"[A-Za-z][A-Za-z0-9+#.&']*[A-Za-z0-9+#]|[A-Za-z]")
+word = re.compile(r"[^\W\d_][\w+#.&']*[\w+#]|[^\W\d_]")
 # a sentence's opening verb is capitalised but no name
 verb = re.compile(r'(?:^|(?<=[.!?;:] ))(?=[A-Z][a-z-]+\b)(?=(?:co-?|re)?(?:[a-z]{3,}ed|used|built|led|wrote|ran|cut|made|set|won|grew|drove|kept|held|took|gave|brought|taught|'
                   r'chose|found|oversaw|sped|shrank|spoke|sold|began)\b)\w', re.I)
@@ -127,6 +127,8 @@ def draft(item, copy=None):
         found = resume.measured(doc)
     except ValueError as error:
         return dict(result, problem=str(error))
+    gone = quality.dismissed()
+    result['suggestions'] += [dict(at=at, text=text, line=quality.line(doc, at)) for at, text in found['loose'] if text not in gone]
     return dict(result, images=page(doc)[0], **{key: found[key] for key in ('room', 'over', 'pages')})
 
 
@@ -168,7 +170,7 @@ def words(text):
 
 def named(text):
     """The parts of a role or employer line that say which one it is: its first two, such as the title and the employer."""
-    return [found for found in re.split(r'\s*[,|/·•]\s*|\s+(?:[–—-]|at)\s+', quality.plain(text)) if words(found)][:2]
+    return [found for found in re.split(r'\s*[,，、،፣|/·•]\s*|\s+(?:[–—-]|at)\s+', quality.plain(text)) if words(found)][:2]
 
 
 def asked(instruction, kind, text):

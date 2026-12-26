@@ -109,15 +109,23 @@ def unclaimed(texts, sources):
                   if key not in known and not (isinstance(key, tuple) and key[1] in said))
 
 
+def length(text):
+    """How many words a text has. In a script without spaces between words, two characters count as one."""
+    together = re.compile('[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u2e80-\ua4cf\uf900-\ufaff]')
+    return len(together.sub(' ', text).split()) + len(together.findall(text)) // 2
+
+
 def wording(text, bullet=False):
     text = plain(text)
     quote = text if len(text) < 60 else text[:57]+'...'
     found = [f'Banned phrase "{m.group(0)}" in "{quote}"' for m in pattern.finditer(text)]
     if bullet:
         objects = [w.strip('()') for w in clause.split(text.strip('.'))[0].split()[1:]]
-        if any(w[:1].isupper() for w in objects) and all(w[:1].isupper() or w in glue for w in objects):
+        # a capital letter marks a tool's name in English only
+        english = all(char.isascii() for char in text if char.isalpha())
+        if english and any(w[:1].isupper() for w in objects) and all(w[:1].isupper() or w in glue for w in objects):
             found.append(f'Bullet leads with a verb and a tool: "{quote}"')
-        if len(text.split()) < shortest and not re.search(r'\d', text):
+        if length(text) < shortest and not re.search(r'\d', text):
             found.append(f'Bullet is under {shortest} words and has no number: "{quote}"')
         if len(text) > limit:
             found.append(f'Bullet is {len(text)} characters, over the limit of {limit}: "{quote}"')
@@ -137,7 +145,7 @@ def message(text, kind, sources=None, status=None):
     prose = link.sub('', text) if rules['links'] else text
     phrases = [m.group(0).lower() for pattern in (message_pattern, *map(re.compile, rules['extra'])) for m in pattern.finditer(prose)]
     found = [f'Phrase "{phrase}"' for phrase in dict.fromkeys(phrases)]
-    words = len(text.split())
+    words = length(text)
     if words > rules['words']:
         found.append(f'Message is {words} words, over the limit of {rules["words"]}')
     if not rules['links'] and contacts(text):

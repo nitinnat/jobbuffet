@@ -24,6 +24,7 @@ const does = {
 }
 const changes = {
   new: ['Add interview', 'Added the interview with'],
+  same: ['Update interview', 'Updated the interview with'],
   move: ['Move interview', 'Moved the interview with'],
   cancel: ['Cancel interview', 'Cancelled the interview with'],
 }
@@ -93,7 +94,7 @@ export default function MessageStep({ text, result, leads, loading, error, onRea
   const others = (leads ?? []).filter((lead) => !near.includes(lead.id)).sort((a, b) => a.company.localeCompare(b.company))
   const tab_ = message.drafts[tab] ? tab : Object.keys(message.drafts)[0]
   const draft = drafts[tab_] ?? message.drafts[tab_]?.text
-  const [verb, done] = plan?.type === 'interview' ? changes[values.change] : (does[plan?.type] ?? [])
+  const [verb, done] = plan?.type === 'interview' ? changes[values.change === 'new' && values.roundId ? 'same' : values.change] : (does[plan?.type] ?? [])
   const again = plan?.type === 'confirmation' && plan.applied
   const timed = plan?.type === 'interview' && values.change !== 'cancel'
   const whole = values.date && values.time && values.zone
@@ -223,7 +224,7 @@ export default function MessageStep({ text, result, leads, loading, error, onRea
                 {plan.type === 'interview' && (
                   <>
                     {plan.rounds.length > 0 && (
-                      <Labelled label="Which interview" className="sm:col-span-2">
+                      <Labelled label={values.change === 'new' ? 'Looks like an interview you have' : 'Which interview'} className="sm:col-span-2">
                         <select value={values.roundId} onChange={change('roundId')} className={field}>
                           <option value="">{values.change === 'cancel' ? 'None of these' : 'Add as a new one'}</option>
                           {plan.rounds.map((round) => (

@@ -34,7 +34,7 @@ export default function Today() {
   const [selected, setSelected] = useState(null)
   const [leaving, setLeaving] = useState(null)
   const [focus, setFocus] = useState(null)
-  const { done, toasts, act: record, undo, dismiss, notify, reason, locked } = useVerdicts({
+  const { done, toasts, act: record, undo, offer, say, dismiss, notify, reason, locked } = useVerdicts({
     where: 'the queue',
     onAct: (job, kind, previous) => {
       if (!previous) {
@@ -189,7 +189,7 @@ export default function Today() {
           </Button>
         </Tile>
       )}
-      <FollowUps followups={followups} leads={leads.data} mail={mail} title="Your move" className="mb-4" notify={notify} onChange={refresh} onMail={setOpened} />
+      <FollowUps followups={followups} leads={leads.data} mail={mail} title="Your move" className="mb-4" notify={notify} offer={offer} onChange={refresh} onMail={setOpened} />
       {first.scan && jobs.length > 0 && (
         <p className="mb-3 flex min-h-[1.45em] items-baseline gap-3 px-1 text-meta text-muted tabular-nums">
           <span role="status">{first.running ? stillLooking(first.scan) : 'First scan done'}</span>
@@ -274,6 +274,8 @@ export default function Today() {
       <Mail
         item={opened}
         leads={leads.data}
+        offer={offer}
+        notify={say}
         onClose={() => setOpened(null)}
         onChange={() => {
           mail.reload()

@@ -12,7 +12,7 @@ from jev_client import choice
 path = '/voice/command'
 route = re.compile(path)
 config = dict(text=500, note=2000, sure=0.55, close=0.84, rules=0.75, model=0.7)
-tabs = ('Today', 'Roles', 'Pipeline', 'Résumé', 'Companies', 'People', 'Prep', 'Insights', 'Vet')
+tabs = ('Today', 'Roles', 'Applications', 'Résumé', 'Companies', 'People', 'Prep', 'Insights', 'Vet')
 sections = dict(ai='AI fit read', sources='Sources', preferences='Preferences', profile='Profile', voice='Voice')
 
 
@@ -22,8 +22,8 @@ def action(description, slots=(), changes=False, handler=None):
 
 actions = dict(
     open_tab=action(f"Open one of the app's tabs: {', '.join(tabs)}.", ('tab',), handler='nav'),
-    search_roles=action('Search or filter the list of roles by words, city, remote or role family.',
-                        ('query', 'city', 'remote', 'family'), handler='roles.filter'),
+    search_roles=action('Search or filter the list of roles by words, city, remote, role family or least pay.',
+                        ('query', 'city', 'remote', 'family', 'pay'), handler='roles.filter'),
     open_search=action('Open or run one of the searches the user saved, named by its name.', ('search',), handler='search.open'),
     open_role=action('Open one role, named by its company or title.', ('role',), handler='role.open'),
     open_company=action("Open a company's page, named by the company.", ('company',), handler='company.open'),
@@ -32,9 +32,10 @@ actions = dict(
     mark_applied=action('Record that the user already applied to the current or a named role.', ('role',), True, 'verdict'),
     tailor_resume=action('Tailor the résumé for the current or a named role.', ('role',), handler='role.tailor'),
     vet_company=action('Vet a company: check whether it, or a recruiter writing for it, is legitimate.', ('company',), True, 'company.vet'),
-    add_follow_up=action('Record a follow-up the user sent about a role in the pipeline, with an optional note.', ('role', 'note'),
+    add_note=action('Add a note to a role in Applications.', ('role', 'note'), True, 'lead.note'),
+    add_follow_up=action('Record a follow-up the user sent about a role in Applications, with an optional note.', ('role', 'note'),
                          True, 'lead.note'),
-    add_interview_note=action('Add a note about an interview for a role in the pipeline.', ('role', 'note'), True, 'lead.note'),
+    add_interview_note=action('Add a note about an interview for a role in Applications.', ('role', 'note'), True, 'lead.note'),
     start_sprint=action("Start the apply sprint through Today's roles.", handler='sprint.start'),
     open_settings=action('Open settings, or one section of it: AI, sources, preferences, profile or voice.', ('section',), handler='settings.open'),
     read_today=action("Read out today's top roles.", handler='today.read'),
@@ -57,6 +58,8 @@ schema = dict(type='object', properties=dict(action=dict(type='string', enum=[*a
 
 asking = r'^(?:(?:please|can|could|would|you|i|want|to|let\'s|lets)\s+)*(?:find|search|filter|look for|list)\b(?: for| to| by)?'
 rules = [
+    ('add_interview_note', r'^[^:]*\b(?:interview\b[^:]*\bnotes?|notes?\b[^:]*\binterview)\b'),
+    ('add_note', r'^(?:(?:please|can you|could you)\s+)*(?:(?:add|leave|write|make|take|put|save|jot|record|log)\b(?: down)?(?: (?:a|an|the|this|my|new|quick))* notes?\b|notes?\b(?! to self))'),
     ('open_search', r'\bsaved search\b|^(?:please )?(?:open|show|run)\b.*\bsearch$'),
     ('read_today', r"\bread\b.*\b(?:roles?|jobs?|today|queue)\b|\bwhat(?:'s| is| are)\b.*\b(?:top|today'?s?)\b.*\b(?:roles?|jobs?)\b"),
     ('start_sprint', r'\bsprint\b'),
@@ -72,7 +75,7 @@ rules = [
     ('search_roles', asking + r'|\b(?:roles?|jobs?|positions?|openings?)\b.*\b(?:in|at|near|for)\b|\bremote\b'
                      r'|\bshow\b.*\b(?:roles?|jobs?|positions?|openings?)\b'),
 ]
-tab_words = {'Today': r'\btoday\b|\bhome\b', 'Roles': r'\broles?\b|\ball jobs\b', 'Pipeline': r'\bpipeline\b|\bleads\b',
+tab_words = {'Today': r'\btoday\b|\bhome\b', 'Roles': r'\broles?\b|\ball jobs\b', 'Applications': r'\bapplications?\b|\bpipeline\b|\bleads\b',
              'Résumé': r'\br[ée]sum[ée]s?\b|\bcv\b', 'Companies': r'\bcompanies\b', 'People': r'\bpeople\b|\bnetwork\b|\bcontacts\b',
              'Prep': r'\bprep\b|\bpractice\b|\bstories\b', 'Insights': r'\binsights?\b|\bpay data\b|\bcalculators?\b', 'Vet': r'\bvet\b'}
 section_words = dict(ai=r'\bai\b|\bmodels?\b|\bproviders?\b|\bfit read\b|\bjev\b', sources=r'\bsources?\b|\bscan\b|\bboards?\b',
@@ -196,8 +199,30 @@ def ask(text):
     return llm.ask(system, f'<transcript>\n{fence.sub("(transcript", text)}\n</transcript>', schema, 'voice')['data']
 
 
+# "over 200k", "$180,000+", "at least 150": the least pay, in thousands as Find filters it
+paid = re.compile(r'(?:\b(?:paying|that pays?|pays?|with|salary|pay|of|is)\s+)*'
+                  r'(?:\b(?:over|above|at least|more than|from|minimum(?: of)?|min|starting at)\s+\$?\s?(?P<a>\d{2,3}(?:,?000|\s?k\b)?)\b'
+                  r'|\$\s?(?P<b>\d{2,3}(?:,?000|\s?k\b)?)|\b(?P<c>\d{2,3}\s?k|\d{2,3},?000)\b)\s?(?:\+|or more|and up|plus)?', re.I)
+
+
+def pay_in(text):
+    """The least pay the words ask for and the words without it. A cap ("under 200k") is no least pay, and stays in the words."""
+    found = paid.search(text)
+    if not found or re.search(r'\b(?:under|below|less than|up to|at most|max(?:imum)?|years?)\W*$', text[:found.start()]):
+        return None, text
+    amount = int(re.sub(r'\D', '', found['a'] or found['b'] or found['c']))
+    return amount // 1000 if amount >= 1000 else amount, text[:found.start()] + ' ' + text[found.end():]
+
+
+def unknown(words):
+    """The words no role in the feed has in its company, title or place, so looking for them would find nothing."""
+    feed = plain(' '.join(f"{job.get('company')} {job.get('title')} {job.get('location')}" for job in scored.current()['live']))
+    return [word for word in words if word not in feed]
+
+
 def search_slots(text):
-    lowered, profile = re.sub(asking, ' ', text.lower()), user.current()
+    pay, rest = pay_in(re.sub(asking, ' ', text.lower()))
+    lowered, profile = rest, user.current()
     market = next((market for market in profile['markets']
                    if re.search(rf"\b{re.escape(market['name'].lower())}\b|{market['pattern']}", lowered, re.I)), None)
     family = next((item for item in profile['roles']['families'] if re.search(rf"\b{re.escape(item['name'].lower())}\b", lowered)),
@@ -205,13 +230,18 @@ def search_slots(text):
     rest = lowered
     for item in filter(None, (market, family)):
         rest = re.sub(rf"\b{re.escape(item['name'].lower())}\b|{item['pattern']}", ' ', rest, flags=re.I)
-    return dict(query=' '.join(word for word in plain(rest).split() if word not in filler) or None, city=market and market['name'],
-                remote=bool(re.search(r'\bremote\b', lowered)), family=family and family['name'])
+    words = [word for word in plain(rest).split() if word not in filler]
+    ignored = unknown(words)
+    return dict(query=' '.join(word for word in words if word not in ignored) or None, pay=pay, city=market and market['name'],
+                remote=bool(re.search(r'\bremote\b', lowered)), family=family and family['name'], **(dict(ignored=ignored) if ignored else {}))
+
+
+noted = re.compile(r'(?::|\s[-–—]\s|\b(?:saying|that says|to say|noting)\b)[,:]?\s*(.+)$', re.I | re.S)
 
 
 def note_in(text, company):
     """The note: what follows a colon, a spaced dash or "saying", else what follows the company's name."""
-    found = re.search(r'(?::|\s[-–—]\s|\b(?:saying|that says|to say|noting)\b)[,:]?\s*(.+)$', text, re.I | re.S)
+    found = noted.search(text)
     if found:
         return found[1].strip()
     tail = re.split(re.escape(company), text, maxsplit=1, flags=re.I) if company else []
@@ -243,9 +273,29 @@ def company_slot(name, text, context, roles, model, key):
     return known and dict(name=known, key=key(known))
 
 
+going = set('''please can could would you i want to need open show me go take bring pull up see view the a an my at on of for page company role job
+position posting opening this that one it details about look check out what who tell please'''.split())
+
+
+def beyond(name, text, found):
+    """What was asked besides opening a page: the words that name neither the page nor what is on it."""
+    if name not in ('open_company', 'open_role'):
+        return []
+    subject = found.get('role') or dict(company=(found.get('company') or {}).get('name'))
+    known = plain(f"{subject.get('company') or ''} {subject.get('title') or ''}").split()
+    left = [word for word in plain(text).split() if word not in going and not any(near(name_, word) >= config['close'] for name_ in known)]
+    return left if known else []
+
+
 def slots(name, text, context, roles, model):
     """Slots from the rules first, then the model's reading where the rules found nothing."""
     entry, found, lowered = actions[name], {}, text.lower()
+    if entry['handler'] == 'lead.note':
+        # a note goes to an application, and its own words name nothing
+        text, whole = noted.split(text)[0], text
+        named_here = company_in(text, roles)
+        kept = [role for role in roles if role['lead'] and (not named_here or role['company'] == named_here)]
+        roles = kept or roles
     if 'tab' in entry['slots']:
         found['tab'] = next((tab for tab, pattern in tab_words.items() if re.search(pattern, lowered)), None) \
             or next((tab for tab in tabs if plain(tab) == plain(model.get('tab') or '')), None)
@@ -265,7 +315,9 @@ def slots(name, text, context, roles, model):
         found['company'] = company_slot(name, text, context, roles, model, companies.keys())
     if 'note' in entry['slots']:
         role = found['role']
-        found['note'] = (note_in(text, role and role['company']) or model.get('note') or '').strip()[:config['note']] or None
+        found['note'] = (note_in(whole, role and role['company']) or model.get('note') or '').strip()[:config['note']] or None
+    if left := beyond(name, text, found):
+        found['ignored'] = left
     return found
 
 
@@ -279,7 +331,7 @@ def needs(name, found):
         return ['role']
     if entry['handler'] == 'lead.note' and not found['role']['lead']:
         return ['lead']
-    if name == 'add_interview_note' and not found['note']:
+    if name in ('add_interview_note', 'add_note') and not found['note']:
         return ['note']
     if 'company' in entry['slots'] and not found['company']:
         return ['company']
@@ -290,40 +342,49 @@ def named(role):
     return f"{role['title']} at {role['company']}" if role['title'] else role['company']
 
 
+def left_out(name, found):
+    words = ' '.join(found.get('ignored', []))
+    if not words:
+        return ''
+    return f' No role says “{words}”, so that is left out.' if name == 'search_roles' else f' The rest is not done: “{words}”.'
+
+
 def summary(name, found, missing):
     if name == 'none':
-        return 'I didn’t catch a command. Try “open Pipeline”, “find remote roles in Seattle” or “save this role”.'
+        return 'I didn’t catch a command. Try “open Applications”, “find remote roles in Seattle” or “save this role”.'
     if missing == ['role']:
         return (f"Which {found['company']['name']} role? Say its title." if found.get('company')
                 else 'Which role? Open one first or name its company and title.')
     if missing == ['lead']:
-        return f"{named(found['role'])} isn’t in your pipeline yet. Save it first."
+        return f"{named(found['role'])} isn’t in Applications yet. Save it first."
     if missing == ['note']:
-        return 'What should the note say? Try “interview note for Acme: they asked about caching”.'
+        return 'What should the note say? Try “add a note to Acme: ask about the team”.'
     if missing == ['company']:
         return 'Which company? Say its name.'
     if missing == ['search']:
         names = [row['name'] for row in searches.load()]
         return f"Which saved search? You have {', '.join(names)}." if names else 'You have no saved searches yet. Save one in Find.'
     if missing == ['tab']:
-        return 'Which tab? Say Today, Roles, Pipeline, Résumé, Companies, People, Prep, Insights or Vet.'
+        return 'Which tab? Say Today, Roles, Applications, Résumé, Companies, People, Prep, Insights or Vet.'
     role, note = found.get('role'), found.get('note')
     said = f' with the note “{note}”' if note else ''
     if name == 'search_roles':
         parts = [f"matching “{found['query']}”" if found['query'] else '', f"in {found['city']}" if found['city'] else '',
-                 'remote' if found['remote'] and not found['city'] else '', f"in the {found['family']} family" if found['family'] else '']
-        return ' '.join(['Show roles', *filter(None, parts)]) + '.'
+                 'remote' if found['remote'] and not found['city'] else '', f"in the {found['family']} family" if found['family'] else '',
+                 f"paying ${found['pay']}K or more" if found['pay'] else '']
+        return ' '.join(['Show roles', *filter(None, parts)]) + '.' + left_out(name, found)
     return dict(
         open_tab=lambda: f"Open {found['tab']}.",
         open_search=lambda: f"Open your saved search “{found['search']['name']}”.",
-        open_role=lambda: f'Open {named(role)}.',
-        open_company=lambda: f"Open {found['company']['name']}.",
+        open_role=lambda: f'Open {named(role)}.' + left_out(name, found),
+        open_company=lambda: f"Open {found['company']['name']}." + left_out(name, found),
         save_role=lambda: f'Save {named(role)} for later.',
         pass_role=lambda: f'Pass on {named(role)}.',
         mark_applied=lambda: f'Record that you applied to {named(role)}. Nothing is sent anywhere.',
         tailor_resume=lambda: f'Tailor your résumé for {named(role)}.',
         vet_company=lambda: f"Vet {found['company']['name']} from public sources.",
         add_follow_up=lambda: f'Record a follow-up you sent for {named(role)}{said}.',
+        add_note=lambda: f'Add a note to {named(role)}: “{note}”.',
         add_interview_note=lambda: f'Add an interview note to {named(role)}: “{note}”.',
         start_sprint=lambda: 'Start the apply sprint.',
         open_settings=lambda: f"Open Settings at {sections[found['section']]}." if found.get('section') else 'Open Settings.',
@@ -345,7 +406,7 @@ def command(text, context):
     name, sure, source, model = intent(text, roles)
     if name == 'none':
         print('[voice] command none source', source)
-        return dict(action=name, slots={}, confidence=sure, confirm=False, summary=summary(name, {}, []), handler=None, missing=[],
+        return dict(action=name, slots={}, confidence=sure, confirm=False, changes=False, summary=summary(name, {}, []), handler=None, missing=[],
                     source=source)
     found = slots(name, text, context, roles, model)
     missing = needs(name, found)
@@ -358,7 +419,7 @@ def command(text, context):
             print('[voice] model slots skipped:', error)
     print('[voice] command', name, 'source', source, 'confidence', sure, 'slots', sorted(key for key, value in found.items() if value),
           'missing', missing)
-    return dict(action=name, slots=found, confidence=sure, confirm=actions[name]['changes'], summary=summary(name, found, missing),
+    return dict(action=name, slots=found, confidence=sure, confirm=actions[name]['changes'] or bool(found.get('ignored')), changes=actions[name]['changes'], summary=summary(name, found, missing),
                 handler=actions[name]['handler'], missing=missing, source=source)
 
 

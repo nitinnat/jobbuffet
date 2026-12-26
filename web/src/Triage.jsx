@@ -171,7 +171,7 @@ function Record({ result, company, onUse }) {
       )}
       {leads.length > 0 && (
         <p className="text-[12.5px] text-muted">
-          Already in your pipeline:{' '}
+          Already in Applications:{' '}
           {leads.map((lead, index) => (
             <span key={lead.id}>
               {index > 0 && ', '}

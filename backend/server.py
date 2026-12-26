@@ -466,7 +466,8 @@ class Dashboard(BaseHTTPRequestHandler):
                                        jobs=list(score.rows(score.ordered(found['queue'], found['live']), decisions, leads)), **(dict(leftOut=left_out) if left_out else {})))
         if self.allowed() and self.path == '/today':
             found = scored.current()
-            today = score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc), found['feed'].get('first'))
+            today = score.pick(found['queue'], found['feed']['jobs'], datetime.now(timezone.utc), found['feed'].get('first'), found['decisions'],
+                               score.ordered(found['queue'], found['live']))
             companies.attach(today['jobs'], named=False)
             return self.send_json(dict(today, checked=found['feed']['checked'], first=found['feed'].get('first'), resume=bool(resume.versions())))
         if self.allowed() and self.path.startswith('/role/'):

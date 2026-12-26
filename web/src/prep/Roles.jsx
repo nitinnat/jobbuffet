@@ -137,7 +137,7 @@ function Checklist({ role, items, onSave }) {
   )
 }
 
-// the role's notes are the lead's own, the same text as in its Pipeline drawer; the company notes cover every role there
+// the role's notes are the lead's own, the same text as in its Applications drawer; the company notes cover every role there
 function Notes({ title, note, draftKey, text, onSave }) {
   const draft = useDraft(draftKey, text)
   return (
@@ -186,8 +186,8 @@ function Rounds({ lead }) {
     <Card>
       <h3 className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] font-semibold">
         Interviews
-        <a href={`#pipeline?lead=${encodeURIComponent(lead.id)}`} className={`text-[12px] font-medium print:hidden ${link}`}>
-          {interviews.length ? 'Edit in Pipeline' : 'Log a round in Pipeline'}
+        <a href={`#applications?lead=${encodeURIComponent(lead.id)}`} className={`text-[12px] font-medium print:hidden ${link}`}>
+          {interviews.length ? 'Edit in Applications' : 'Log a round in Applications'}
         </a>
       </h3>
       {interviews.length ? (
@@ -210,7 +210,7 @@ function Rounds({ lead }) {
           ))}
         </ol>
       ) : (
-        <p className="mt-2 text-muted">No rounds logged yet. Add them on the role in Pipeline and they show here.</p>
+        <p className="mt-2 text-muted">No rounds logged yet. Add them on the role in Applications and they show here.</p>
       )}
     </Card>
   )
@@ -436,7 +436,7 @@ function Role({ id, prep, lead, onLead }) {
       {(!lead || data.notes) && (
         <Notes
           title={`Notes for all ${data.company} roles`}
-          note={lead && 'Company notes from before Prep shared notes with Pipeline.'}
+          note={lead && 'Company notes from before Prep shared notes with Applications.'}
           draftKey={`prep:${data.id}:notes`}
           text={data.notes}
           onSave={(notes) => save({ notes })}

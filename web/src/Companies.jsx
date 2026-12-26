@@ -18,7 +18,7 @@ import { openPalette } from './voice/Talk'
 
 const flags = {
   roles: ['Open roles', (company) => company.openRoles.count > 0],
-  leads: ['In pipeline', (company) => company.leads.length > 0],
+  leads: ['In Applications', (company) => company.leads.length > 0],
 }
 const sorts = {
   score: ['Best match', (company) => company.openRoles.best[0]?.score ?? -1],
@@ -231,7 +231,7 @@ function CompanyCard({ company, most, onToggle, onAdd }) {
             {company.leads.length > 0 && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-ink">
                 <i className="warm-gradient size-1.5 rounded-full" />
-                Pipeline: {stagesOf(company)}
+                Applications: {stagesOf(company)}
               </span>
             )}
             {company.known.count > 0 && <Known count={company.known.count} title={`You already know ${count(company.known.count)} at ${company.name}`} />}
@@ -576,7 +576,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
               </Section>
             )}
             {sponsored && <Disclosures dol={company.dol} />}
-            <Section title="Pipeline" aside={company.lastActivity && `Last activity ${short(company.lastActivity)}`}>
+            <Section title="Applications" aside={company.lastActivity && `Last activity ${short(company.lastActivity)}`}>
               {company.leads.length ? (
                 <ul className="flex flex-col gap-1">
                   {company.leads.map((lead) => (

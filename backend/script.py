@@ -412,7 +412,7 @@ class Text:
             if row and measure(row + word) > width:
                 rows.append(row)
                 row = []
-            while measure(word) > width:
+            while len(word) > 1 and measure(word) > width:
                 fits = next((n for n in range(len(word), 1, -1) if measure(word[:n]) <= width), 1)
                 if name := next((name for name, letters in unspaced.items() if letters.match(word[fits][0].text)), ''):
                     self.loose = name

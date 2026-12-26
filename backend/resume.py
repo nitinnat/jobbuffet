@@ -245,8 +245,7 @@ def draw(doc, boxes=None, loose=None):
     wide = right-left
     y, page = 749, 1
     # a résumé the standard fonts print is drawn with them alone, as it always was
-    words = shown(doc)
-    speech = None if script.simple(''.join(words)) else script.Speech(words)
+    speech = spoken(doc)
     mirrored = bool(speech and speech.right)
 
     def pt(size):
@@ -391,6 +390,12 @@ def shown(doc):
     return [tag.sub('', value) for value in (
         doc['name'], doc['headline'], doc['summary'], *(label for label, _ in doc['contact']), *(section['title'] for section in doc['sections']),
         *(block['text'] for block in blocks), *(block['date'] for block in blocks if block['kind']=='role'))]
+
+
+def spoken(doc):
+    """What the résumé needs beyond the standard fonts, or None."""
+    words = shown(doc)
+    return None if script.simple(''.join(words)) else script.Speech(words)
 
 
 def measured(doc):

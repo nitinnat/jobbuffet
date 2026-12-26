@@ -114,7 +114,7 @@ def draft(item, copy=None):
     doc = resume.clean(item.get('document'))
     problems = resume.problems(doc)
     result = dict(latest=max(resume.versions(), default=None), images=None, room=None, over=0, pages=None, problem=None, suggestions=[],
-                  look=resume.described(doc), violations=[{key: value for key, value in problem.items() if key != 'stops'} for problem in problems])
+                  look=resume.described(doc), right=bool((speech := resume.spoken(doc)) and speech.right), violations=[{key: value for key, value in problem.items() if key != 'stops'} for problem in problems])
     if copy:
         made = kit.compose(copy, edited=doc)[1]
         found = kit.flaws(doc, made)

@@ -127,13 +127,13 @@ function Rows({ doc, group, bullet, field, dragging, onMove, onDrag, onRemove, o
           <li
             key={block.id}
             data-id={block.id}
-            className={`group flex items-start gap-1 rounded-lg transition-shadow sm:-ml-[26px] ${
+            className={`group flex items-start gap-1 rounded-lg transition-shadow sm:-ms-[26px] ${
               dragging === block.id ? 'relative z-10 bg-white shadow-[0_12px_30px_-12px_#0a0f1e59,0_0_0_1px_#0000000f]' : ''
             }`}
           >
             <Handle label={label} onMove={(delta, where) => onMove(block.id, index + delta, where)} onDrag={(event) => onDrag(event, block.id, list)} />
             {bullet && <i aria-hidden="true" className="mt-[9.5px] size-[5px] flex-none rounded-full bg-[#006962]" />}
-            <div className="min-w-0 flex-1 pl-1">
+            <div className="min-w-0 flex-1 ps-1">
               {field(block.id, label, {
                 bold: true,
                 placeholder: bullet ? 'Describe what you built and what changed' : 'Label: items',
@@ -981,7 +981,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
 
         <section
           aria-label={copy ? source.name : 'Master résumé'}
-          className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-5 pt-6 pb-7 sm:px-10 sm:pt-9 sm:pb-10 ${view === 'preview' ? 'max-lg:hidden' : ''}`}
+          dir={check?.right ? 'rtl' : undefined}
+          className={`${check?.right ? 'text-right' : 'text-left'} rounded-tile bg-neutral ring-1 ring-tile-line ring-inset px-5 pt-6 pb-7 sm:px-10 sm:pt-9 sm:pb-10 ${view === 'preview' ? 'max-lg:hidden' : ''}`}
         >
           <header>
             {copy ? (

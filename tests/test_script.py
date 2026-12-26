@@ -167,6 +167,12 @@ class Rows(unittest.TestCase):
                 self.assertNotIn(row[-1], script.opening)
         self.assertTrue(all(' '.join(self.rows('결제 시스템을 다시 작성', width)) == '결제 시스템을 다시 작성' for width in (60, 80, 100)))
 
+    def test_a_row_without_room_still_ends(self):
+        doc = scripts.document('Japanese')
+        doc['sections'][0]['blocks'][0]['date'] = '二〇一九年四月' * 10
+        self.assertIn('Too long', resume.problems(doc)[0]['text'])
+        self.assertLess(resume.draw(doc)[1], 700)
+
     def test_mixed_text_is_ordered_as_it_is_read(self):
         def seen(text, base):
             levels = bidi.levels(text, base)

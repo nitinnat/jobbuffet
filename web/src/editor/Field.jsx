@@ -6,7 +6,7 @@ export const short = (violation) => violation.replace(/(?::| in) ".*"$/, '')
 export function Issues({ id, issues }) {
   return (
     issues?.length > 0 && (
-      <ul id={id} className="mt-1 space-y-0.5 text-[12px] font-medium text-amber-800">
+      <ul id={id} dir="auto" className="mt-1 space-y-0.5 text-[12px] font-medium text-amber-800">
         {issues.map((issue) => (
           <li key={issue} className="flex items-baseline gap-1.5">
             <i className="relative -top-px size-1.5 flex-none rounded-full bg-amber-500" />
@@ -24,7 +24,7 @@ const advice = (hint) => short(hint).replace(/^Banned/, 'Weak')
 export function Hints({ id, hints, onDismiss }) {
   return (
     hints?.length > 0 && (
-      <ul id={id} className="mt-1 space-y-0.5 text-[12px] text-muted">
+      <ul id={id} dir="auto" className="mt-1 space-y-0.5 text-[12px] text-muted">
         {hints.map((hint) => (
           <li key={hint} className="flex items-baseline gap-1.5">
             <i className="relative -top-px size-1.5 flex-none rounded-full bg-muted/50" />

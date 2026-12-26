@@ -124,6 +124,8 @@ The app keeps the last 14 days in `backups/daily/` inside its data folder: `~/Li
 | Linux x64 | 178 MB AppImage, 149 MB .deb | 2 to 3 s |
 | Linux arm64 | 177 MB AppImage, 141 MB .deb | 1 to 3 s |
 
+These sizes are from before the fonts for every script (`backend/fonts`) and HarfBuzz, which add about 10 MB.
+
 The window itself shows in under 2 s, with "Starting Jobbuffet…" in it.
 
 - **Gatekeeper is on there.** The app that `install.sh` installs has no quarantine mark and opens with no question, though `spctl` rejects it, as it does any app that isn't notarized. A copy given the mark a browser leaves was held back with the "Not Opened" dialog.

@@ -455,12 +455,16 @@ def unanswered(previous, results, final):
 
 
 def refitted(rows, sources):
-    """Board postings sifted again by the profile as it is now, from what the feed holds of them."""
-    fit = []
+    """Postings sifted again by the profile as it is now, from what the feed holds of them."""
+    from community_boards import tags_for
+
+    fit, markets = [], user.markets()
     for row in rows:
         source = next((source for key, source in sources.items() if of(row, key)), None)
         if not source:
-            fit.append(row)
+            cities = [city for city in row.get('cities') or [] if city in markets]
+            if cities and (tags := tags_for(row['title'], row.get('description') or '', use_body=True)):
+                fit.append(dict(row, cities=cities, tags=tags))
         elif found := labels(row['title'], row['location'], row.get('description') or '', source):
             fit.append(dict(row, **found))
     return fit

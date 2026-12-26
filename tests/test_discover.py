@@ -396,6 +396,14 @@ class FirstScan(unittest.TestCase):
         self.assertEqual((self.ids(feed), self.fresh(feed)), (['gh-acme-1', 'gh-hooli-1', 'gh-initech-1'], 0))
         self.assertFalse(discover.outdated(db.document('feed')))
 
+    def test_jobs_of_a_forum_are_sifted_again_like_those_of_a_board(self):
+        found = lambda title, city: dict(job('hn-1', title=title, source='Hacker News · Who Is Hiring'), cities=[city], tags=['AI products'])
+        kept = lambda *rows: [(row['title'], row['cities']) for row in discover.refitted(rows, {})]
+        rows = found('Senior AI Engineer', 'Remote'), found('Senior AI Engineer', 'Denver'), found('Payroll Analyst', 'Remote')
+        self.assertEqual(kept(*rows), [('Senior AI Engineer', ['Remote'])])
+        self.denver()
+        self.assertEqual(kept(*rows), [('Senior AI Engineer', ['Denver'])])
+
     def test_an_early_career_level_counts_as_a_change(self):
         import setup
         used, amazon = discover.keeps(), dict(platform='Amazon', slug='USA', name='Shop')

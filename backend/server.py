@@ -332,6 +332,11 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
+def inline(name):
+    """The header that names a PDF shown in the browser; a header holds only Latin letters as they are."""
+    return f'inline; filename="{name}"' if name.isascii() else f"inline; filename*=UTF-8''{quote(name)}"
+
+
 class Dashboard(BaseHTTPRequestHandler):
     timeout = 5  # each connection has its own thread; this only frees the threads of idle ones
 
@@ -415,7 +420,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 return self.send_json(resume.page_images(pdf))
             self.send_response(200)
             self.send_header('Content-Type','application/pdf')
-            self.send_header('Content-Disposition',f'inline; filename="{user.file_stem(target, {v: k for k, v in lengths}[length])}.pdf"')
+            self.send_header('Content-Disposition',inline(user.file_stem(target, {v: k for k, v in lengths}[length])+'.pdf'))
             self.send_header('Cache-Control','no-store')
             self.end_headers()
             self.wfile.write(pdf)
@@ -431,7 +436,7 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.allowed() and (sent := application.pdf(self.path)):
             self.send_response(200)
             self.send_header('Content-Type', 'application/pdf')
-            self.send_header('Content-Disposition', f'inline; filename="{sent[1]}"')
+            self.send_header('Content-Disposition', inline(sent[1]))
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(sent[0])

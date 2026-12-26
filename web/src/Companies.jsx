@@ -33,7 +33,7 @@ const plural = (value, noun) => `${count(value)} ${noun}${value === 1 ? '' : 's'
 const wage = (value) => `$${Math.round(value / 1000)}k`
 const period = (company) => company.period?.replace(/\D*(\d{4})-\d{2}(\d{2})/, '$1–$2')
 const tierOf = (company) => (company.tier in tiers ? company.tier : 'unknown')
-const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+const plain = (text) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 const targeted = (company, sponsored) =>
   company.target || ((!sponsored || company.tier === 'strong') && (company.openRoles.count > 0 || company.careersUrl))
 function opened() {

@@ -10,6 +10,7 @@ import importer
 import kit
 import pipeline
 import resume
+import script
 import user
 
 limit = 500
@@ -74,7 +75,7 @@ def facts(job):
             found.setdefault(kind, url if site else label)
     if github := user.current()['links']['github']:
         found.setdefault('github', f'https://github.com/{github}')
-    filled = {key: dict(text=text, check=key in ('first', 'last') and len(name) > 2) for key, text in {**found, **saved}.items() if text}
+    filled = {key: dict(text=text, check=key in ('first', 'last') and (len(name) != 2 or script.eastern_name(found['name']))) for key, text in {**found, **saved}.items() if text}
     return filled | {kind: dict(text=text, check=not edited) for kind, (text, edited) in answers.written(job).items()}
 
 

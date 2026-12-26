@@ -196,7 +196,7 @@ def run():
 
 def on():
     current = llm.load()
-    return current['webSearch'] and llm.reachable(current)
+    return current['webSearch'] and llm.usable(current)
 
 
 def start(due=False):
@@ -220,5 +220,5 @@ def start(due=False):
 
 def status():
     current = llm.load()
-    return dict(db.document('websearch', {}), on=current['webSearch'], ready=llm.reachable(current), running=running.locked(),
+    return dict(db.document('websearch', {}), on=current['webSearch'], ready=llm.usable(current), running=running.locked(),
                 searches=len(angles) * llm.config['searches'])

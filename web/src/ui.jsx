@@ -177,7 +177,7 @@ export function Gate({ gate }) {
   ) : (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-amber-900 ring-1 ring-amber-200">
       <i className="size-1.5 rounded-full bg-amber-500" />
-      {gate.violations.length} gate {gate.violations.length === 1 ? 'issue' : 'issues'}
+      {gate.unfinished ? 'Unfinished' : `${gate.violations.length} gate ${gate.violations.length === 1 ? 'issue' : 'issues'}`}
     </span>
   )
 }

@@ -184,7 +184,7 @@ def intent(text, roles):
                 return picked, sure, 'jev', {}
         except (llm.Unavailable, llm.Rejected) as error:
             print('[voice] jev skipped:', error)
-    if llm.usable():
+    if llm.automatic():
         try:
             data = ask(text)
             if data['action'] in actions:
@@ -410,7 +410,7 @@ def command(text, context):
                     source=source)
     found = slots(name, text, context, roles, model)
     missing = needs(name, found)
-    if missing and not model and llm.usable():
+    if missing and not model and llm.automatic():
         try:
             model = ask(text)
             found = slots(name, text, context, roles, model)

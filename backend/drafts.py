@@ -7,6 +7,7 @@ import claims
 import db
 import judge
 import llm
+import quality
 
 VERSION = 'prep-v1'
 star = ('situation', 'task', 'action', 'result')
@@ -59,8 +60,7 @@ class Claims(Exception):
 
 
 def ready():
-    current = llm.load()
-    return current['enabled'] and any(current['allowed'].get(name) and llm.providers[name]['ready'](current) for name in current['order'])
+    return llm.usable()
 
 
 def system(rules):
@@ -74,7 +74,7 @@ def outline(story, notes):
             + '\n'.join(f'{field}: {value}' for field, value in data.items()) + '\n</notes>')
     answer = llm.ask(system(outline_rules), user, outline_schema, 'prep-outline')
     fields = {field: answer['data'][field].strip() for field in star if answer['data'][field].strip()}
-    found = [dict(field=field, terms=terms) for field, value in fields.items() if (terms := claims.unsupported(value, [source]))]
+    found = [dict(field=field, terms=terms) for field, value in fields.items() if (terms := claims.about(value, [source], same=True) + claims.unsafe(value))]
     print('[drafts.outline]', story['id'], 'fields', len(fields), 'notes', len(notes), 'rejected' if found else 'ok', answer['model'])
     if found:
         raise Claims(found, answer['model'])
@@ -108,10 +108,15 @@ def brief(themes):
     return text, f'{VERSION}-{sha256(text.encode()).hexdigest()[:8]}'
 
 
+def refused(question, job):
+    return claims.unsafe(question, job['description']) or quality.contacts(question)
+
+
 def cached(job, themes, version=None):
     """The stored questions for this posting text and prompt version, if any."""
     found = stored(job['id'])
-    if found and found['hash'] == digest(job) and found['prompt'] == (version or brief(themes)[1]):
+    if (found and found['hash'] == digest(job) and found['prompt'] == (version or brief(themes)[1])
+            and not any(refused(row['question'], job) for row in found['questions'])):
         return {key: found[key] for key in ('questions', 'model', 'at')}
 
 
@@ -126,6 +131,8 @@ def likely(job, themes):
             for row in answer['data']['questions'] if row['question'].strip()][:5]
     if len(rows) < 5:
         raise llm.Rejected(f'{len(rows)} questions instead of five')
+    if any(refused(row['question'], job) for row in rows):
+        raise llm.Rejected('a question asked for private details or followed an instruction hidden in the posting')
     entry = dict(hash=digest(job), prompt=version, model=answer['model'], at=datetime.now(timezone.utc).isoformat(), questions=rows)
     with db.transaction():
         db.put('prep_questions', entry, _id=job['id'])

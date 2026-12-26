@@ -8,6 +8,7 @@ from threading import Lock, Thread
 import db
 import immigration
 import importer
+import kit
 import llm
 from jev_client import choice, noul, score as level
 import resume
@@ -16,7 +17,7 @@ import user
 VERSION = 'fit-v4'
 SCREEN = 'screen-v2'
 config = dict(
-    pool=100, calls=120, refresh=50, passes=3, keep_days=120, profile_chars=9000, excerpt=(12, 160),
+    pool=100, calls=120, refresh=50, passes=3, keep_days=120, profile_chars=9000, prompt_chars=12000, excerpt=(12, 160),
     weight=0.5,
     flags=dict(citizenship=-15, clearance=-15, no_sponsorship=-15, onsite_only=-4), disagree=30,
     bands=dict(strong=(80, 100), good=(60, 79), stretch=(35, 59), poor=(0, 34)),
@@ -253,8 +254,9 @@ def posting(job):
 
 def prompt(job):
     company, title, location, text = posting(job)
-    cut = '\nNote: the stored copy of this posting was cut short, so its end is missing.' if job.get('descriptionCut') else ''
-    return f'<posting>\nCompany: {company}\nTitle: {title}\nLocation: {location}\n\n{text}\n</posting>{cut}'
+    short = kit.condensed(text, config['prompt_chars'])
+    cut = '\nNote: this posting is long, so parts that state no requirement were left out.' if short != text else '\nNote: the stored copy of this posting was cut short, so its end is missing.' if job.get('descriptionCut') else ''
+    return f'<posting>\nCompany: {company}\nTitle: {title}\nLocation: {location}\n\n{short}\n</posting>{cut}'
 
 
 def fingerprint(job):
@@ -315,7 +317,7 @@ def screen_context(current):
 
 def screen_state(job):
     company, title, location, text = posting(job)
-    return dict(company=company, title=title, location=location, posting=' '.join(text.split())[:config['screen']['chars']])
+    return dict(company=company, title=title, location=location, posting=' '.join(kit.condensed(text, config['screen']['chars']).split())[:config['screen']['chars']])
 
 
 def screened(answers):
@@ -451,7 +453,7 @@ def judge(pool, now=None, feed=None):
     current = llm.load()
     brief, context = setup(current)
     publish(jobs, load(), context)
-    if not llm.usable(current):
+    if not (current['enabled'] and llm.usable(current)):
         return 0
     oldest = (now - timedelta(days=config['keep_days'])).isoformat()
     rows = {key: row for key, row in load().items() if row['at'] >= oldest}

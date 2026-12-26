@@ -427,14 +427,14 @@ def exhausted(current, name):
 
 
 def usable(current=None):
-    """Whether a call carrying the owner's data has a provider it may go to."""
+    """Whether a provider is allowed and set up to answer what the person asks for, whatever the fit read's switch says."""
     current = current or load()
-    return current['enabled'] and reachable(current)
-
-
-def reachable(current):
-    """Whether a generative provider is allowed and set up, whatever the fit read's switch says."""
     return any(current['allowed'].get(name) and providers[name]['ready'](current) for name in current['order'])
+
+
+def automatic():
+    """Whether a provider may also be asked without a request for AI, which the fit read's switch allows."""
+    return load()['enabled'] and usable()
 
 
 def ask(system, user, schema, purpose, only=None, capped=True, private=True, search=False):

@@ -232,7 +232,7 @@ class Amazon(Adapter):
             'Preferred qualifications\n- LLM serving', False))
 
     def test_long_description_is_cut_at_the_shared_cap(self):
-        site = self.site([self.row(1, 'Senior Applied AI Engineer', description='Build agent runtimes.<br/>'*800,
+        site = self.site([self.row(1, 'Senior Applied AI Engineer', description='Build agent runtimes.<br/>'*6000,
                                    preferred_qualifications=self.paid)])
         _, jobs = self.scan(site, dict(shop, limits=dict(queries=['AI agent'])))
         self.assertEqual((len(jobs[0]['description']) <= discover.cap, jobs[0]['descriptionCut']), (True, True))

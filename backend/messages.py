@@ -144,6 +144,9 @@ willing = re.compile(r"\b(?:mind|okay|wonder\w*|see|check\w*) if\b|\bif (?:(?:yo
 usual = re.compile(r"\b(?:usually|typically|normally|generally|process (?:is|includes|consists|has|looks))\b", re.I)
 theirs = re.compile(r"\byou(?:'ve|'d| have| had| are|'re)?(?: \w+)? (?:decid\w+|chos\w+|prefer\w*|want\w*|wish\w*|withdr\w+|(?:do not|don't) want)\b", re.I)
 done = re.compile(r"\b(?:thank\w*|after|following|review\w*|received|passed|loved|liked|enjoyed|follow(?:ing)? up on|great (?:job|work)|nice work|results?|did (?:well|great)|since|regarding)\b(?:(?!\band\b)[^.!?,;:]){0,60}$", re.I)
+# words of a decision that no kind's signs name: the message may matter, so it is not filed as other
+decision = re.compile(r"\b(?:decid\w+|decision|approv\w+|committee|paperwork|visa|sponsor\w*|(?:the|your|a) transfer|background (?:check|vendor|screening)|onboarding|start date|headcount|budget|disappointed"
+                      r"|(?:come|came|heard) back|signed off|(?:can't|cannot|unable to|not able to|won't) (?:take (?:on|you)|bring|hire|support|proceed|continue|move)|(?:we|i) (?:have|'ve)? ?(?:extend\w*|chosen|agreed))\b", re.I)
 applied = re.compile(r"\byour (?:\w+ )?(?:application|interview|candida\w+)\b|\b(?:applying|you applied|interviewing with|you interviewed|your interest in|the process with)\b", re.I)
 elsewhere = re.compile(r"\b(?:other|another|different|new|separate|open) (?:\w+ ){0,3}(?:role|position|opening|team|opportunity)|\bopening\b|instead", re.I)
 asks = re.compile(r"\?|\b(?:interested|open to|consider|let me know)\b", re.I)
@@ -309,7 +312,7 @@ def classify(text, subject='', sender='', pitched=False):
     if answering and not any(level.values()) and not hiring.search(text) and not robot.search(sender) and re.search(r"\?|\bthank|\bI(?:'ll| will)\b", text, re.I):
         return result('reply')
     # a question or a date may be about a job after all, and a message filed as other is never looked at again
-    return result(None) if any(level.values()) or context or not english(text) or hiring.search(text) or '?' in text or dates.search(subject + '\n' + text) else result('other')
+    return result(None) if any(level.values()) or context or not english(text) or hiring.search(text) or decision.search(text) or '?' in text or dates.search(subject + '\n' + text) else result('other')
 
 
 # dates and times

@@ -17,6 +17,7 @@ weak = [
     r'participated in', r'involved in',
     r'\w+-person team', r'team of (?:\d+|two|three|four|five|six|seven|eight|nine|ten)\b',
 ]
+team_size = re.compile(r'Banned phrase "(?:[\w-]+-person team|team of )', re.I)
 courtesy = [
     r'hope (?:this|you)\b[^.!?\n]{0,40}\bwell', r'pick your brain', r'(?:huge|big) fan', r'reach(?:ing|ed)? out', r'touch base',
     r'circle back', r'just (?:wanted|checking)', r'quick (?:question|favou?r|chat|call)', r'i know you(?:\'re| are)[^.!?\n]*busy',
@@ -133,9 +134,10 @@ def wording(text, bullet=False):
 
 
 def worse(before, after, bullet):
-    """What the rules refuse in a reworded line: filler always, and a bad shape only when the line did not have it before."""
+    """What the rules refuse in a reworded line: filler always, and a bad shape only when the line did not have it before. A team size
+    is a fact, so it is only ever a suggestion."""
     had = {found.split(':')[0] for found in wording(before, bullet)}
-    return [found for found in wording(after, bullet) if found.startswith('Banned') or found.split(':')[0] not in had]
+    return [found for found in wording(after, bullet) if (not team_size.match(found) if found.startswith('Banned') else found.split(':')[0] not in had)]
 
 
 def message(text, kind, sources=None, status=None):

@@ -60,7 +60,7 @@ class Description(unittest.TestCase):
             self.assertEqual(discover.trimmed(body)[0], kept)
 
     def test_a_longer_posting_is_cut_and_reported(self):
-        text, cut = discover.trimmed(discover.lines(self.html.replace(self.duties, self.duties*3)))
+        text, cut = discover.trimmed(discover.lines(self.html.replace(self.duties, self.duties*25)))
         self.assertEqual((len(text) <= discover.cap, cut), (True, True))
         self.assertNotIn('Qualifications', text)
 

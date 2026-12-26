@@ -10,6 +10,7 @@ import db
 import drafts
 import immigration
 import kit
+import llm
 import paths
 import pipeline
 import quality
@@ -118,7 +119,7 @@ def overview(now=None):
     saved = load()
     latest, doc = master()
     rows, status = stories(saved.get('stories', {}), doc), immigration.current()
-    return dict(master=latest, llm=drafts.ready(), themes=bank['themes'], checklist=[item for item in bank['checklist'] if item['key'] != 'visa' or status['sponsored']], visa=status['point'],
+    return dict(master=latest, llm=drafts.ready(), auto=llm.automatic(), themes=bank['themes'], checklist=[item for item in bank['checklist'] if item['key'] != 'visa' or status['sponsored']], visa=status['point'],
                 stories=rows, prompts=prompts(rows, saved.get('practice', {})), roles=roles(now))
 
 

@@ -522,7 +522,7 @@ def page(job, now):
     nearby = [dict(person, added=bool({canonical(person['url']), named(person['name'])} & added)) for person in known(job['company'], found=colleagues(net))['people']]
     print('[people.page]', job['id'], 'contacts', len(contacts), 'read', read['source'], 'nearby', len(nearby))
     return dict({field: job.get(field) for field in ('id', 'company', 'title', 'location', 'url', 'stage')}, company_key=key,
-                version=saved.get('version', 0), text=bool(job.get('description')), llm=drafts.ready(), read=read,
+                version=saved.get('version', 0), text=bool(job.get('description')), llm=drafts.ready(), auto=llm.automatic(), read=read,
                 searches=searches(job['company'], read, background_), people=ranked, plan=sequence(ranked),
                 network=summary(net), nearby=nearby, state=state_of(contacts, job['id']))
 

@@ -2,14 +2,13 @@ import { useState } from 'react'
 import { importNetwork } from './api'
 import { Notice, quiet } from './Modal'
 
-// how to get LinkedIn's file of connections, and the import; setup and Settings both show it
-export default function LinkedInImport({ onImported }) {
+// how to get LinkedIn's file of connections, and the import
+export default function LinkedInImport() {
   const [state, setState] = useState(null)
   async function upload(files) {
     setState({ busy: true })
     try {
       setState({ done: await importNetwork(files) })
-      onImported?.()
     } catch (error) {
       setState({ error: typeof error === 'string' ? error : 'Couldn’t import that file.' })
     }
@@ -25,7 +24,7 @@ export default function LinkedInImport({ onImported }) {
           on LinkedIn. It’s also under Settings &amp; Privacy, Data privacy.
         </li>
         <li>Pick Connections and Messages, then choose Request archive.</li>
-        <li>LinkedIn emails you a download link. It can take from a few minutes to a day, and you can import the file any time in Settings, Data &amp; privacy.</li>
+        <li>LinkedIn emails you a download link. It can take from a few minutes to a day.</li>
         <li>Download the zip and choose it here. You don’t need to unzip it.</li>
       </ol>
       <p className="mt-4 max-w-[60ch] text-muted">

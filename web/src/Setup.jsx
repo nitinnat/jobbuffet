@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
-import LinkedInImport from './LinkedInImport'
 import { input, Notice, primary, quiet } from './Modal'
 import { Card, chip, Segmented } from './ui'
 
-const steps = ['Welcome', 'You', 'Work authorization', 'Roles', 'AI', 'Résumé', 'LinkedIn', 'Done']
+const steps = ['Welcome', 'You', 'Work authorization', 'Roles', 'AI', 'Résumé', 'Done']
 const heading = 'text-[22px] font-semibold tracking-[-0.015em]'
 const draft = 'resume-editor-draft'
 
@@ -397,7 +396,7 @@ export function Resume({ values, set, first, back, next }) {
   const ai = useResource('/health').data?.llm
   const [mode, setMode] = useState(null)
   const [state, setState] = useState(null)
-  // a reload goes on with the form the editor kept as its unpublished draft
+  // a reload goes on with the form the editor kept as its unsaved draft
   const [start, setStart] = useState(() => (first && localStorage.getItem(draft) ? true : null))
   const field = useRef(null)
   const ready = ai?.ready || false
@@ -407,7 +406,7 @@ export function Resume({ values, set, first, back, next }) {
   }
   function review({ document, check, cut }, reason = '', sure = 'Check it against your text') {
     const long = cut ? ' Your file is long, so its end was left out.' : ''
-    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : sure}, then publish.${long}` })
+    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : sure}, then save.${long}` })
     edit(document, check)
   }
   // ruled: what the rules read from the file, for when there is no AI or it fails
@@ -419,7 +418,7 @@ export function Resume({ values, set, first, back, next }) {
     if (!able && ruled) return review(ruled, 'Read without AI. ')
     post('/setup/parse', { text: found }).then(
       ({ document }) => {
-        setState({ notice: 'Read by AI. Check every line against your résumé before you publish.' })
+        setState({ notice: 'Read by AI. Check every line against your résumé before you save.' })
         edit(document)
       },
       ({ body }) => {
@@ -449,7 +448,7 @@ export function Resume({ values, set, first, back, next }) {
     return (
       <>
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h1 className={heading}>Review and publish your résumé</h1>
+          <h1 className={heading}>Review and save your résumé</h1>
           <span className="flex gap-4 font-semibold text-muted">
             <button onClick={() => setStart(null)} className="hover:text-ink">
               Choose another way
@@ -463,7 +462,7 @@ export function Resume({ values, set, first, back, next }) {
         </div>
         <p className="mt-2 mb-4 max-w-[70ch] text-muted">
           {state?.notice ??
-            'Fill in your roles, bullets, skills and education. The preview shows the page; publishing makes version 1, which every tailored résumé starts from.'}
+            'Fill in your roles, bullets, skills and education. The preview shows the page; saving makes version 1, which every tailored résumé starts from.'}
         </p>
         <div className={text ? 'grid items-start gap-4 xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]' : ''}>
           {text && (
@@ -554,23 +553,8 @@ export function Resume({ values, set, first, back, next }) {
   )
 }
 
-function LinkedIn({ back, next }) {
-  const [imported, setImported] = useState(false)
-  return (
-    <>
-      <h1 className={heading}>Your LinkedIn network</h1>
-      <p className="mt-2 max-w-[60ch] text-muted">
-        Optional. LinkedIn can send you a file of your connections, and the app uses it to mark people you already know. The file stays on this
-        computer.
-      </p>
-      <LinkedInImport onImported={() => setImported(true)} />
-      <Footer back={back} next={next} label={imported ? 'Continue' : 'Skip'} />
-    </>
-  )
-}
-
 export default function Setup({ setup, close }) {
-  const [step, setStep] = useState(setup.progress?.step ?? 0)
+  const [step, setStep] = useState(Math.min(setup.progress?.step ?? 0, steps.length - 1))
   const [failed, setFailed] = useState(false)
   const profile = setup.profile
   const [values, setValues] = useState(() => ({
@@ -645,8 +629,7 @@ export default function Setup({ setup, close }) {
           {step === 2 && <Authorization {...props} />}
           {step === 3 && <Roles setup={setup} {...props} />}
           {step === 4 && <Ai {...props} />}
-          {step === 6 && <LinkedIn {...props} />}
-          {step === 7 && (
+          {step === 6 && (
             <>
               <h1 className={heading}>You’re set</h1>
               <p className="mt-2 max-w-[58ch] text-muted">

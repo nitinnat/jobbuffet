@@ -6,7 +6,7 @@ import Confirm from './Confirm'
 import LeadDrawer, { Due } from './LeadDrawer'
 import { moment, upcoming } from './Interviews'
 import { ReferralChip, warm } from './Referrals'
-import FollowUps, { dueNow } from './FollowUps'
+import { dueNow } from './FollowUps'
 import Funnel from './Funnel'
 import Modal, { Notice, input, primary, quiet } from './Modal'
 import Toasts from './Toast'
@@ -580,12 +580,6 @@ export default function Pipeline() {
           <BigNumber value={summary.week.applied} unit={goal ? `/${weekGoal}` : undefined} size="md" className="mt-2" />
         </Tile>
       </div>
-      <FollowUps
-        className="mt-3"
-        followups={{ data: followups, reload: load }}
-        notify={(error) => setNotice({ id: Date.now(), error })}
-        offer={(text, undo) => setNotice({ id: Date.now(), text, saved: true, undo })}
-      />
       <Funnel metrics={metrics} onOpen={setOpen} open={statsOpen} onToggle={() => setStatsOpen(!statsOpen)} />
 
       {find(open) && (

@@ -173,7 +173,7 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
         ) : ai ? (
           <>
             <p>
-              <b className="font-bold">Why you:</b> {ai.reason}
+              <b className="font-bold">Why this job:</b> {ai.reason}
               {ai.gaps.length > 0 && <> Gap{ai.gaps.length > 1 && 's'}: {ai.gaps.join(', ')}.</>}
             </p>
             <p title={`Read by ${ai.model}`} className="mt-1.5 text-meta font-semibold text-white/90">
@@ -183,7 +183,7 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
           </>
         ) : (
           <p>
-            <b className="font-bold">Why you:</b> {reasons.slice(0, 3).join('. ')}.
+            <b className="font-bold">Why this job:</b> {reasons.slice(0, 3).join('. ')}.
           </p>
         )}
         {!breakdown &&
@@ -197,7 +197,7 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
 
       <p className="mt-auto flex justify-center gap-3 pt-4 text-meta text-white/90 pointer-coarse:hidden">
         <span>x pass</span>
-        <span>↵ apply kit</span>
+        <span>↵ tailor résumé</span>
         <span>s save</span>
         <button onClick={onHelp} aria-keyshortcuts="?" className="rounded font-semibold underline underline-offset-2">
           ? all keys
@@ -216,9 +216,9 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
           aria-keyshortcuts="Enter"
           className={`${round} kit-gradient size-[72px] text-meta leading-tight font-black text-white hover:scale-105`}
         >
-          Apply
+          Tailor
           <br />
-          kit
+          résumé
         </button>
         <button onClick={onSave} autoFocus={focus === 'save'} aria-label="Save for later" aria-keyshortcuts="S" className={`${round} size-[58px] bg-white text-card-from hover:scale-105`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { get, post, reloadExtras, reloadImmigration, useImmigration, useResource } from './api'
 import { input } from './Modal'
 import { AutoInput, FieldError, Status, useQueue } from './Saved'
+import Sponsorship from './Sponsorship'
 import { Row } from './Targets'
 import { Failure, Segmented } from './ui'
 import { Tile } from './ui/bento'
@@ -70,7 +71,7 @@ export function WorkAuthorization() {
   const status = immigration.statuses.find((item) => item.key === value.status)
   const set = (patch) => {
     setState({ state: 'saving' })
-    return preferences.save({ immigration: chosen({ ...value, ...patch }) }).then(
+    return preferences.save({ immigration: patch.status === '' ? null : chosen({ ...value, ...patch }) }).then(
       () => {
         setState({ state: 'saved' })
         reloadImmigration()
@@ -96,24 +97,10 @@ export function WorkAuthorization() {
 
   return (
     <Tile aria-labelledby="work-title">
-      <Heading id="work-title" title="Work authorization">
-        {!value.status && 'Until you choose one, the app assumes you need no sponsorship.'}
-      </Heading>
+      <Heading id="work-title" title="Work authorization" />
       <div className="mt-3">
-        <Row label={<>Status <Status state={state?.state} className="ml-2" /></>} name="status" hint={status && `What an employer must do: ${status.employer}`}>
-          <select
-            value={value.status}
-            onChange={(event) => set({ status: event.target.value }).catch(() => {})}
-            aria-label="Work authorization"
-            className={`${input} max-w-80 bg-white`}
-          >
-            {!value.status && <option value="">Choose a status</option>}
-            {immigration.statuses.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+        <Row label={<>Sponsorship <Status state={state?.state} className="ml-2" /></>} name="status" hint={status && `What an employer must do: ${status.employer}`}>
+          <Sponsorship value={value.status} statuses={immigration.statuses} onChange={(status) => set({ status }).catch(() => {})} />
           {value.status === 'h1b_transfer' && (
             <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
               <label className="flex min-h-9 items-center gap-2">

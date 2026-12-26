@@ -79,8 +79,10 @@ def stories(saved, doc):
 def prompts(rows, practice):
     """The question bank with the stories that answer each prompt. A prompt with no tags needs no story. A story
     counts only through themes the owner chose; one that matches by a guessed theme makes the prompt `suggested`."""
-    found = []
+    found, sponsored = [], immigration.current()['sponsored']
     for prompt in bank['prompts']:
+        if prompt['id'] == 'q-sponsorship' and not sponsored:
+            continue
         linked = [row for row in rows if set(row['tags']) & set(prompt['tags'])]
         guessed = [row['id'] for row in rows if row not in linked and set(row['suggestions']) & set(prompt['tags'])]
         status = (None if not prompt['tags'] else 'ready' if any(row['ready'] for row in linked)

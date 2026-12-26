@@ -24,11 +24,11 @@ function Fact({ label, value, note }) {
   )
 }
 
-export function ScanProgress({ scan }) {
+export function ScanProgress({ scan, counted = true }) {
   const share = scan?.total ? scan.done / scan.total : 0
   return (
     <>
-      <p className="font-medium tabular-nums">{scan?.total ? `Read ${scan.done} of ${scan.total} job boards · ${plural(scan.matches, 'match', 'matches')}` : 'Starting the scan…'}</p>
+      <p className="font-medium tabular-nums">{scan?.total ? `Read ${scan.done} of ${scan.total} job boards${counted ? ` · ${plural(scan.matches, 'match', 'matches')}` : ''}` : 'Starting the scan…'}</p>
       <div role="progressbar" aria-label="Job boards read" aria-valuemin={0} aria-valuemax={scan?.total || 1} aria-valuenow={scan?.done ?? 0} className="mt-2 h-1 overflow-hidden rounded-full bg-pill">
         <i className="block h-1 rounded-full bg-ink transition-[width] duration-500" style={{ width: `${100 * share}%` }} />
       </div>

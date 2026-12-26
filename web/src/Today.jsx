@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { undoWindow, useVerdicts, verbs } from './actions'
-import { useExtra, useResource } from './api'
+import { useExtra, useProfile, useResource, useSetup } from './api'
 import { boardsRead, ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import FocusCard, { DeckFailure, DeckMessage, DeckSkeleton } from './FocusCard'
 import Flow from './Flow'
@@ -12,7 +12,7 @@ import Searches from './Searches'
 import Tailor from './Tailor'
 import Tiles from './Tiles'
 import Toasts from './Toast'
-import { number } from './terms'
+import { coverage, number } from './terms'
 import { Button, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
@@ -25,6 +25,8 @@ export default function Today() {
   const metrics = useResource('/metrics')
   const mail = useMail()
   const [opened, setOpened] = useState(null)
+  const setup = useSetup()
+  const covered = useProfile()?.covered ?? true
   const plan = usePlan(leads, useResource('/preferences'))
   const goal = useExtra('goal')
   const [sprint, setSprint] = useState(null)
@@ -70,7 +72,7 @@ export default function Today() {
   const pending = jobs.filter((job) => !done[job.id])
   const current = sprint ? sprint.jobs[sprint.index] : (pending.find((job) => job.id === selected) ?? pending[0])
   const shown = leaving?.job ?? current
-  const first = useFirstScan('/today', today, pending.length > 0 || Boolean(sprint))
+  const first = useFirstScan('/today', today, { acting: Object.keys(done).length > 0 || Boolean(sprint || panel), left: pending.length > 0 || Boolean(sprint) })
   // with the tailoring panel open, a key acts on the role it shows and closes it
   const target = panel ?? current
   const tailor = (job = current) => job && !locked.current && setPanel(job)
@@ -215,6 +217,19 @@ export default function Today() {
               onOpen={() => open()}
               onHelp={() => setHelp(true)}
             />
+          ) : setup?.needed ? (
+            <DeckMessage title="Finish setup to see your roles" icon="wait">
+              <p className="min-h-[1.45em] tabular-nums">{boardsRead(first.scan)}</p>
+              <Button as="a" href="#setup" className={deckButton}>
+                Finish setup
+              </Button>
+            </DeckMessage>
+          ) : !covered && !jobs.length ? (
+            <DeckMessage title={coverage} icon="wait">
+              <Button as="a" href="#setup" className={deckButton}>
+                Run setup again
+              </Button>
+            </DeckMessage>
           ) : first.running ? (
             <DeckMessage title="Looking for roles" icon="wait">
               <p className="min-h-[1.45em] tabular-nums">{boardsRead(first.scan)}</p>

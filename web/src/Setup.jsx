@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
+import { post, reloadProfile, reloadSetup, saveStatus, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
 import LinkedInImport from './LinkedInImport'
 import { input, Notice, primary, quiet } from './Modal'
+import Sponsorship from './Sponsorship'
+import { coverage } from './terms'
 import { Card, chip, Segmented } from './ui'
 
 const steps = ['Welcome', 'You', 'Work authorization', 'Roles', 'AI', 'Résumé', 'LinkedIn', 'Done']
@@ -113,38 +115,23 @@ function Authorization({ values, set, back, next }) {
   const found = immigration.data?.statuses.find((item) => item.key === chosen)
   function save(event) {
     event.preventDefault()
-    if (!chosen || chosen === immigration.data?.key) return next()
+    if (chosen === (immigration.data?.set ? immigration.data.key : '')) return next()
     setState({ busy: true })
-    get('/preferences')
-      .then((stored) => post('/preferences', { version: stored.version ?? 0, immigration: { status: chosen } }))
-      .then(() => {
-        reloadImmigration()
-        next()
-      })
+    saveStatus(chosen)
+      .then(next)
       .catch(() => setState({ error: 'Couldn’t save that. Try again.' }))
   }
   return (
     <form onSubmit={save}>
       <h1 className={heading}>Work authorization</h1>
-      <p className="mt-2 max-w-[60ch] text-muted">
-        Decides whether sponsorship matters: which roles a no-sponsorship line rules out, whether sponsor evidence counts, and the wording in
-        answers. Leave it not set and the app assumes you need no sponsorship.
-      </p>
-      <Field label="Status">
-        <select value={chosen} onChange={(event) => set({ status: event.target.value })} className={`${input} max-w-80 bg-white`}>
-          <option value="">Not set</option>
-          {immigration.data?.statuses.map((item) => (
-            <option key={item.key} value={item.key}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {found && <p className="mt-1.5 text-[12px] text-muted">What an employer must do: {found.employer}</p>}
+      <div className="mt-5">
+        {immigration.data && <Sponsorship value={chosen} statuses={immigration.data.statuses} onChange={(status) => set({ status })} />}
+      </div>
+      {found?.needed && <p className="mt-1.5 text-[12px] text-muted">What an employer must do: {found.employer}</p>}
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      <Footer back={back} next={save} busy={state?.busy} />
+      <Footer back={back} next={save} label={chosen ? undefined : 'Skip'} busy={state?.busy} />
     </form>
   )
 }
@@ -200,7 +187,7 @@ function Roles({ setup, values, set, back, next }) {
       </div>
       {uncovered ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Notice>Only software, data and ML roles are covered today.</Notice>
+          <Notice>{coverage}</Notice>
           {setup.needed && (
             <button
               type="button"
@@ -648,7 +635,7 @@ export default function Setup({ setup, close }) {
             <>
               <h1 className={heading}>You’re set</h1>
               <p className="mt-2 max-w-[58ch] text-muted">
-                Today fills in while the job boards are read. Everything here is in Settings, and this wizard opens again from there.
+                {values.track === 'other' ? coverage : 'Today fills in while the job boards are read.'} Everything here is in Settings, and this wizard opens again from there.
               </p>
               <div className="mt-6 flex gap-3">
                 <button onClick={finish} className={primary}>

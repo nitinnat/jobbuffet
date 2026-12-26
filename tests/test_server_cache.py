@@ -33,6 +33,7 @@ JOBS = [posting(1, 'Google'), posting(2, 'Google', description=EVIDENCE + ' Seco
 class Cache(test_integrity.Http):
     def setUp(self):
         super().setUp()
+        self.enterContext(mock.patch('setup.needed', return_value=False))
         for name in ('sponsors.json', 'careers.json', 'sources.json'):
             shutil.copy(ROOT / 'defaults' / name, '.')
         discover.save(dict(checked=None, sources=[], jobs=JOBS))

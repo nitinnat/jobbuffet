@@ -88,6 +88,40 @@ class Wizard(Folder):
             self.request('/setup/profile', dict(ANSWERS, markets=['Seattle']))
             start.assert_called_once()
 
+    def test_no_role_shows_until_setup_is_finished_and_only_those_that_fit_after_it(self):
+        found = lambda: [(body['checked'], [row['id'] for row in body['jobs']]) for body in map(self.request, ('/today', '/feed'))]
+        row = lambda id, title: dict(id=id, company=id.title(), title=title, url=f'https://example.com/{id}', location='Chicago, IL', cities=['Chicago'],
+                                     posted=str(datetime.now(timezone.utc).date()), description='SQL, dbt and Airflow pipelines.')
+        nothing = [(None, [])] * 2
+        discover.save(dict(checked='2026-12-01T10:00:00+00:00', jobs=[row('ml', 'Senior ML Platform Engineer')], draft=discover.keeps()))
+        self.assertEqual(found(), nothing)
+        with mock.patch.object(server, 'start_scan'), mock.patch.object(server.judge, 'start') as judge:
+            self.request('/setup/progress', dict(step=3, values={}))
+            self.request('/setup/profile', ANSWERS)
+            self.request('/setup/finish', {})
+            self.assertEqual((found(), self.request('/health')['checked']), (nothing, None))
+            judge.assert_not_called()
+            # the scan sifts the feed by the profile saved
+            db.put_document('setup', dict(first=True, step=7, values={}))
+            discover.save(dict(checked='2026-12-01T10:01:00+00:00', jobs=[row('data', 'Senior Data Engineer')], draft=discover.keeps()))
+            self.assertEqual(found(), nothing)
+            self.request('/setup/finish', {})
+            judge.assert_called_once()
+        self.assertEqual(found(), [('2026-12-01T10:01:00+00:00', ['data'])] * 2)
+
+    def test_a_new_profile_hides_no_company_and_an_old_one_keeps_its_own(self):
+        self.request('/setup/profile', ANSWERS)
+        self.assertEqual(user.current()['blockedCompanies'], [])
+        db.put_document('profile', dict(user.current(), blockedCompanies=['Wipro', 'HCL']))
+        self.request('/setup/profile', ANSWERS)
+        self.assertEqual(user.current()['blockedCompanies'], ['Wipro', 'HCL'])
+
+    def test_work_the_app_does_not_cover_is_named_so(self):
+        self.request('/setup/profile', ANSWERS)
+        self.assertTrue(self.request('/profile')['covered'])
+        self.request('/setup/profile', dict(ANSWERS, track='other', targets=['general']))
+        self.assertFalse(self.request('/profile')['covered'])
+
     def test_setup_goes_on_after_a_reload_and_ends_only_when_finished(self):
         values = dict(name='Riley Example', track='data')
         self.assertIsNone(self.request('/setup')['progress'])
@@ -315,6 +349,14 @@ class Demo(Folder):
         self.assertEqual([len(self.request('/community')['notes']), len(self.request('/feed')['leftOut'])], [3, 1])
         self.assertEqual(sum('researchId' in job for job in scored.openings()['jobs']), 4)
 
+    def test_a_role_has_one_score_in_find_and_in_applications(self):
+        demo.build(datetime.now(timezone.utc))
+        kit.reload()
+        find = {job['id']: job['score'] for job in self.request('/feed')['jobs']}
+        saved = {lead['id']: lead['score'] for lead in self.request('/leads') if lead['id'] in find}
+        self.assertGreater(len(saved), 3)
+        self.assertEqual(saved, {name: find[name] for name in saved})
+
     def test_the_demo_is_read_only_but_tailors(self):
         demo.build(datetime.now(timezone.utc))
         kit.reload()
@@ -324,6 +366,8 @@ class Demo(Folder):
             self.assertEqual(self.refused('/leads', dict(id='x', stage='Saved')), (403, dict(error='demo', reason='Demo data is read-only.')))
             self.assertEqual(self.refused('/setup/profile', ANSWERS)[0], 403)
             self.assertTrue(self.request('/kit', dict(title='Senior Software Engineer, Search', company='Contoso'))['gate']['passed'])
+            self.assertTrue(self.request('/answers', dict(id=leads[0]['id'], draft=False))['answers'])
+            self.assertEqual(self.refused('/answers/edit', dict(id=leads[0]['id'], kind='project', text='x'))[0], 403)
         self.assertEqual(pipeline.load(), leads)
 
     def test_the_demo_opens_only_from_a_new_data_directory(self):

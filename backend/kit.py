@@ -62,9 +62,10 @@ vocabulary = [value for value in dict.fromkeys(value for pair in groups.values()
 concepts = [dict(concept, ask=re.compile(r'(?<![\w-])(?:'+'|'.join(concept['asks'])+')', re.I)) for concept in mapping['concepts']]
 # § marks a heading that only counts when nothing else follows it on the line
 headings = (
-    ('preferred', r"preferred§|preferred (?:qualifications|skills|experience)|nice[- ]to[- ]haves?|bonus(?: points)?§|bonus points|pluses§|"
-                  r"extra credit|even better§|even better if|desired (?:qualifications|skills)|strong candidates (?:may|might|will|should)\b(?! not)|"
-                  r"it(?:['’]s| is) an? (?:added )?plus if"),
+    ('preferred', r"(?:preferred|desired|bonus|optional) (?:requirements|qualifications|skills|experience|expertise|credentials|capabilities|background)|"
+                  r"(?:preferred|desired|desirable|optional)§|we prefer§|(?:nice|great|good)[- ]to[- ]haves?|bonus(?: points)?§|bonus points|"
+                  r"(?:strong )?plus(?:es)?§|extra credit|even better§|even better if|strong candidates (?:may|might|will|should)\b(?! not)|"
+                  r"what (?:will|would) make you stand out|(?:it(?:['’]s| is) an? )?(?:added )?(?:plus|bonus) if"),
     ('required', r"(?:minimum |basic |required |key |core )?(?:requirements|qualifications)|what you(?:['’]ll| will)? (?:bring|need)|"
                  r"what we(?:['’]re| are)? look(?:ing)? for|who you are|about you§|you(?:['’]ll| will| may| might| should)? have§|"
                  r"you (?:may|might|could) be a (?:good |great )?fit if|must[- ]haves?|skills (?:and|&) experience|"
@@ -126,8 +127,8 @@ def unknown_heading(line):
 
 
 def requirements(text):
-    """The posting's requirement lines as (line, required or preferred): the items under a requirements heading,
-    otherwise sentences that state experience. A section ends at the next heading, at prose after a bulleted list,
+    """The posting's requirement lines as (line, required or preferred): the items under a requirements heading, or without
+    one the sentences that state experience. A section ends at the next heading, at prose after a bulleted list,
     at a paragraph that names no skill and at boilerplate. A line ending in a colon introduces what follows and is not an item; "at least one of"
     with its short members is one item. Text stored without line breaks is split at headings and sentences."""
     flat = '\n' not in text
@@ -156,10 +157,11 @@ def requirements(text):
             rows.append(([line], kind))
     rows = [(f"{parts[0]} {'; '.join(parts[1:])}".strip(), kind) for parts, kind in rows if len(parts) > 1 or not parts[0].endswith(':')]
     source = 'headings'
-    if not rows:
+    if not any(kind == 'required' for _, kind in rows):
+        headed = rows
         rows = [(line, 'required') for row in text.split('\n') for line in sentence.split(row.strip(' -–—*•·'))
-                if signal.search(line) and not boilerplate.search(line)]
-        source = 'sentences' if rows else 'none'
+                if signal.search(line) and not boilerplate.search(line) and not any(line in known for known, _ in headed)] + headed
+        source = 'headings' if headed else 'sentences' if rows else 'none'
     return [(line, 'preferred' if soft.search(re.sub(r'\([^)]*\)', '', line)) else kind) for line, kind in dict(rows).items()][:30], source
 
 

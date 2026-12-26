@@ -43,7 +43,7 @@ def base(job, city=None):
 def posted(description, pay, cities):
     text = score.market_pay(dict(description=description, pay=pay, cities=list(cities)))[0]
     listed = score.amounts(text)
-    if not listed or re.search(r'[£€]|CAD|CA\$|/\s*h|hour', text) or min(listed) < 40_000:
+    if not listed or score.abroad.search(text) or re.search(r'/\s*h|hour', text) or min(listed) < 40_000:
         return None
     return min(listed), max(listed)
 

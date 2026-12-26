@@ -10,10 +10,11 @@
    A board read whole is sifted again from memory; a narrowed one is asked again. Both are the same step here, and either may
    be refused, which is more than the code allows for the first.
    Recheck = FALSE saves without comparing the profile again under store.lock. KeepOff = FALSE drops the rows of a board that is
-   off from a finished feed. CatchUp = FALSE leaves a board the scan missed unread. *)
+   off from a finished feed. Gate = FALSE shows what the feed holds at any time, also before setup is finished. CatchUp = FALSE
+   leaves a board the scan missed unread. *)
 EXTENDS Naturals
 
-CONSTANTS Boards, MaxSaves, MaxCrashes, MaxRefusals, MaxTurns, Recheck, KeepOff, CatchUp
+CONSTANTS Boards, MaxSaves, MaxCrashes, MaxRefusals, MaxTurns, Recheck, KeepOff, Gate, CatchUp
 
 None == 99                 \* no profile: a board not read, or a feed without `draft`
 Rows == [state |-> "none", used |-> None, at |-> 0]
@@ -144,6 +145,11 @@ Spec == Init /\ [][Next]_vars /\ Fairness
 -----------------------------------------------------------------------------
 \* a feed that will not be read again before the hour holds only what the saved profile keeps
 RightProfile == feed.checked /\ ~Outdated(feed) => \A b \in Boards : feed.rows[b].state = "live" => feed.rows[b].used = profile
+\* what a view is given (scored.current, discover.unsettled): nothing until setup is finished and a scan has sifted the feed by the
+\* profile saved
+Shown == IF Gate /\ (setup \/ Outdated(feed)) THEN {} ELSE {b \in Boards : feed.rows[b].state = "live"}
+\* every role shown was chosen by the profile the person finished setup with
+OnlyTheirs == \A b \in Shown : ~setup /\ feed.rows[b].used = profile
 \* none of the first scan's roles counts as new, and none of a board added or turned on after it
 NoneNew == \A b \in Boards : feed.rows[b].state # "none" => feed.rows[b].at <= feed.first
 \* only a board that refused has stale rows

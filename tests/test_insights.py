@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from http.server import HTTPServer
 from pathlib import Path
 from threading import Thread
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -96,6 +97,7 @@ class Overview(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch('setup.needed', return_value=False))
         for name, value in {'sponsors.json': SPONSORS, 'openings.json': dict(checked=NOW.isoformat(), jobs=JOBS), 'leads.json': [],
                             'opportunity-decisions.json': {}}.items():
             Path(name).write_text(json.dumps(value))

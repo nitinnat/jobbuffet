@@ -312,11 +312,10 @@ def scan(source, cache=None, stored=(), raw=None, halt=lambda: False):
             if not wanted(title, location, source):
                 continue
             body = ' '.join(text.split())
-            salary = re.search(r'\$[1-9]\d{2}(?:,\d{3}|[kK])\s*(?:USD)?\s*[-–—]\s*\$[1-9]\d{2}(?:,\d{3}|[kK])',body)
             details, cut = trimmed(text)
             jobs.append(dict(id=key+id, postingId=id, company=company, title=title,
                 url=url, location=location, **labels(title, location, body, source), source=status['name'],
-                pay=pay or (salary.group() if salary else 'See posting'),
+                pay=pay or score.listed_pay(body) or 'See posting',
                 visa='Conditional' if re.search('we (?:do )?sponsor visas',body,re.I) else 'Unknown',
                 visaText=sponsors.visa_text(body),
                 posted=(posted or '')[:10], updated=(updated or '')[:10], description=details, descriptionCut=cut,
@@ -393,6 +392,13 @@ def outdated(feed):
     return 'draft' in feed and feed['draft'] != keeps()
 
 
+def unsettled():
+    """Whether the feed has nothing to show yet: until the first setup is finished, and then until a scan has sifted it by the
+    profile that was saved."""
+    import setup
+    return setup.needed() or outdated(db.document('feed', {}))
+
+
 def compiled(previous, seen, results, final=True, waiting=()):
     """The feed these sources make. `waiting` are the rows of `previous` that none of them speaks for (`unanswered`)."""
     import cascade
@@ -449,12 +455,16 @@ def unanswered(previous, results, final):
 
 
 def refitted(rows, sources):
-    """Board postings sifted again by the profile as it is now, from what the feed holds of them."""
-    fit = []
+    """Postings sifted again by the profile as it is now, from what the feed holds of them."""
+    from community_boards import tags_for
+
+    fit, markets = [], user.markets()
     for row in rows:
         source = next((source for key, source in sources.items() if of(row, key)), None)
         if not source:
-            fit.append(row)
+            cities = [city for city in row.get('cities') or [] if city in markets]
+            if cities and (tags := tags_for(row['title'], row.get('description') or '', use_body=True)):
+                fit.append(dict(row, cities=cities, tags=tags))
         elif found := labels(row['title'], row['location'], row.get('description') or '', source):
             fit.append(dict(row, **found))
     return fit
@@ -598,25 +608,29 @@ def first_scan(previous, seen, details):
                 if n in found and answered(found[n][1]) and not answered(result):
                     result = [(status, refitted(rows, keyed)) for status, rows in found[n][1]]
                 found[n] = used, result
-            key = keeps()
+            key, until, sifted, behind = keeps(), monotonic() + soon, False, False
             for n in [n for n, (used, _) in found.items() if used != key and n not in work.values()]:
-                if order[n] and asked(order[n]) in raw:
-                    found[n] = read(n)
-                else:
+                if not order[n] or asked(order[n]) not in raw:
                     work[pool.submit(read, n)] = n
+                elif sifted and monotonic() >= until:  # sifting every board again takes long, so what there is shows in between
+                    behind = True
+                else:
+                    found[n] = read(n)
+                    sifted = unsaved = True
+            final = not (work or behind)
             reading['done'] = [len(result[0][1]) for n, (used, result) in found.items() if order[n] and used == key]
-            if work and key == latest and not (unsaved and monotonic() >= due):
+            if not final and key == latest and not (unsaved and monotonic() >= due):
                 continue
             results = [(status, rows if used == key else refitted(rows, keyed)) for n, (used, result) in sorted(found.items()) for status, rows in result]
-            waiting = unanswered(previous, results, not work)
+            waiting = unanswered(previous, results, final)
             if key != previous.get('draft'):
                 waiting = eligibility.screen(refitted(waiting, keyed))[0]
-            report = compiled(previous, seen, results, not work, waiting)
+            report = compiled(previous, seen, results, final, waiting)
             with store.lock:
                 if keeps() != key:
                     continue
-                save(report | dict(kept=key) | (dict(draft=key) if work or setup.needed() else {}))
-            if not work:
+                save(report | dict(kept=key) | (dict(draft=key) if not final or setup.needed() else {}))
+            if final:
                 return
             latest, due, unsaved = key, monotonic() + step, False
 

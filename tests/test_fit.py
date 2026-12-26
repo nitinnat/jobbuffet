@@ -84,6 +84,11 @@ class Layout(unittest.TestCase):
                 last = page[-1]
                 self.assertEqual(last['font'], 'Helvetica', last['text'])
 
+    def test_every_step_of_the_layout_reads_differently(self):
+        doc = dense.documents()['many short jobs']
+        shown = [tuple(resume.described(resume.laid(doc, tight=tight))[name] for name in ('text', 'margin', 'spacing')) for tight in range(len(resume.looks))]
+        self.assertEqual(len(set(shown)), len(resume.looks))
+
     def test_fitting_does_not_part_words_or_drop_text(self):
         doc = resume.clean(dense.documents()['many short jobs'])
         tight = resume.tightened(doc)

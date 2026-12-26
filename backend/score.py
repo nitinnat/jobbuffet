@@ -11,7 +11,7 @@ import user
 
 config = dict(
     role=dict(max=30, core=24, adjacent=16, ml=10, general=5, far=0, evidence=(2, 4, 6, 8, 16, 32), corroboration=3,
-              strong_corroboration=8),
+              strong_corroboration=8, cap=60),  # cap: the most a role whose work does not fit can total
     seniority=dict(max=20, full=20, unlevelled=16, stretch=12, mid=10, far_stretch=6, junior=4, distinguished=5, management=0,
                    senior_years=5, stretch_years=10),
     # the same for a profile at entry or mid level. Level weighs more there, and one out of reach loses points: nothing else in a
@@ -50,7 +50,14 @@ derived = ('score', 'factors', 'sponsor', 'dol', 'similar', 'similarTo', 'referr
            'connections', 'boost', 'posting', 'payTop')
 levels = (r'(?i:senior staff|sr\.? staff|principal|distinguished|fellow|staff|senior|sr|lead|founding|junior|associate)'
           r'|\b(?:I{1,3}|IV|V|L?[1-9])\b')
-salary = re.compile(r'(?:\$\s*)?([1-9]\d{2})(?:,(\d{3})|(\.\d+)?\s*[kK]\b|(?=\s*[–—-]\s*\$?\d{3}(?:\.\d+)?[kK]))')
+# under $100,000 an amount needs its dollar sign, and under $40,000 it is a bonus or an hourly wage
+salary = re.compile(r'(?:\$\s*)?([1-9]\d{2}|(?<=\$)[4-9]\d)(?:,(\d{3})|(\.\d+)?\s*[kK]\b|(?=\s*[–—-]\s*\$?\d{3}(?:\.\d+)?[kK]))')
+
+pay_range = re.compile(r'\$(?:[1-9]\d{2}|[4-9]\d)(?:,\d{3}|[kK])\s*(?:USD)?\s*[-–—]\s*\$(?:[1-9]\d{2}|[4-9]\d)(?:,\d{3}|[kK])')
+abroad = re.compile(r'[£€₹]|\b(?:CAD|AUD|NZD|SGD|HKD|GBP|EUR|INR|MXN|BRL)\b|\b(?:CA|C|AU|A|NZ|S|HK)\$')
+# a range is another country's when only such places are named between it and the range before it
+country = re.compile(r'\b(?:(?P<us>US|U\.S\.|USA|United States|American?)|Canad(?:a|ian)|Toronto|Vancouver|Montreal|Ontario|British Columbia|UK|'
+                     r'United Kingdom|London|Ireland|Dublin|Australian?|Sydney|New Zealand|Singapore|India|Mexico|Brazil|Germany|Berlin)(?!\w)')
 
 years_stated = re.compile(r'\b(\d{1,2})\)?\s*(\+|(?:or|and) more|(?:-|–|—|to)\s*\d{1,2}\s*\+?)?\s*(?:years?|yrs?)\b(?!\s*(?:old|of age))', re.I)
 
@@ -75,6 +82,13 @@ def wanted(title, named=None):
 
 
 def role(job):
+    return judged(job)[:2]
+
+
+def judged(job):
+    """The points for a role's work, why, and whether the work is a poor fit: another function or domain, or a title that many
+    fields share, such as analyst, over a posting that barely mentions the work. A title that names the field or an engineer
+    says what the work is."""
     points, roles, named = config['role'], user.current()['roles'], families()
     said = roles['reasons']
     title = job.get('title') or ''
@@ -86,7 +100,9 @@ def role(job):
     mentions = sum(hits.values())
     backed = tier == 'core' and mentions >= points['strong_corroboration']
     other_function = found(roles['function'], title) or found(roles['functionText'], text)
+    poor = tier == 'far'
     if other_function or found(roles['domain'], title) and not backed:
+        poor = True
         tier = 'general' if tier == 'core' else 'far'
         reason = said['function'] if other_function else said['far']
     elif found(roles['research'], title):
@@ -95,6 +111,8 @@ def role(job):
     elif tier == 'core' and len(text) >= 1000 and mentions < points['corroboration']:
         tier = 'adjacent'
         reason += said['thin']
+        field = rf"\b{re.escape(user.current()['persona']['field'])}\b"
+        poor = not (eligibility.engineer.search(title) or found('tech lead', title) or found(field, title))
     score = points[tier]
     if tier in ('core', 'adjacent', 'ml') and mentions >= points['evidence'][0]:
         # one point at each count: the last two are far apart, so strong postings still differ
@@ -104,7 +122,7 @@ def role(job):
     if avoided:
         score //= 2
         reason += f'; {avoided.group().lower()} work, which you avoid'
-    return score, reason
+    return score, reason, poor
 
 
 def asked_years(job):
@@ -300,10 +318,21 @@ def amounts(text):
     return [int(whole) * 1000 + int(rest or 0) + round(float(part or 0) * 1000) for whole, rest, part in salary.findall(text)][:2]
 
 
+def listed_pay(text):
+    """The first yearly range in US dollars a posting's text gives, passing over the ranges it gives for other countries."""
+    end = 0
+    for found in pay_range.finditer(text):
+        before = text[max(end, found.start() - 160):found.start()]
+        named = [match['us'] for match in country.finditer(before)]
+        if not abroad.search(before[-2:] + found[0] + text[found.end():found.end() + 6]) and (not named or any(named)):
+            return found[0]
+        end = found.end()
+
+
 def market_pay(job):
     """The range the posting lists for the best of the job's markets when it lists one per location, else the stored pay."""
     ranks, markets = user.weights(), user.markets()
-    lines = [line for line in (job.get('description') or '').splitlines() if len(line) < 200 and len(amounts(line)) == 2]
+    lines = [line for line in (job.get('description') or '').splitlines() if len(line) < 200 and len(amounts(line)) == 2 and not abroad.search(line)]
     for city in sorted(job.get('cities') or [], key=lambda city: -ranks.get(city, 0)):
         listed = [line for line in lines if found(r'\bremote\b' if city == 'Remote' else markets.get(city, '$^'), line)]
         if listed:
@@ -314,7 +343,7 @@ def market_pay(job):
 def posted_pay(job):
     """The yearly dollars the posting gives, and the market they are for when it lists several."""
     text, city = market_pay(job)
-    return [] if re.search(r'[£€]|CAD|CA\$|/\s*h|hour', text) else amounts(text), city
+    return [] if abroad.search(text) or re.search(r'/\s*h|hour', text) else amounts(text), city
 
 
 def pay(job):
@@ -334,16 +363,20 @@ def pay(job):
 
 def score(job, today=None, status=None):
     """Without a sponsorship need there is no sponsor factor, and without a pay target or floor no pay factor: the points of
-    the rest scale to 100."""
+    the rest scale to 100. A role whose work is a poor fit stays under a cap, however well its level, place and date suit."""
     today = today or datetime.now(timezone.utc).date()
     status = status or immigration.current()
-    results = dict(role=role(job), seniority=seniority(job), sponsor=sponsor(job, status) if status['sponsored'] else None,
+    *work, poor = judged(job)
+    results = dict(role=work, seniority=seniority(job), sponsor=sponsor(job, status) if status['sponsored'] else None,
                    location=location(job), freshness=freshness(job, today), pay=pay(job))
     names = dict(role='Role family', seniority='Seniority fit', sponsor='Sponsor evidence', location='Location',
                  freshness='Freshness', pay='Pay')
     factors = [dict(name=names[key], points=result[0], max=(scale() if key == 'seniority' else config[key])['max'], reason=result[1])
                for key, result in results.items() if result]
-    return round(100 * sum(factor['points'] for factor in factors) / sum(factor['max'] for factor in factors)), factors
+    if poor:
+        factors[0]['cap'] = config['role']['cap']
+    total = round(100 * sum(factor['points'] for factor in factors) / sum(factor['max'] for factor in factors))
+    return max(0, min(total, factors[0].get('cap', 100))), factors
 
 
 def rate(jobs, today=None):
@@ -364,14 +397,16 @@ def boost(jobs, colleagues):
     key, found = colleagues
     points = config['connections']['boost']
     for job in jobs:
-        people = found and found.get(key(job['company']))
+        people = found and found.get(key(job.get('company') or ''))
         if people:
             messaged = sum(bool(person['messaged']) for person in people)
             job['connections'] = len(people)
             job['boost'] = dict(name='Connections', points=points, max=points,
                                 reason=f"{len(people)} {'connection' if len(people) == 1 else 'connections'} at {job['company']}"
                                        + (f', {messaged} messaged before' if messaged else ''))
-            job['score'] = min(100, job['score'] + points)
+            # an AI read has judged the work itself, and may go over the rules' cap
+            caps = [] if 'judge' in job or 'screen' in job else [factor['cap'] for factor in job.get('factors', []) if 'cap' in factor]
+            job['score'] = min([100, job['score'] + points, *caps])
             if 'rank' in job:
                 job['rank'] += points
     return jobs

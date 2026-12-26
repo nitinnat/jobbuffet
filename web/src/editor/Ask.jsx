@@ -21,7 +21,8 @@ function Runs({ runs, hide }) {
 
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`
 const span = ['', 'one page', 'two pages']
-const look = ({ pages, text, margin }, other) => `${pages === other.pages ? '' : `${span[pages]} · `}${text} pt text · ${margin} in margins`
+const look = ({ pages, text, margin, spacing }, other) =>
+  [pages !== other.pages && span[pages], `${text} pt text`, `${margin} in margins`, spacing !== other.spacing && `${spacing} pt line spacing`].filter(Boolean).join(' · ')
 
 function named(change, doc) {
   if (change.op === 'layout') return 'Layout'

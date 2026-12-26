@@ -43,6 +43,8 @@ curl -fsSL https://github.com/nitinnat/jobbuffet/releases/latest/download/instal
 irm https://github.com/nitinnat/jobbuffet/releases/latest/download/install.ps1 | iex
 ```
 
+> **The download is version 0.3.0.** This page describes the code here, which is ahead of it. Coming in 0.4.0: filling in application forms, sharing data with a copy in Docker or your browser, entry and mid levels, reading a résumé file without AI, whole-résumé edits, saved searches and choosing the job boards. [Run it with Docker](#run-it-with-docker) for all of these today except filling in forms.
+
 The app opens when it is done. It starts empty, takes you through a short setup and keeps everything on your computer. You need no account, no AI and no administrator password. Choose **Try with demo data** to look around first.
 
 - **Open it later** from Applications in your home folder on a Mac, or from the Start or applications menu.

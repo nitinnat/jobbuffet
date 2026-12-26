@@ -2,7 +2,7 @@ import json
 import re
 import unicodedata
 from datetime import date
-from functools import cache
+from functools import cache, lru_cache
 from io import BytesIO
 from itertools import groupby
 
@@ -164,6 +164,7 @@ def requirements(text):
     return [(line, 'preferred' if soft.search(re.sub(r'\([^)]*\)', '', line)) else kind) for line, kind in dict(rows).items()][:30], source
 
 
+@lru_cache(maxsize=512)
 def condensed(text, limit):
     """A posting's text within a limit: what decides eligibility and its requirements first, wherever they stand, then the
     rest from the top. A shorter text is left as it is."""

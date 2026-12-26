@@ -345,7 +345,7 @@ function Expected({ role, prep, reload }) {
         <p className="mt-1 text-muted">No posting text is saved for this role, so there is nothing to draw questions from.</p>
       )}
       {open && !wanted && (
-        <button type="button" onClick={() => setAsked(path)} className={`${quiet} mt-2.5 py-1.5 text-[12.5px] print:hidden`}>
+        <button type="button" onClick={() => setAsked(path)} className={`${quiet} mt-2.5 bg-white py-1.5 text-[12.5px] print:hidden`}>
           Draft likely questions
         </button>
       )}

@@ -94,6 +94,10 @@ def tidy(text):
     return possessive.sub('', unicodedata.normalize('NFKC', text))
 
 
+# "leave the two apart" counts nothing
+pair = re.compile(r'\b(?:the|these|those) two\b(?! \w+(?:s|ers|people)\b)', re.I)
+
+
 def numbers(text, sources, years=0):
     """The numbers of a text, with their units, that its sources do not contain. Numbers are compared by value, so "six" is "6"
     and "30 thousand" is "30,000". A résumé whose jobs add up to `years` bears out any smaller number of years."""
@@ -103,7 +107,7 @@ def numbers(text, sources, years=0):
     found = []
     for value, unit, bare, written in measured(text):
         # "one" is mostly a pronoun
-        if (value, unit) in known or bare.lower() == 'one' and not unit or unit == 'year' and Decimal(value.lstrip('$')) <= years:
+        if (value, unit) in known or bare.lower() in ('one', 'two') and not unit and (bare.lower() == 'one' or pair.search(text)) or unit == 'year' and Decimal(value.lstrip('$')) <= years:
             continue
         raw = format(amount(bare.rstrip('%')).normalize(), 'f')
         term = written if raw in plain or value.lstrip('$') in plain else bare
@@ -127,6 +131,8 @@ def names(text, sources, common=()):
     source = tidy('\n'.join(sources))
     low, known = text.lower(), source.lower()
     words = {found.lower() for found in word.findall(source)}
+    # an acronym's plural is the same name: "APIs"
+    words |= {f'{found.lower()}s' for found in word.findall(source) if found.isupper()} | {found[:-1].lower() for found in word.findall(source) if re.fullmatch('[A-Z]{2,}s', found)}
     words |= {full for full in months if full[:3] in words} | {full[:3] for full in months if full in words}
     found = [value for value in ident.findall(low) if re.search(r'\d', value) and not re.search(r'^\d|\d(?:st|nd|rd|th)$', value)
              and not re.search(rf'(?<![\w.-]){re.escape(value)}(?![\w-])', known)]

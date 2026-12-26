@@ -245,7 +245,7 @@ class Provider(Answers):
 
     def test_the_company_and_ordinary_openers_are_no_claims(self):
         for text in ('I want to own the retrieval layer at Northwind.', 'Northwind reads claims, and I like that work.', 'Previously, I built a retrieval pipeline.',
-                     'Billing questions are what I want to work on.'):
+                     'Billing questions are what I want to work on.', 'I would check where the two differ.'):
             self.assertFalse([found for found in self.violations('why_role', text) if 'résumé' in found], text)
         self.assertIn('"Northwind" is not in the résumé', self.violations('why_role', 'I built the billing agent at Northwind.'))
 

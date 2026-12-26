@@ -12,6 +12,8 @@ from xml.etree import ElementTree
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 
+import bidi
+
 limits = dict(text=30_000, pages=12, chars=40_000, objects=20_000, part=10_000_000, links=200)
 word = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 relations = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
@@ -19,6 +21,7 @@ package = '{http://schemas.openxmlformats.org/package/2006/relationships}'
 fallback = '{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback'
 glyphs = '•●○◦▪▫■□‣⁃∙·⋅⋄◊♦▹►▸▶▷➢➤➔→❖◆◇✓✔★☆✦'
 typed = '-–—*o§+'
+unspaced = re.compile('[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u2e80-\ua4cf\uf900-\ufaff\uff01-\uff9f]')
 private = re.compile('[\ue000-\uf8ff\ufffd]')
 marks = {'´': '\u0301', '`': '\u0300', 'ˋ': '\u0300', 'ˊ': '\u0301', '¨': '\u0308', 'ˆ': '\u0302', '˜': '\u0303', 'ˇ': '\u030c', '¸': '\u0327', '˚': '\u030a',
          '˙': '\u0307', '˘': '\u0306', '¯': '\u0304', '˝': '\u030b', '˛': '\u0328'}
@@ -156,13 +159,18 @@ def characters(page, room):
     text, height = text_page.raw, page.get_height()
     box, x, y, name = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double(), ctypes.create_string_buffer(128)
     matrix = pdfium_c.FS_MATRIX()
-    found, spaces, likely, fonts = [], 0, False, {}
+    found, spaces, likely, fonts, half = [], 0, False, {}, 0
     count = pdfium_c.FPDFText_CountChars(text)
     for i in range(min(count, room)):
         if pdfium_c.FPDFText_IsGenerated(text, i):
             likely = True
             continue
         code = pdfium_c.FPDFText_GetUnicode(text, i)
+        if 0xd800 <= half < 0xdc00 <= code < 0xe000:
+            # the second half of a character past U+FFFF, such as a rare Chinese one
+            found[-1]['char'], half = chr(0x10000 + (half - 0xd800 << 10) + code - 0xdc00), 0
+            continue
+        half = code
         char = chr(code) if 0 < code < 0x110000 and not 0xd800 <= code < 0xe000 else '\ufffd'
         if char.isspace():
             spaces += 1
@@ -178,7 +186,7 @@ def characters(page, room):
         if item and pdfium_c.FPDFPageObj_GetMatrix(item, matrix):
             size = pdfium_c.FPDFText_GetFontSize(text, i) * math.hypot(matrix.b, matrix.d)
         char = dict(char=char, x0=box.left, x1=box.right, y=height - y.value, size=size or max((box.top - box.bottom) / 1.17, 1), bold=fonts[name.value],
-                    spaces=spaces, likely=likely, top=height - box.top, bottom=height - box.bottom)
+                    font=name.value, spaces=spaces, likely=likely, top=height - box.top, bottom=height - box.bottom)
         spaces, likely = 0, False
         if found and combine(found[-1], char):
             continue
@@ -237,35 +245,63 @@ def rows(chars):
     return kept
 
 
-def cells(row):
+def cells(row, right=False):
     """A row's words, split into cells where the gap is too wide for a space. Spacing between letters is measured, so a
     letter-spaced heading still reads as words."""
     found, group = [], []
-    for char in sorted(row['chars'], key=lambda c: c['x0']):
+    if right or any(bidi.kind(char['char'][0]) in ('R', 'AL') for char in row['chars']):
+        # a mark or a joiner takes no room between two letters, and PDFium's spaces are out of order
+        slight = lambda char: char['x1'] - char['x0'] < .05 or unicodedata.combining(char['char'])
+        chars = [char | dict(spaces=0, likely=False) for char in sorted(row['chars'], key=lambda c: c['x0'] - .3 * bool(slight(c)))]
+        for before, char in zip(chars, chars[1:]):
+            if slight(char):
+                char['x0'] = char['x1'] = max(before['x1'], char['x0'])
+    else:
+        chars = sorted(row['chars'], key=lambda c: c['x0'])
+    for char in chars:
         gap = (char['x0'] - group[-1]['x1']) / char['size'] if group else 0
         if group and (gap > 1.2 or gap > 0.1 and len(group) == 1 and group[0]['char'] in glyphs):
             found.append(group)
             group = []
         group.append(char)
-    return [Cell(written(group), group[0]['x0'], group[-1]['x1'], sum(c['bold'] for c in group) > len(group) / 2, median(c['y'] for c in group), size=max(c['size'] for c in group))
+    return [Cell(written(group, right), group[0]['x0'], group[-1]['x1'], sum(c['bold'] for c in group) > len(group) / 2, median(c['y'] for c in group), size=max(c['size'] for c in group))
             for group in [*found, group]]
 
 
-def written(chars):
+def turned(text, right):
+    """A row's text in the order it is read, given its characters from the left of the page, or from its right on a page that
+    reads from there."""
+    text = text[::-1] if right else text
+    if not any(bidi.kind(char) in ('R', 'AL') for char in text):
+        return text
+    levels = bidi.levels(text, int(right))
+    text = [bidi.mirrored.get(text[place], text[place]) if levels[place] % 2 else text[place] for place in bidi.order(levels)]
+    # PDFium has turned some brackets round already, so of two the first one opens
+    for a, b in bidi.brackets.items():
+        places = [place for place, char in enumerate(text) if char in (a, b)]
+        for n, place in enumerate(places if len(places) % 2 == 0 else ()):
+            text[place] = (a, b)[n % 2]
+    return ''.join(text)
+
+
+def written(chars, right=False):
     gaps = [(b['x0'] - a['x1']) / b['size'] for a, b in zip(chars, chars[1:])]
     # letters set apart, by spacing or by typed spaces, make the median gap wide
     tracking = max(median(gaps), 0) if gaps else 0
     typed_apart = sum(c['spaces'] > 0 for c in chars[1:]) > 0.7 * len(gaps) and len(gaps) > 3
     spaced = any(c['spaces'] for c in chars) and not typed_apart
+    foreign = lambda char: unicodedata.category(char[0])[0] in 'LM' and char > '\u02ff'
     text = chars[0]['char']
-    for char, gap in zip(chars[1:], gaps):
+    for before, char, gap in zip(chars, chars[1:], gaps):
+        # PDFium misses a space where the font changes for a word in another script
+        edge = (foreign(before['char']) or foreign(char['char'])) and before.get('font') != char.get('font')
         # a slanted letter leans into the space after it, where only PDFium's own guess of a space is left
         if gap > tracking + 0.65:
             text += '  '
-        elif spaced and char['spaces'] or gap > tracking + (0 if char['likely'] and tracking < 0.08 else 0.5 if spaced else 0.16):
+        elif spaced and char['spaces'] or gap > tracking + (0 if char['likely'] and tracking < 0.08 else 0.5 if spaced and not edge else 0.16):
             text += ' '
         text += char['char']
-    return tidy(text)
+    return tidy(turned(text, right))
 
 
 def dots(page):
@@ -296,10 +332,10 @@ def anchors(document, page):
     return found
 
 
-def label(chars, area):
+def label(chars, area, right=False):
     inside = sorted((c for c in chars if area[0] - 1 <= (c['x0'] + c['x1']) / 2 <= area[2] + 1 and area[1] - 1 <= (c['top'] + c['bottom']) / 2 <= area[3] + 1),
                     key=lambda c: c['x0'])
-    return tidy(''.join((' ' if n and c['spaces'] else '') + c['char'] for n, c in enumerate(inside)))
+    return tidy(turned(''.join((' ' if n and c['spaces'] else '') + c['char'] for n, c in enumerate(inside)), right))
 
 
 def pdf(content):
@@ -316,10 +352,18 @@ def pdf(content):
             chars, count = characters(page, room)
             room -= count
             areas, marks_found = anchors(document, page) if chars else [], dots(page) if chars else []
+            kinds = [bidi.kind(char['char'][0]) for char in chars]
+            if right := kinds.count('R') + kinds.count('AL') > kinds.count('L'):
+                # read as in a mirror, the page runs from the left like any other
+                width = page.get_width()
+                for char in chars:
+                    char['x0'], char['x1'] = width - char['x1'], width - char['x0']
+                areas = [(width - area[2], area[1], width - area[0], *area[3:]) for area in areas]
+                marks_found = [(width - end, width - start, y) for start, end, y in marks_found]
             lines = []
             for row in rows(chars):
-                line = Line(cells(row), row['size'], row['y'], n, wraps=True)
-                line.links = [(label(row['chars'], area), area[4]) for area in areas if area[1] - 2 <= row['y'] - row['size'] * 0.3 <= area[3] + 2]
+                line = Line(cells(row, right), row['size'], row['y'], n, wraps=True)
+                line.links = [(label(row['chars'], area, right), area[4]) for area in areas if area[1] - 2 <= row['y'] - row['size'] * 0.3 <= area[3] + 2]
                 line.links = [link for link in line.links if link[0]]
                 lines.append(line)
             pages.append(split_at(sorted(lines, key=lambda line: (line.y, line.x0)), marks_found))

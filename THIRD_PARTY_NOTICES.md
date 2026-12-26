@@ -10,6 +10,7 @@ Jobbuffet is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
 | pypdfium2 | 5.15.2 | Apache-2.0 and BSD-3-Clause; some data files CC-BY-4.0 | `pypdfium2-5.15.2.dist-info/licenses/` in site-packages |
 | PDFium and the libraries built into pypdfium2's binary (FreeType, HarfBuzz, ICU, libjpeg-turbo, libpng, libtiff, OpenJPEG, Little CMS, zlib, Abseil, fast_float, Highway, simdutf, musl and others) | bundled with pypdfium2 | BSD-3-Clause, Apache-2.0, MIT, FreeType License, IJG, ICU, zlib and similar permissive licenses | `pypdfium2-5.15.2.dist-info/licenses/BUILD_LICENSES/` in site-packages |
 | reportlab | 5.1.3 | BSD-3-Clause | `reportlab-5.1.3.dist-info/licenses/LICENSE` in site-packages |
+| uharfbuzz, with HarfBuzz built in | 0.57.0 | Apache-2.0; HarfBuzz under the Old MIT license | `uharfbuzz-0.57.0.dist-info/licenses/LICENSE` in site-packages; HarfBuzz's is in `pypdfium2-5.15.2.dist-info/licenses/BUILD_LICENSES/` |
 | anthropic (Python SDK) and its dependencies (httpx2, httpcore2, anyio, pydantic, pydantic-core, jiter, idna, h11, sniffio, truststore, typing-extensions, annotated-types, typing-inspection, docstring-parser, charset-normalizer, opentelemetry-api, pillow) | anthropic 2.21.0 | MIT, Apache-2.0, BSD-3-Clause, PSF-2.0, MIT-CMU | each package's `*.dist-info` in site-packages |
 | sherpa-onnx (speech recognition) | 2.0.4 | Apache-2.0 | `sherpa_onnx-2.0.4.dist-info/licenses/LICENSE` in site-packages |
 | ONNX Runtime, inside sherpa-onnx, and the libraries built into it | 1.28.2 | MIT; the libraries under their own permissive licenses | `licenses/onnxruntime-MIT.txt`, `licenses/onnxruntime-ThirdPartyNotices.txt` |
@@ -17,7 +18,21 @@ Jobbuffet is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
 | FFmpeg (a separate `ffmpeg` program, built by the `Dockerfile` without GPL or nonfree parts) | 9.1 | LGPL-2.1-or-later; source at https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz | `licenses/LGPL-2.1.txt` |
 | Python | 3.12 (`python:3.12-slim` base image, Debian) | PSF-2.0; Debian packages under their own licenses | `/usr/share/doc/*/copyright` in the image |
 
-The résumé PDFs use reportlab's built-in Helvetica (one of the PDF standard 14 fonts; metrics only, nothing embedded).
+The résumé PDFs use reportlab's built-in Helvetica (one of the PDF standard 14 fonts; metrics only, nothing embedded). What Helvetica lacks is drawn with the fonts below, and the PDF carries only the shapes it uses.
+
+## Fonts for the résumé PDFs
+
+In `backend/fonts/`, unchanged, in the desktop app too.
+
+| Font | Version | For | License | Where the text is |
+|---|---|---|---|---|
+| Liberation Sans, regular and bold | 2.1.5 | Latin with any accent, Greek, Cyrillic | SIL Open Font License 1.1 | `licenses/fonts-OFL.txt` |
+| Noto Sans Arabic, Armenian, Bengali, Devanagari, Ethiopic, Georgian, Gujarati, Gurmukhi, Hebrew, Kannada, Khmer, Lao, Malayalam, Myanmar, Oriya, Sinhala, Tamil, Telugu and Thai, regular and bold | from https://github.com/notofonts/notofonts.github.io at `fd17544` | the script each is named for | SIL Open Font License 1.1 | `licenses/fonts-OFL.txt` |
+| Noto Sans Symbols, Noto Sans Symbols 2 | 2.003, 2.008 | arrows, check marks and other symbols | SIL Open Font License 1.1 | `licenses/fonts-OFL.txt` |
+| Noto Emoji | 3.002 | emoji, in one color | SIL Open Font License 1.1 | `licenses/fonts-OFL.txt` |
+| Droid Sans Fallback (copyright 2006 to 2010 Google) | 1.00c | Chinese | Apache-2.0 | `LICENSE` |
+| M PLUS 1p | 1.062 | Japanese | SIL Open Font License 1.1 | `licenses/fonts-OFL.txt` |
+| Nanum Gothic | 3.020 | Korean | SIL Open Font License 1.1 | `licenses/fonts-OFL.txt` |
 
 ## In the desktop app
 

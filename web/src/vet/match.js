@@ -1,4 +1,4 @@
-const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+const plain = (text) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 
 const matches = (row, name) => plain(row.name) === plain(name) || (row.domain && plain(row.domain.split('.')[0]) === plain(name))
 

@@ -27,7 +27,7 @@ const keys = ['↵', '⌘↵', '⌥↵']
 const link = (text) => /^https?:\/\/\S+$/i.test(text) && URL.canParse(text)
 // a message pasted whole: a recruiter's email or LinkedIn note, as opposed to a command or a company's name
 const message = (text) => text.length > 160 || text.includes('\n') || /^(?:hi|hey|hello|dear)\b/i.test(text) || /\S+@\S+\.[a-z]{2,}/i.test(text)
-const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+const plain = (text) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 
 // opens the box from anywhere, optionally with text in it
 export const openPalette = (text = '') => dispatchEvent(new CustomEvent('palette', { detail: text }))

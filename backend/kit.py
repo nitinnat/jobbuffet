@@ -16,6 +16,7 @@ import paths
 import quality
 import resume
 import score
+import script
 import user
 
 
@@ -297,11 +298,19 @@ def core(block):
     return block.get('core','<b>' in block['text'])
 
 
+# letters that are not a plain letter with a mark
+letters = str.maketrans(dict(ł='l', Ł='L', ø='o', Ø='O', đ='d', Đ='D', ð='d', Ð='D', ħ='h', Ħ='H', ı='i', ß='ss', æ='ae', Æ='AE', œ='oe', Œ='OE', þ='th', Þ='Th'))
+
+
 def file_name(*parts):
-    """Name-Company-Role.pdf in plain ASCII, the way an ATS shows it to a recruiter. Parenthesised asides such as
-    "(Remote)" are dropped."""
-    words = (unicodedata.normalize('NFKD', re.sub(r'\(.*?\)', '', part or '')).encode('ascii', 'ignore').decode() for part in parts)
-    return '-'.join(filter(None, (re.sub(r'[^A-Za-z0-9]+', '-', word).strip('-') for word in words)))[:120].rstrip('-') + '.pdf'
+    """Name-Company-Role.pdf, the way an ATS shows it to a recruiter: in plain ASCII, except a part in a script that has no
+    ASCII letters. Parenthesised asides such as "(Remote)" are dropped."""
+    def plain(part):
+        part = re.sub(r'\(.*?\)', '', part or '').translate(letters)
+        if any(char.isalpha() and 'LATIN' not in unicodedata.name(char, '') for char in part):
+            return re.sub('-+', '-', ''.join(char if unicodedata.category(char)[0] in 'LMN' else '-' for char in unicodedata.normalize('NFC', part)))
+        return re.sub(r'[^A-Za-z0-9]+', '-', unicodedata.normalize('NFKD', part).encode('ascii', 'ignore').decode())
+    return '-'.join(filter(None, (plain(part).strip('-') for part in parts)))[:120].rstrip('-') + '.pdf'
 
 
 def target_for(title):
@@ -430,13 +439,14 @@ def tailor(job, version=None):
         raise ValueError('Unknown résumé length')
     posting = job.get('description') or ''
     cut = job.get('descriptionCut', 5990 <= len(posting) <= 6000)
-    located = flaws(doc, made)
+    located = flaws(doc, made)+[dict(found,line=quality.line(doc,found['at']) if found['at'][0].isdigit() else found['at']) for found in resume.unprintable(doc)]
     violations = [v['text'] for v in located]
     pdf, whole = resume.render(doc), doc
     if length == 'long' and made['selected']:
         whole = dict(doc, sections=[*doc['sections'], dict(title='SELECTED ENGINEERING PROJECTS', blocks=[block for key in made['selected'] for block in (
             dict(kind='role',text=portfolio[key]['name'],date='',bullet=False), paragraph(portfolio[key]['kind']), paragraph(portfolio[key]['detail']))])])
         violations += [v for key in made['selected'] for v in quality.wording(portfolio[key]['detail'])]
+        violations += [found for key in made['selected'] for field in ('name','kind','detail') if (found := script.refused(portfolio[key][field]))]
         pdf = with_projects(pdf,doc['name'],made['selected'])
     return pdf,dict(made['info'],project=portfolio[made['selected'][0]]['name'] if length=='long' and made['selected'] else made['project'],length=length,
                     fileName=file_name(doc['name'],job.get('company'),job['title']),document=whole,
@@ -449,11 +459,20 @@ def with_projects(pdf,name,selected):
     buf = BytesIO()
     canvas = Canvas(buf,pagesize=(612,792))
     y = 745
+    words = [name]+[portfolio[key][field] for key in selected for field in ('name','kind','detail')]
+    speech = None if script.simple(''.join(words)) else script.Speech(words)
+    mirrored = bool(speech and speech.right)
 
     def lines(value,size,font,color):
         nonlocal y
         canvas.setFont(font,size)
         canvas.setFillColor(color)
+        if speech and (mirrored or not script.latin(value)):
+            text = script.Text(value,size,speech,'Bold' in font,532,marked=False)
+            leading = max(size+4,text.above+text.below)
+            text.draw(canvas,40,y,532,leading)
+            y-=len(text.rows)*leading
+            return
         for line in simpleSplit(value,font,size,532):
             canvas.drawString(40,y,line)
             y-=size+4
@@ -466,7 +485,7 @@ def with_projects(pdf,name,selected):
         lines(project['name'],13,'Helvetica-Bold',resume.navy)
         label = project['kind']+'   ·   GitHub repository'
         if github := user.current()['links']['github']:
-            canvas.linkURL(f'https://github.com/{github}/{key}',(40,y-3,265,y+10))
+            canvas.linkURL(f'https://github.com/{github}/{key}',(612-265,y-3,572,y+10) if mirrored else (40,y-3,265,y+10))
         lines(label,9,'Helvetica-Bold',resume.teal)
         lines(project['detail'],11,'Helvetica',resume.navy)
         y-=17

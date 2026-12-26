@@ -3,6 +3,7 @@ import ctypes
 import math
 import os
 import re
+import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -22,6 +23,7 @@ import db
 import importer
 import paths
 import quality
+import script
 import user
 
 folder = Path('resumes')
@@ -149,29 +151,36 @@ def address(handle):
 
 def spans(page):
     """Runs of text in one font on one baseline, in content-stream order, bridging a gap under 0.8 em (with a space
-    past 0.15 em); boxes are measured from the top of the page."""
+    past 0.15 em), or the same from right to left; boxes are measured from the top of the page."""
     text_page = page.get_textpage()
     text, height = text_page.raw, page.get_height()
     order = {address(item.raw): n for n, item in enumerate(page.get_objects())}
     box, x, y, name = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double(), ctypes.create_string_buffer(128)
     found, end = [], None
     for i in range(pdfium_c.FPDFText_CountChars(text)):
-        if pdfium_c.FPDFText_IsGenerated(text, i):
+        # a character made up between two right-to-left words belongs to no text of the page
+        if pdfium_c.FPDFText_IsGenerated(text, i) or not (item := address(pdfium_c.FPDFText_GetTextObject(text, i))):
             continue
         pdfium_c.FPDFText_GetLooseCharBox(text, i, box)
         pdfium_c.FPDFText_GetCharOrigin(text, i, x, y)
         pdfium_c.FPDFText_GetFontInfo(text, i, name, len(name), None)
         size, char = pdfium_c.FPDFText_GetFontSize(text, i), chr(pdfium_c.FPDFText_GetUnicode(text, i))
         key = name.value, size, y.value
-        if end and end[0] == key and abs(gap := (x.value - end[1]) / size) < 0.8:
-            span = found[-1][1]
-            span['text'] += ' ' * (gap > 0.15) + char
-            span['box'][2] = box.right
+        gaps = [(x.value - end[2]) / size, (end[1] - box.right) / size] if end and end[0] == key else []
+        if gaps and (min(map(abs, gaps)) < 0.8 or (x.value, box.right) == end[1:]):
+            span, gap = found[-1][1], min(gaps, key=abs)
+            # letters that share one shape share its box
+            apart = gap > 0.15 and (x.value, box.right) != end[1:] and not unicodedata.combining(char)
+            span['text'] += ' ' * apart + char
+            span['box'][0], span['box'][2] = min(span['box'][0], x.value), max(span['box'][2], box.right)
         else:
-            found.append((order[address(pdfium_c.FPDFText_GetTextObject(text, i))],
+            found.append((order[item],
                           dict(text=char, box=[x.value, height - box.top, box.right, height - box.bottom], size=size,
                                font=name.value.decode())))
-        end = key, box.right
+        end = key, x.value, box.right
+    for _, span in found:
+        # PDFium gives the two halves of an emoji apart
+        span['text'] = span['text'].encode('utf-16', 'surrogatepass').decode('utf-16', 'replace')
     return [span for _, span in sorted(found, key=lambda item: item[0])]
 
 
@@ -221,10 +230,11 @@ def laid(doc, **changes):
     return dict(doc, layout=found) if found != layout({}) else doc
 
 
-def draw(doc, boxes=None):
+def draw(doc, boxes=None, loose=None):
     """The PDF and the points left above the bottom margin of its last page, negative when the content runs past the pages
     the document may have. Given a list, boxes gets each editor line's address, its [left, top, right, bottom] in points
-    from the top left, each page below the one before it, and how many rows it takes."""
+    from the top left, each page below the one before it, and how many rows it takes; loose gets the lines of a script
+    without spaces whose rows may end inside a word."""
     buf = BytesIO()
     canvas = Canvas(buf,pagesize=(612,792))
     canvas.setTitle(doc['name']+' | Résumé')
@@ -234,9 +244,29 @@ def draw(doc, boxes=None):
     right = 612-left
     wide = right-left
     y, page = 749, 1
+    # a résumé the standard fonts print is drawn with them alone, as it always was
+    speech = spoken(doc)
+    mirrored = bool(speech and speech.right)
 
     def pt(size):
         return max(smallest,size*look['size'])
+
+    def other(value):
+        return speech and (mirrored or not script.latin(value))
+
+    def measure(value, size):
+        return script.Text(value,size,speech,marked=False).widths[0] if other(value) else canvas.stringWidth(value,'Helvetica',size)
+
+    def label(value, x, size, width):
+        """Draws a short text of this width with its left edge at x."""
+        if other(value):
+            script.Text(value,size,speech,marked=False).draw(canvas,x,y,width)
+        else:
+            canvas.drawString(x,y,value)
+
+    def side(x, width=0):
+        """The left edge of something this wide that starts at x, on a page that runs from the right when the résumé does."""
+        return 612-x-width if mirrored else x
 
     def place(key, x0, top, x1, end, rows=1):
         if boxes is not None and key:
@@ -247,6 +277,11 @@ def draw(doc, boxes=None):
         markup = re.sub(r'&lt;(/?[bi])&gt;',r'<\1>',escape(value))
         if show_logos:
             markup = re.sub(r'\b\w+\b', skill_logo, markup)
+        if other(value):
+            para = script.Text(value,size,speech,bold,width)
+            # some scripts reach further up and down than Latin letters
+            para.leading = max(look['lead'],size+2,para.above+para.below+.5)
+            return para, len(para.rows)*para.leading, size
         style = ParagraphStyle('resume',fontName='Helvetica-Bold' if bold else 'Helvetica',
                                fontSize=size,leading=max(look['lead'],size+2),textColor=color)
         para = Paragraph(markup,style)
@@ -255,15 +290,23 @@ def draw(doc, boxes=None):
     def text(*args, x=left, key=None, **options):
         nonlocal y
         para, height, size = made(*args, **options)
-        para.drawOn(canvas,x,y+size-height)
-        widths = para.getActualLineWidths0()
-        place(key, x, y+size, x+max(widths, default=0), y+size-height, len(widths))
+        if isinstance(para,script.Text):
+            if para.loose and loose is not None and key:
+                loose.append((key,f'Rows may break inside a word: {para.loose}'))
+            canvas.setFillColor(options.get('color',args[3] if len(args)>3 else navy))
+            room, widths = options.get('width',wide), para.widths
+            para.draw(canvas,side(x,room),y,room,para.leading)
+        else:
+            para.drawOn(canvas,x,y+size-height)
+            widths = para.getActualLineWidths0()
+        taken = max(widths, default=0)
+        place(key, side(x,taken), y+size, side(x,taken)+taken, y+size-height, len(widths))
         y -= height
 
     def styled(section, block):
         """How a block's text is set, and the space after it."""
         if block['kind']=='role':
-            return dict(size=11.6,bold=True,width=wide-10-canvas.stringWidth(block['date'],'Helvetica',pt(10))), 2*gap
+            return dict(size=11.6,bold=True,width=wide-10-measure(block['date'],pt(10))), 2*gap
         if block['kind']=='line':
             return dict(size=14,bold=True), 3*gap
         skills = section['title']=='TECHNICAL SKILLS'
@@ -287,23 +330,26 @@ def draw(doc, boxes=None):
         return True
 
     text(doc['name'],26,True)
-    y += 9*look['size']
+    # the headline moves up under the name, as far as the letters of the two leave room
+    name, headline = made(doc['name'],26,True)[0], made(doc['headline'],12,True)[0]
+    y += min(9*look['size'], getattr(name,'leading',pt(26)+2)-getattr(name,'below',5.5)-getattr(headline,'above',8.8)-1)
     text(doc['headline'],12,True,teal,key='headline')
     y -= 6*gap
     x = left
     contact = pt(10.2)
     canvas.setFont('Helvetica',contact)
-    for i,(label,url) in enumerate(doc['contact']):
-        width=canvas.stringWidth(label,'Helvetica',contact)
-        place(f'contact.{i}', x, y+10, x+width, y-3)
+    for i,(name,url) in enumerate(doc['contact']):
+        width=measure(name,contact)
+        at=side(x,width)
+        place(f'contact.{i}', at, y+10, at+width, y-3)
         if x+width>right+2:
             raise ValueError('Contact row exceeds page width')
         canvas.setFillColor(teal if url else navy)
-        canvas.drawString(x,y,label)
+        label(name,at,contact,width)
         if url:
             if not url.startswith(('https://','mailto:','tel:')):
                 raise ValueError('Unsupported contact URL')
-            canvas.linkURL(url,(x,y-2,x+width,y+11))
+            canvas.linkURL(url,(at,y-2,at+width,y+11))
         x+=width+16
     y-=look['lead']+7*gap
     text(doc['summary'],body,key='summary')
@@ -324,27 +370,43 @@ def draw(doc, boxes=None):
                 date=block['date']
                 canvas.setFont('Helvetica',pt(10))
                 canvas.setFillColor(navy)
-                canvas.drawRightString(right,y,date)
-                place(f'{key}.date', right-canvas.stringWidth(date,'Helvetica',pt(10)), y+10, right, y-3)
+                width=measure(date,pt(10))
+                at=side(right-width,width)
+                label(date,at,pt(10),width)
+                place(f'{key}.date', at, y+10, at+width, y-3)
             elif block.get('bullet') and block['kind']=='paragraph':
                 canvas.setFillColor(teal)
                 canvas.setFont('Helvetica',pt(11))
-                canvas.drawString(left,y,'•')
+                canvas.drawString(side(left,canvas.stringWidth('•','Helvetica',pt(11))),y,'•')
             text(block['text'],x=left+13 if block.get('bullet') and block['kind']=='paragraph' else left,key=key,**options)
             y-=after
     canvas.save()
     return buf.getvalue(),y-bottom
 
 
+def shown(doc):
+    """Every text the page shows, without its tags."""
+    blocks = [block for section in doc['sections'] for block in section['blocks']]
+    return [tag.sub('', value) for value in (
+        doc['name'], doc['headline'], doc['summary'], *(label for label, _ in doc['contact']), *(section['title'] for section in doc['sections']),
+        *(block['text'] for block in blocks), *(block['date'] for block in blocks if block['kind']=='role'))]
+
+
+def spoken(doc):
+    """What the résumé needs beyond the standard fonts, or None."""
+    words = shown(doc)
+    return None if script.simple(''.join(words)) else script.Speech(words)
+
+
 def measured(doc):
     """What the page holds: the pages used, the rows of text on them, how many rows run past the last page allowed, and
     the rows each line takes."""
-    boxes = []
-    _, room = draw(doc, boxes)
+    boxes, loose = [], []
+    _, room = draw(doc, boxes, loose)
     look = looks[layout(doc)['tight']]
     rows = {box['line']: box['rows'] for box in boxes}
     over = math.ceil(-room/max(look['lead'], max(smallest, body*look['size'])+2)) if room < 0 else 0
-    return dict(room=round(room), over=over, pages=min(1+int(max(box['box'][1] for box in boxes)//792), layout(doc)['pages']), line=rows,
+    return dict(room=round(room), over=over, pages=min(1+int(max(box['box'][1] for box in boxes)//792), layout(doc)['pages']), line=rows, loose=loose,
                 rows=2+len(doc['sections'])+sum(count for at, count in rows.items() if not at.startswith('contact') and not at.endswith('.date')))
 
 
@@ -413,6 +475,11 @@ def links(doc):
             yield dict(at=f'contact.{i}.url', text='The link still points to the old value. Edit the link too.')
 
 
+def unprintable(doc):
+    """The characters no font here has: they would print as empty boxes."""
+    return [dict(at=at, text=found) for at, value, kind in fields(doc) if kind != 'url' and (found := script.refused(value))]
+
+
 def problems(doc):
     """What keeps a cleaned document from being published, whatever its wording. Those marked `stops` keep it from being
     drawn too."""
@@ -422,7 +489,7 @@ def problems(doc):
     # a long paragraph still draws; the other fields share a row with something and have to be short
     long = [dict(at=at, text=f'Too long: {len(value)} of {limits[kind]} characters') for at, value, kind in fields(doc)
             if kind not in ('headline', 'summary', 'text') and len(value) > limits[kind]]
-    return long + found + list(links(doc))
+    return long + found + unprintable(doc) + list(links(doc))
 
 
 def clean(doc):

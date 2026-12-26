@@ -219,7 +219,7 @@ function AppliedPrompt({ lead, notice, onSubmit, onClose }) {
   const [at, setAt] = useState(today)
   const [resume, picker] = useSentResume(`mt-1 ${input}`)
   const refused = notice?.status === 422 && notice.reason
-  const late = at > today() || refused?.startsWith('at must')
+  const late = at > today() || (refused && refused.startsWith('at must'))
   return (
     <Modal label={`Applied to ${lead.company}`} onClose={onClose}>
       <form

@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from zoneinfo import ZoneInfo
 
 import db
@@ -73,8 +74,13 @@ def file_stem(*parts):
     return '-'.join([*current()['name'].split(), *parts])
 
 
+def bare(name):
+    """A name's letters, vowel signs and digits in any script, for comparing it with another."""
+    return ''.join(char for char in unicodedata.normalize('NFKC', name).lower() if unicodedata.category(char)[0] in 'LMN')
+
+
 def blocked():
-    return [re.sub(r'[^a-z0-9]', '', name.lower()) for name in current()['blockedCompanies']]
+    return list(filter(None, map(bare, current()['blockedCompanies'])))
 
 
 def validate(value):

@@ -110,6 +110,9 @@ teams = {'amazon': ('aws', re.compile(r"\bAWS\b|Amazon Web Services|SageMaker|Be
 
 
 def normalize(company):
+    # a name in another script is compared by its own letters
+    if any(char.isalpha() and 'LATIN' not in unicodedata.name(char, '') for char in company):
+        return user.bare(re.sub(r'\([^)]*\)', ' ', company)) or user.bare(company)
     text = unicodedata.normalize('NFKD', company).encode('ascii', 'ignore').decode().lower()
     words = re.sub(r'[^a-z0-9]+', ' ', re.sub(r'\([^)]*\)', ' ', text).replace('&', ' and ')).split()
     while len(words) > 1 and words[-1] in suffixes:

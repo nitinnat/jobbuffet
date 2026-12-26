@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs what .github/workflows/ci.yml runs, on this computer and in Docker, over the commits of this branch. Exits 1 if any
+# Runs what .github/workflows/ci.yml runs, and a browser that presses every button, on this computer and in Docker, over the commits of this branch. Exits 1 if any
 # step fails. It needs a clean checkout, since only commits are merged.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -36,6 +36,7 @@ step 'image' docker build -q --build-arg CODEX=0 -t "$image" .
 step 'unit tests, network off' python -m unittest discover -s tests
 step 'feeds for the search test' feeds
 step 'browser-side tests' node --test /app/desktop/fill.test.js /app/web/src/search.test.js /app/web/src/editor/changes.test.js
+step 'every button on every screen' scripts/smoke-routes.sh clicks
 step 'secrets and identifiers in the commits' scan
 [ $failed = 0 ] && echo "[check] $(git rev-parse --short HEAD) passes" || echo "[check] $(git rev-parse --short HEAD) does not pass"
 exit $failed

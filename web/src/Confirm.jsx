@@ -3,11 +3,11 @@ import { link } from './ui'
 
 
 // a destructive action asks inline before it runs: the trigger turns into the question with Keep and the action
-export default function Confirm({ question, action, onConfirm, className = 'font-medium text-muted hover:text-ink', children }) {
+export default function Confirm({ question, action, onConfirm, className = 'font-medium text-muted hover:text-ink', label, children }) {
   const [asking, setAsking] = useState(false)
   if (!asking)
     return (
-      <button type="button" onClick={() => setAsking(true)} className={className}>
+      <button type="button" onClick={() => setAsking(true)} aria-label={label} className={className}>
         {children}
       </button>
     )

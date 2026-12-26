@@ -864,6 +864,26 @@ def pending(lead, today):
     return [row for row in (lead or {}).get('interviews', []) if row['outcome'] == 'pending' and row['at'][:10] >= today.isoformat()]
 
 
+def local_time(date_, time_, zone):
+    """A round's own `at`, in the user's zone."""
+    held = datetime.fromisoformat(f'{date_}T{time_}').replace(tzinfo=ZoneInfo(zone or pipeline.zone().key))
+    return held.astimezone(pipeline.zone()).strftime('%Y-%m-%dT%H:%M')
+
+
+def same_round(rounds, found, kind):
+    """The round already on record that a message is about again: at the same time, else of the same or an unnamed kind within
+    two days, as after a change."""
+    if not found['date']:
+        return None
+    at = local_time(found['date'], found['time'], found['zone']) if found['time'] else ''
+    if exact := next((row for row in rounds if row['at'] == at), None):
+        return exact
+    day = date.fromisoformat((at or found['date'])[:10])
+    apart = lambda row: abs((date.fromisoformat(row['at'][:10]) - day).days)
+    near = [row for row in rounds if apart(row) <= 2 and kind in ('', row['kind'])]
+    return min(near, key=apart, default=None)
+
+
 def step(kind, new, subject, evidence, today, lead):
     """What to do with a message of this kind, filled in from it. An empty value is one the message leaves open."""
     if kind == 'rejection':
@@ -889,10 +909,12 @@ def step(kind, new, subject, evidence, today, lead):
     if change != 'new' and held:
         round.update(date=round['date'] or (held['at'][:10] if change == 'cancel' else ''))
     kind = messages.round_kind(new, subject, evidence)
-    return dict(round, change=change, round=(held['kind'] if held and change != 'new' else kind), unsure=unsure,
+    if change == 'new':
+        held = same_round(rounds, round, kind)
+    return dict(round, change=change, round=(held['kind'] if held and (change != 'new' or not kind) else kind), unsure=unsure,
                 options=[option for option in options if option['date'] and option['time']] if len(options) > 1 else [],
-                rounds=[dict(id=row['id'], at=row['at'], kind=row['kind']) for row in rounds] if change != 'new' else [],
-                roundId=held['id'] if held and change != 'new' else '')
+                rounds=[dict(id=row['id'], at=row['at'], kind=row['kind']) for row in rounds] if change != 'new' or held else [],
+                roundId=held['id'] if held else '')
 
 
 def spoken(values):
@@ -949,6 +971,9 @@ def read(text, sender='', subject='', received=None, now=None, kind=None, lead=N
     by = 'you' if kind else 'rules'
     if ask and not kind and not found['kind'] and (kind := settled(f'{subject}\n{new}', found)):
         by = 'ai'
+        # a confirmation is hidden, so one that may ask for something is left for the user
+        if kind == 'confirmation' and messages.requests(new):
+            kind = None
     kind = kind or found['kind']
     evidence = found['evidence'].get(kind, '')
     name, address = parseaddr(sender)
@@ -1000,6 +1025,8 @@ def scheduled(lead, item, text, event, now):
         notes.append(found[0])
     fields = dict(at=held.astimezone(own).strftime('%Y-%m-%dT%H:%M'), kind=item.get('round'))
     if was:
+        if found and found[0] not in was['notes']:
+            fields['notes'] = '\n'.join(filter(None, [was['notes'], found[0]]))
         pipeline.interview(lead, dict(was, action='edit', outcome='pending', **fields), now)
     else:
         known = {row['id'] for row in lead.get('interviews', [])}
@@ -1069,6 +1096,8 @@ def act(item, now):
             lead.pop(name, None)
         else:
             lead[name] = value
+    if changes:
+        recorded['after'] = {name: lead.get(name) for name in changes}
     if kind == 'interview':
         scheduled(lead, item, text, recorded, now)
     lead['version'] = lead.get('version', 0) + 1

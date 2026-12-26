@@ -2,7 +2,7 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.client import HTTPConnection
 from http.server import HTTPServer
 from pathlib import Path
@@ -12,6 +12,7 @@ from unittest import mock
 import db
 import fixtures
 import importer
+import metrics
 import pipeline
 import server
 
@@ -362,6 +363,139 @@ class Planned(unittest.TestCase):
             item['due'] = '2026-11-09'
             item.update(pipeline.edited(item, dict(id='a', due=value, next='Call'), APPLIED))
             self.assertEqual(('due' in item, item['next'], item['notes']), (False, 'Call', 'Keep'))
+
+
+class Undo(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+
+    def act(self, route, body, now):
+        found, status = pipeline.post(f'/leads/a/{route}', dict(body, requestId='r'), now)
+        self.assertEqual(status, 200, found)
+        return found
+
+    def seen(self, now):
+        saved = pipeline.load()[0]
+        rows = pipeline.followups([saved], now)
+        return ({name: value for name, value in saved.items() if name != 'version'},
+                [[{name: value for name, value in row.items() if name != 'lead'} for row in rows[part]] for part in ('due', 'upcoming')])
+
+    def test_every_action_of_the_list_is_taken_back_whole(self):
+        snoozed = pipeline.record(applied(), 'note', after(1))
+        pipeline.defer(snoozed, 'snooze', after(6))
+        replied = pipeline.record(lead(due='2026-11-05', next='Send the take-home'), 'recruiter_reply', APPLIED)
+        held = pipeline.record(lead(interviews=[ROUND]), 'interview', APPLIED)
+        for item, route, body in [(applied(), 'event', dict(type='follow_up_sent')), (applied(), 'event', dict(type='ghosted', note='No reply')),
+                                  (applied(), 'followup', dict(action='snooze')), (applied(), 'followup', dict(action='dismiss')),
+                                  (snoozed, 'followup', dict(action='dismiss')), (snoozed, 'event', dict(type='ghosted')),
+                                  (replied, 'followup', dict(action='done', kind='planned')), (replied, 'followup', dict(action='snooze', kind='planned')),
+                                  (held, 'followup', dict(action='done', kind='planned')), (held, 'followup', dict(action='snooze', kind='planned'))]:
+            with self.subTest(body=body, next=item.get('next')):
+                pipeline.save([json.loads(json.dumps(item))])
+                now = after(9)
+                before = self.seen(now)
+                changed = self.act(route, body, now)
+                self.assertNotEqual(self.seen(now)[1], before[1])
+                self.assertEqual(self.act(route, body, now), changed, 'a resend changes nothing')
+                body, status = pipeline.post('/leads/a/undo', dict(requestId='r', version=changed['version']), now)
+                self.assertEqual((status, self.seen(now)), (200, before))
+                self.assertEqual(pipeline.post('/leads/a/undo', dict(requestId='r', version=body['version']), now)[1], 409)
+
+    def test_only_the_last_change_is_taken_back_and_never_the_role(self):
+        pipeline.save([pipeline.record(lead(events=[dict(at='2026-11-01', type='note', note='')]), 'applied', APPLIED)])
+        changed = self.act('followup', dict(action='snooze'), after(6))
+        pipeline.post('/leads/a/event', dict(type='note', note='Called'), after(6))
+        self.assertEqual(pipeline.post('/leads/a/undo', dict(requestId='r', version=changed['version'] + 1), after(6))[1], 409)
+        moved = self.act('event', dict(type='saved'), after(7))
+        found, status = pipeline.post('/leads/a/undo', dict(requestId='r', version=moved['version']), after(7))
+        self.assertEqual((status, found['stage'], len(pipeline.load())), (200, 'Applied', 1))
+
+
+class Withdraw(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(fixtures.workdir())
+
+    def drop(self, at, **more):
+        saved = pipeline.load()[0]
+        sent = mock.Mock()
+        found, status = pipeline.post('/leads/a/withdraw', dict(entry=at, type=saved['events'][at]['type'], version=saved.get('version', 0)) | more, after(9), sent=sent)
+        return found, status, sent
+
+    def test_a_wrong_stage_leaves_no_trace(self):
+        right = pipeline.record(pipeline.record(lead(), 'saved', APPLIED), 'applied', APPLIED)
+        want, rates = pipeline.followups([right], after(9))['due'], metrics.tally([metrics.facts(right, date(2026, 11, 11))])
+        wrong = pipeline.record(json.loads(json.dumps(right)), 'interview', after(1))
+        pipeline.edited(wrong, dict(stage='Applied'), after(1))
+        self.assertEqual((wrong['stage'], pipeline.reminder(wrong)), ('Applied', None))
+        pipeline.save([wrong])
+        found, status, _ = self.drop(2)
+        self.assertEqual((status, found['stage'], found['appliedAt']), (200, 'Applied', '2026-11-02'))
+        self.assertEqual([(row['reminder'], row['due']) for row in pipeline.followups([found], after(9))['due']], [(row['reminder'], row['due']) for row in want])
+        self.assertEqual(metrics.tally([metrics.facts(found, date(2026, 11, 11))]), rates)
+
+    def test_a_round_goes_with_its_entry(self):
+        item = pipeline.record(lead(), 'applied', APPLIED)
+        pipeline.interview(item, dict(action='add', at='2026-11-20T10:00', kind='technical'), APPLIED)
+        pipeline.save([item])
+        found, status, _ = self.drop(1)
+        self.assertEqual((status, found['stage'], found['interviews']), (200, 'Applied', []))
+
+    def test_an_entry_with_a_sent_resume_must_say_so(self):
+        item = pipeline.record(pipeline.record(lead(), 'saved', APPLIED), 'applied', APPLIED, request='x')
+        item['sent'] = [dict(request='x', file='f')]
+        pipeline.save([item])
+        found, status, _ = self.drop(1)
+        self.assertEqual((status, 'résumé' in found['error'], pipeline.load()), (422, True, [item]))
+        found, status, sent = self.drop(1, resume=True)
+        self.assertEqual((status, found['stage'], found['sent']), (200, 'Saved', []))
+        sent.drop.assert_called_once_with(item['sent'][0])
+
+    def test_the_first_entry_stays_and_a_stale_or_unknown_one_is_refused(self):
+        pipeline.save([pipeline.record(pipeline.record(lead(), 'saved', APPLIED), 'applied', APPLIED)])
+        self.assertEqual(self.drop(0)[1], 422)
+        for more in (dict(entry=9), dict(entry=-1), dict(entry='1'), dict(type='offer'), dict(version=7)):
+            self.assertEqual(self.drop(1, **more)[1], 409, more)
+
+
+ROUND = dict(id='r1', at='2026-11-04T10:00', kind='technical', interviewers=[], notes='', outcome='passed')
+
+
+class Quiet(unittest.TestCase):
+    def rows(self, item, days):
+        found = pipeline.followups([item], after(days))
+        return [[(row['due'], row.get('held')) for row in found[part]] for part in ('due', 'upcoming')]
+
+    def held(self, **more):
+        return pipeline.record(lead(interviews=[dict(ROUND, **more)]), 'interview', APPLIED)
+
+    def test_a_round_with_nothing_after_it_is_followed_up_in_five_days(self):
+        self.assertEqual(self.rows(self.held(), 3), [[], [('2026-11-09', '2026-11-04')]])
+        self.assertEqual(self.rows(self.held(), 7), [[('2026-11-09', '2026-11-04')], []])
+        self.assertEqual(self.rows(self.held(), 1), [[], []], 'not before it is held')
+        self.assertEqual(self.rows(self.held(outcome='cancelled'), 9), [[], []])
+
+    def test_a_next_round_a_date_or_an_end_replaces_it(self):
+        item = self.held()
+        item['interviews'].append(dict(ROUND, id='r2', at='2026-11-30T10:00', outcome='pending'))
+        self.assertEqual(self.rows(item, 9), [[], []])
+        self.assertEqual(self.rows(self.held() | dict(due='2026-11-20'), 9), [[], [('2026-11-20', None)]])
+        for kind in ('offer', 'rejected', 'ghosted'):
+            self.assertEqual(self.rows(pipeline.record(self.held(), kind, after(3)), 9), [[], []], kind)
+
+    def test_done_ends_it_and_a_snooze_keeps_its_name(self):
+        item = self.held()
+        pipeline.replan(item, 'snooze', after(9))
+        self.assertEqual((item['due'], item['next']), ('2026-11-14', pipeline.after_interview))
+        pipeline.replan(item, 'done', after(12))
+        self.assertEqual((self.rows(item, 30), item['next'], item['events'][-1]['note']), ([[], []], '', 'Followed up on the interview'))
+
+    def test_done_names_what_was_done(self):
+        for next_, kind, note in (('Send the take-home', 'note', 'Done: Send the take-home'), ('Reply to Sam', 'follow_up_sent', 'Replied to the recruiter'),
+                                  ('', 'follow_up_sent', 'Replied to the recruiter')):
+            for due in ({}, dict(due='2026-11-03')):
+                item = pipeline.record(lead(next=next_, **due), 'recruiter_reply', APPLIED)
+                pipeline.replan(item, 'done', after(2))
+                self.assertEqual((item['events'][-1]['type'], item['events'][-1]['note'], self.rows(item, 20)), (kind, note, [[], []]))
 
 
 class Defaults(unittest.TestCase):

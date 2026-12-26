@@ -653,6 +653,10 @@ class Reader:
                     blocks = [self.line(item, True) for item in items]
             kept = self.bare(' '.join(block['text'] + ' ' + block['date'] for block, _ in blocks)) + header()
             blocks += [(dict(kind='paragraph', text=text, date='', bullet=False), ['text']) for text in self.missing(whole, kept)]
+            if kind in ('skills', 'tools'):
+                import resume_json  # it reads this module
+                for block, _ in blocks:
+                    block['text'] = resume_json.skill(block['text'])
             title = section.title.upper()
             standard = dict(experience='EXPERIENCE', skills='TECHNICAL SKILLS', education='EDUCATION').get(kind)
             if standard and standard not in used and self.plainly(section.title, kind):

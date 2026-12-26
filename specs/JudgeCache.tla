@@ -229,7 +229,8 @@ JNext(s) ==
                    jskip, jjev, Others>>
 
 \* 456-459 into llm.ask: the cap check, llm.py:296-300 (Fixed: under the lock, reserving a slot); a refusal raises
-\* Unavailable and the run returns (462-465)
+\* Unavailable and the run returns (462-465). llm.waiting, a provider that said it cannot answer until a time, refuses the same
+\* way before a slot is taken; it only removes calls, so it is left out
 JAsk(s) ==
     /\ jpc[s] = "ask"
     /\ IF Exhausted

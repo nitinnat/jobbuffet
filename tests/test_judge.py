@@ -12,6 +12,8 @@ import judge
 import llm
 import score
 import server
+import setup
+import user
 from test_llm import KEY, Providers
 from test_score import SOME, STRONG, job
 
@@ -468,7 +470,7 @@ class Pool(Stored):
         discover.save(dict(jobs=rows, excluded=[], checked=NOW.isoformat()))
         with mock.patch.object(server.sponsors, 'attach', side_effect=lambda jobs: jobs), \
                 mock.patch.dict(score.config['today'], size=1):
-            for size, expected in [(2, ['x', 'strong']), (3, ['x', 'y', 'strong']), (4, ['x', 'y', 'strong', 'w'])]:
+            for size, expected in [(2, ['x', 'y']), (3, ['x', 'y', 'w']), (4, ['x', 'y', 'strong', 'w'])]:
                 with mock.patch.dict(judge.config, pool=size):
                     self.assertEqual([item['id'] for item in server.judge_pool()], expected)
 
@@ -485,32 +487,54 @@ class Pool(Stored):
                 self.assertEqual(len(server.judge_pool()), 1)
 
 
+class Wrong(Fixture):
+    def resume(self, headline='Senior Engineer', role='Senior Engineer, Initech', skills='Python'):
+        document = dict(MASTER['document'], headline=headline, sections=[
+            dict(title='EXPERIENCE', blocks=[dict(kind='role', text=role, date='2021 - 2026')]), dict(title='TECHNICAL SKILLS', blocks=[dict(kind='paragraph', text=skills)])])
+        fixtures.master(3, dict(MASTER, document=document))
+        return judge.rubric()
+
+    def test_nothing_the_resume_names_is_called_wrong_and_any_other_rubric_is_unchanged(self):
+        self.assertIs(judge.described(), user.current()['persona'])
+        plain = self.resume()
+        self.assertIn('(ads delivery, recommendation and feed ranking, creative', plain)
+        for changed in (dict(role='Recommendations Engineer, Initech'), dict(skills='<b>ML:</b> Recommender systems, PyTorch'), dict(headline='Ranking engineer')):
+            found = self.resume(**changed)
+            self.assertIn('another domain (creative or media tooling, robotics, vision, hardware)', found, changed)
+            self.assertNotIn('recommendation', json.dumps(judge.questions()).split('"fit"')[1])
+        self.assertIn('not a fit even when the title says AI: research scientist work, people management', self.resume(role='Research Assistant, Initech'))
+        self.assertEqual(self.resume(), plain)
+
+    def test_nothing_the_role_families_chosen_name_is_called_wrong(self):
+        families = [dict(family, tier='core') if family['name'] == 'Perception' else family for family in user.current()['roles']['families']]
+        with fixtures.profile(roles=dict(user.current()['roles'], families=families)):
+            self.assertIn('robotics, hardware)', judge.rubric())
+        families = [*user.current()['roles']['families'], dict(user.current()['roles']['families'][0], name='Research', tier='core')]
+        with fixtures.profile(roles=dict(user.current()['roles'], families=families)):
+            self.assertIn('not a fit even when the title says AI: people management, developer relations', judge.rubric())
+
+    def test_every_shipped_persona_stays_readable_whatever_is_left_out(self):
+        shipped = [json.loads((judge.user.paths.defaults / 'profile.json').read_text())['persona'], *(track['persona'] for track in setup.catalog['tracks'].values() if 'persona' in track)]
+        for persona in shipped:
+            for subject in user.subjects:
+                for text in (persona['notAFit'], persona['wrong'], persona['kinds'].get('domain', '')):
+                    left = user.without(text, subject['says'])
+                    self.assertNotRegex(left, r'\0|,,|, ?[).]|\( |\(\)|: ?,|^(?:and|or) |  |,$', (subject['name'], text))
+                    self.assertNotRegex(left, subject['says'])
+
+
 class Rank(Stored):
-    def test_today_draws_from_judged_roles_while_enough_clear_the_cut_off(self):
+    def test_today_and_the_queue_follow_the_number_shown_whatever_was_read(self):
         goods = [posting(f'good{index}', SOME, '2026-10-20') for index in range(10)]
         unjudged = [posting(f'new{index}', STRONG, '2026-12-14') for index in range(3)]
         strong, poor = posting('strong', None, '2026-12-14'), posting('poor', STRONG, '2026-12-14')
         rows = [*goods, *unjudged, strong, poor]
         self.store(*[(item, dict(score=70)) for item in goods], (strong, dict(fit='strong', score=80)), (poor, dict(fit='poor', score=30)))
         queue = score.ranked(score.attach(copies(*rows), NOW.date()))
-        self.assertEqual([(item['id'], item['score'], item.get('ruleScore')) for item in queue[:2] + queue[-4:]],
-                         [('strong', 80, 81), ('good0', 76, 82), ('new0', 95, None), ('new1', 95, None), ('new2', 95, None),
-                          ('poor', 62, 95)])
-        self.assertEqual([item['id'] for item in score.today(copies(*rows), {}, [], NOW)['jobs']],
-                         ['strong', *(item['id'] for item in goods[:9])])
-        self.store(*[(item, dict(score=70)) for item in goods[:5]], (strong, dict(fit='strong', score=80)), (poor, dict(fit='poor', score=30)))
-        self.assertEqual([item['id'] for item in score.today(copies(*rows), {}, [], NOW)['jobs']],
-                         ['strong', *(item['id'] for item in goods[:5]), 'new0', 'new1', 'new2', 'good5'])
-
-    def test_a_poor_read_never_outranks_a_good_one_and_a_strong_read_on_a_strong_rule_score_leads(self):
-        good, poor = posting('good', None, '2026-10-20'), posting('poor', STRONG, '2026-12-14')
-        high, strong, below = posting('high', STRONG, '2026-12-14'), posting('strong', None, '2026-12-14'), posting('below', None, '2026-10-20')
-        self.store((good, dict(score=60)), (poor, dict(fit='poor', score=34)), (high, dict(score=79)),
-                   (strong, dict(fit='strong', score=80)), (below, dict(fit='strong', score=100)))
-        with mock.patch.dict(judge.config, weight=0.9):
-            queue = score.ranked(score.attach(copies(good, poor, high, strong, below), NOW.date()))
-        self.assertEqual([(item['id'], item['ruleScore'], item['score']) for item in queue],
-                         [('strong', 81, 81), ('high', 95, 93), ('below', 74, 77), ('good', 74, 73), ('poor', 95, 89)])
+        self.assertEqual([(item['id'], item['score'], item.get('ruleScore')) for item in queue[:5] + queue[-1:]],
+                         [('new0', 95, None), ('new1', 95, None), ('new2', 95, None), ('strong', 80, 81), ('good0', 76, 82), ('poor', 62, 95)])
+        shown = [item['score'] for item in score.today(copies(*rows), {}, [], NOW)['jobs']]
+        self.assertEqual(shown, sorted(shown, reverse=True))
 
 
 class Blend(Fixture):
@@ -521,7 +545,7 @@ class Blend(Fixture):
             self.run_judge([dict(RUNTIME, id=fit)])
             self.assertEqual(judge.load()[fit]['score'], kept)
 
-    def test_strong_reads_on_strong_rule_scores_lead_and_ties_keep_the_read_order(self):
+    def test_the_order_follows_the_score_shown_read_or_not(self):
         high = job('Senior Software Engineer, Agent Platform', company='Anthropic', sponsor=STRONG, location='Remote - US',
                    cities=['Remote'], pay='$280,000 — $320,000', description=TEXT)
         low = dict(high, id='low', company='Initech', title='Senior Software Engineer, Agents', location='Seattle, WA', cities=['Seattle'])
@@ -529,8 +553,8 @@ class Blend(Fixture):
         self.run_judge([low, high])
         ordered = score.ranked(score.attach(copies(low, plain, high), NOW.date()))
         self.assertEqual([(item['company'], item['score'], item.get('ruleScore')) for item in ordered],
-                         [('Anthropic', 94, 100), ('Initech', 92, 97), ('Globex', 100, None)])
-        self.assertEqual([item['judge']['delta'] for item in ordered[:2]], [-6, -5])
+                         [('Globex', 100, None), ('Anthropic', 94, 100), ('Initech', 92, 97)])
+        self.assertEqual([item['judge']['delta'] for item in ordered[1:]], [-6, -5])
 
     def test_blend_formula(self):
         for fields, rule, expected in [(dict(fit='strong', score=90), 80, 85), (dict(fit='good', score=70), 90, 80),
@@ -622,7 +646,7 @@ class Blend(Fixture):
                        cities=['Remote'], pay='$280,000 — $320,000', description=TEXT))
         self.run_judge([top])
         scored = score.attach(copies(top), NOW.date())[0]
-        self.assertEqual((scored['ruleScore'], scored['score'], scored['judge']['delta'], scored['rank']), (100, 94, -6, 3094.088))
+        self.assertEqual((scored['ruleScore'], scored['score'], scored['judge']['delta'], scored['rank']), (100, 94, -6, 94.088))
         self.assertLessEqual({'judge', 'ruleScore', 'rank'}, set(score.derived))
 
 

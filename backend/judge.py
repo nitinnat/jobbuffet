@@ -18,7 +18,7 @@ VERSION = 'fit-v4'
 SCREEN = 'screen-v2'
 config = dict(
     pool=100, calls=120, refresh=50, passes=3, keep_days=120, profile_chars=9000, prompt_chars=12000, excerpt=(12, 160),
-    weight=0.5, cutoff=70, strong_rule=75,
+    weight=0.5,
     flags=dict(citizenship=-15, clearance=-15, no_sponsorship=-15, onsite_only=-4), disagree=30,
     bands=dict(strong=(80, 100), good=(60, 79), stretch=(35, 59), poor=(0, 34)),
     # skip: the pre-screen spares a role the generative read when P(poor) reaches `poor` or P(hands-on) is under `hands_on`;
@@ -70,8 +70,16 @@ graded = {
 off_level = {None: 'junior or mid-level', 'entry': 'senior or higher', 'mid': 'staff or higher'}
 
 
+def described():
+    """The stored persona, less what it calls wrong that the role families chosen or the résumé's titles or skills name."""
+    found, held = user.current(), facts()
+    headline = resume.read(resume.latest())['document'].get('headline') or '' if resume.versions() else ''
+    return user.consistent(found['persona'], [family['name'] for family in found['roles']['families'] if family['tier'] == 'core'],
+                           [headline, *(title for title, _ in held['roles'])], held['skills'])
+
+
 def rubric():
-    persona = user.current()['persona']
+    persona = described()
     return f"""You read job postings for one candidate and judge how well each role fits them. Your read reorders a personal \
 job queue. The candidate applies to the few roles at the top each day, so a wrong "strong" wastes an application and a \
 wrong "poor" hides a role they should have seen. Judge only from the posting and the profile below. When the posting \
@@ -83,7 +91,7 @@ domain, and the level.
 
 What the candidate wants: {user.wanted()}
 
-Roles that are not a fit even when the title says {persona['field']}: {persona['notAFit']}.
+Roles that are not a fit even when the title says {persona['field']}: {persona['notAFit'] or 'people management'}.
 
 Fields to return:
 - fit: "strong" when the profile shows evidence for every core responsibility the posting lists, at the level it asks \
@@ -122,18 +130,20 @@ seniority = choice('What level does `posting` ask for?' + untrusted, dict(
 
 
 def questions():
-    persona = user.current()['persona']
+    persona = described()
+    research = '' if 'research' in user.current()['persona']['wrong'] and 'research' not in persona['wrong'] else 'research, '
+    wrong = ', or '.join(filter(None, [persona['wrong'], f'a {off_level[user.band()]} role']))
     return dict(
         family=choice('What is the daily work of the role in `posting`?' + untrusted, persona['kinds']),
         seniority=seniority,
         hands_on=noul(f"Is the daily work in `posting` hands-on engineering that builds {persona['builds']}, "
-                      'rather than research, management, customer-facing work or another domain?' + untrusted),
+                      f'rather than {research}management, customer-facing work or another domain?' + untrusted),
         open=noul('Can someone whose immigration status is `candidate_immigration` take the role in `posting`? Answer yes unless '
                   '`posting` states a requirement they cannot meet, such as no visa sponsorship or transfer, US citizenship or a '
                   'security clearance.' + untrusted),
         fit=level('How well does the candidate in `candidate_wants`, `candidate_roles` and `candidate_skills` fit the role in `posting`? '
                   'Judge the job function, domain and level only, not location, pay or sponsorship.' + untrusted, [
-                      f"The function, domain or level is wrong for `candidate_wants`: {persona['wrong']}, or a {off_level[user.band()]} role.",
+                      f"The function, domain or level is wrong for `candidate_wants`: {wrong}.",
                       'Plausible, with a real gap in level or domain.',
                       'The function and domain match `candidate_wants` and most stated requirements appear in `candidate_roles` or '
                       '`candidate_skills`.',
@@ -391,22 +401,10 @@ def blend(read, rule):
     return max(0, min(100, mixed + sum(config['flags'][flag] for flag in read['flags'])))
 
 
-def tier(job):
-    """Bands the order before the score: a strong read on a strong rule score first, then judged roles clearing the
-    cut-off, then the unjudged and the judged below it, then every poor read or skipping screen. A boost never moves a role across."""
-    read = job.get('judge')
-    if not read:
-        return 0 if job.get('screen', {}).get('skip') else 1
-    if read['fit'] == 'poor':
-        return 0
-    if read['fit'] == 'strong' and job['ruleScore'] >= config['strong_rule']:
-        return 3
-    return 2 if job['score'] - job.get('boost', dict(points=0))['points'] >= config['cutoff'] else 1
-
-
 def apply(jobs):
     """Blend each stored read into its job's rule score: score = round(weight * rule + (1 - weight) * AI score) + the
-    penalties of the flags that matter for the immigration status, and order every job by its tier, then its score."""
+    penalties of the flags that matter for the immigration status. Every job ranks by the score shown for it, and equal ones by
+    their read."""
     current = llm.load()
     if not current['enabled']:
         return jobs
@@ -430,7 +428,7 @@ def apply(jobs):
                                                                  'open', 'model', 'at') if name in check},
                                  delta=job['score'] - rule, skip=skips(check),
                                  stale=check['candidate'] != screened_under)
-        job['rank'] = 1000 * tier(job) + job['score'] + (job['judge']['score'] / 1000 if 'judge' in job else 0)
+        job['rank'] = job['score'] + (job['judge']['score'] / 1000 if 'judge' in job else 0)
     return jobs
 
 

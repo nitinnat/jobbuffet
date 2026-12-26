@@ -14,6 +14,7 @@ errors = {'401': (401, 'authentication_error', 'invalid x-api-key'), '403': (403
           '429': (429, 'rate_limit_error', 'fake provider error'), '500': (500, 'api_error', 'Internal server error'),
           '529': (529, 'overloaded_error', 'Overloaded'),
           'spend': (429, 'rate_limit_error', 'fake provider error', 'enforced_spend_limit_reached'),
+          'regain': (400, 'invalid_request_error', 'You have reached your specified API usage limits. You will regain access on 2099-01-01 at 00:00 UTC.'),
           'credit': (400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. '
                                                    'Please go to Plans & Billing to upgrade or purchase credits.')}
 

@@ -140,9 +140,9 @@ def outline(job, doc):
     covers each, and the ones it does not."""
     text = job.get('description') or ''
     items = kit.coverage(text, doc, job.get('descriptionCut', 5990 <= len(text) <= 6000))['items']
-    covered = sorted((item for item in items if item['status'] == 'covered'), key=lambda item: item['kind'] != 'required')
+    covered = sorted((item for item in items if item['status'] in ('covered', 'partial')), key=lambda item: (item['kind'] != 'required', item['status'] != 'covered'))
     return dict(points=[dict(requirement=item['text'], evidence=item['evidence']) for item in covered[:6]],
-                gaps=[dict(requirement=item['text'], missing=item['missing']) for item in items if item['status'] == 'gap'][:4])
+                gaps=[dict(requirement=item['text'], missing=item['missing']) for item in items if item['status'] in ('gap', 'partial')][:4])
 
 
 def prompt(job, failed=None):

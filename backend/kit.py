@@ -18,6 +18,7 @@ import quality
 import resume
 import score
 import script
+import shelves
 import user
 
 
@@ -36,6 +37,10 @@ groups = {k: [v.split(', ') if v else [] for v in pair] for area in catalog.valu
 
 def paragraph(text):
     return dict(text=text,kind='paragraph',bullet=False,date='')
+
+
+def catalogued(text):
+    return quality.plain(text).strip().lower() in named
 
 
 def terms(text):
@@ -61,6 +66,7 @@ mapping = json.loads(paths.config('concepts.json').read_text())
 vocabulary = [value for value in dict.fromkeys(value for pair in groups.values() for part in pair for value in part)
               if value not in mapping['ambiguous']]
 concepts = [dict(concept, ask=re.compile(r'(?<![\w-])(?:'+'|'.join(concept['asks'])+')', re.I)) for concept in mapping['concepts']]
+named = {value.lower() for pair in groups.values() for part in pair for value in part} | {name.lower() for names in mapping['aliases'].values() for name in names}
 # § marks a heading that only counts when nothing else follows it on the line
 headings = (
     ('preferred', r"preferred§|preferred (?:qualifications|skills|experience)|nice[- ]to[- ]haves?|bonus(?: points)?§|bonus points|pluses§|"
@@ -87,6 +93,8 @@ signal = re.compile(r'\d+\+? years|experience (?:with|in|building|designing|deve
 boilerplate = re.compile(r'\$\d|\b(?:salary|compensation|equity|visa|sponsorship|applicants?|recruiters?|accommodations?|'
                          r'equal opportunity|background check|pay (?:range|grade|band)|base pay|encouraged? to apply|apply (?:now|today|even if))\b', re.I)
 soft = re.compile(r'\b(?:preferred|nice[- ]to[- ]have|bonus|a plus|ideally|desirable|not required)\b', re.I)
+examples = re.compile(r'\b(?:such as|like|e\.?g\b|for example|for instance|similar to)', re.I)
+aside = re.compile(r'\([^()]*\b(?:preferred|nice[- ]to[- ]have|bonus|a plus|ideally|desirable|not required|optional)\b[^()]*\)', re.I)
 any_of = re.compile(r'\b(?:at least one|one or more|any(?: one)?) of\b', re.I)
 small = set('and or of the to a an in for at & with on'.split())
 stated = re.compile(r'\b(\d{1,2})(?:\s?[-–]\s?\d{1,2})?\+? ?(?=(?:years|yrs)\b)')
@@ -108,6 +116,41 @@ def asked(line):
     """The catalogued skills and mapped concepts a requirement line names."""
     low = line.lower()
     return [value for value in vocabulary if says(value, low)], [concept for concept in concepts if concept['ask'].search(low)]
+
+
+def things(line):
+    """What a requirement line asks for, as a set of names for each thing, any of which will do: "A, B or C", "tools such as A
+    and B" and "a cloud (A, B)" are one thing, "A, B and C" three. A name inside a longer one, such as a concept that only the
+    skill's own word shows, is not a thing of its own and comes back apart."""
+    low = aside.sub(lambda m: ' '*len(m[0]), line.lower()).replace('and/or','    or')
+    skills, ideas = asked(low)
+    spans = [(*concept['ask'].search(low).span(), concept['name']) for concept in ideas]
+    for value in skills:
+        m = next(m for name in (value, *mapping['aliases'].get(value, ())) if (m := mentions(name, low)))
+        # the pattern for Go takes in the language next to it
+        start = m.start()+(re.search(r'\bgo', m[0]).start() if value == 'Go' else 0)
+        spans.append((start, start+2 if value == 'Go' else m.end(), value))
+    within = {name for start, end, name in spans for first, last, other in spans if other in skills and other != name and first < end and start < last
+              and (name not in skills or last-first > end-start)}
+    found = sorted(span for span in spans if span[2] not in within)
+    if any_of.search(line):
+        return [{name for *_, name in found}] if found else [], within
+    sets, listed, end = [], None, 0
+    for n, (start, stop, name) in enumerate(found):
+        between = low[end:start]
+        list_goes_on = re.fullmatch(r'[\s,/&]*(?:[^\s,;.()]+,\s*)*(?:(?:and|or)\s+)?(?:[^\s,;.()]+\s+)?', between)
+        listed = ('examples' if examples.search(between) else 'brackets' if '(' in between and ')' not in between.rpartition('(')[2]
+                  else listed if list_goes_on else None)
+        # a comma joins as the next "and" or "or" of its list does
+        joint = re.match(r'(?:\s*,[^,;.()]{1,30}?)*,?\s+(and|or)\b', between+low[start:]) if re.match(r'\s*,', between) else None
+        either = (re.search(r'\bor\b|/', between) and not re.search(r'\b(?:and|in|with|using|of|on|for)\b.*\bor\b', between) or joint and joint[1] == 'or' and not re.search(r'\band\b', between)
+                  or listed == 'examples' or listed == 'brackets' and not re.search(r'\band\b|&', between) and not (joint and joint[1] == 'and'))
+        if n and either:
+            sets[-1].add(name)
+        else:
+            sets.append({name})
+        end = stop
+    return sets, within
 
 
 def heading(line):
@@ -204,10 +247,10 @@ def roles(doc):
 
 
 def coverage(text, doc, cut=False):
-    """Which requirement lines the résumé evidences. A line is covered when a résumé line names one of its
-    catalogued skills (skills.json, by the term or a listed alias) or shows a concept the line asks for
-    (concepts.json); the concept map only picks an existing résumé line. A line that names a skill or concept the
-    résumé lacks is a gap. A line that names neither is not checked. Years of engineering in general are compared
+    """Which requirement lines the résumé evidences. A line is covered when the résumé names each catalogued skill
+    (skills.json, by the term or a listed alias) and shows each concept (concepts.json) the line asks for, or one of those it
+    offers as alternatives, and partly covered when it holds only some; the concept map only picks an existing résumé
+    line. A line that names a skill or concept the résumé lacks is a gap. A line that names neither is not checked. Years of engineering in general are compared
     with the employment dates; years of one skill count only when the roles that show it add up, and are otherwise
     left for the owner to check."""
     if not text:
@@ -238,7 +281,10 @@ def coverage(text, doc, cut=False):
         # a broad concept does not cover a line that names a skill the résumé lacks, unless the line offers alternatives
         narrow = [name for name in matched if name in skills or not next(c for c in concepts if c['name'] == name).get('broad')]
         met = matched and (narrow or not skills or re.search(r'\bor\b', line))
-        status, evidence, note = ('covered', lines[best][0], None) if met else ('gap' if names else 'unchecked', None, None)
+        wants, within = things(line)
+        whole = all(want & set(matched) for want in wants)
+        missing = [name for name in missing if name not in within or not whole]
+        status, evidence, note = ('covered' if whole else 'partial', lines[best][0], None) if met else ('gap' if names else 'unchecked', None, None)
         years = stated.search(line.lower())
         if years:
             count = int(years.group(1))
@@ -248,7 +294,7 @@ def coverage(text, doc, cut=False):
                     status, evidence, missing = 'gap', None, [f'{count}+ years']+missing
                 elif not names:
                     status, evidence, matched = 'covered', span, [f'{count}+ years']
-                elif status == 'covered':
+                elif status in ('covered', 'partial'):
                     matched = matched+[f'{count}+ years']
             elif status != 'gap':
                 held = sum(role['months'] for role in jobs if any(shows(name, role['text']) for name in matched))
@@ -389,11 +435,13 @@ def compose(job, version=None, edited=None, layer=None):
             return False
 
     rows = sections.get('TECHNICAL SKILLS', [])
+    stood = shelves.places(rows,catalogued)
+    written = {row['key']:row['text'] for row in rows}
     if job.get('description') or job.get('notes'):
         for row in rows:
-            label,separator,skills = row['text'].rpartition('</b> ')
-            row['text'] = label+separator+', '.join(sorted(skills.split(', '),key=lambda value:mentions(value,text) is None))
-    rows.sort(key=rank,reverse=True)
+            row['text'] = shelves.ordered(row['text'],lambda value:mentions(value,text),catalogued)
+    rows[:] = [row for unit in sorted(shelves.units(rows,catalogued),key=lambda unit:max(map(rank,unit)),reverse=True) for row in unit]
+    moved = [key for key,place in shelves.places(rows,catalogued).items() if place!=stood[key]]
     if 'headline' in profile:
         doc['headline'] = profile.get('title', doc['headline'].split('  /  ')[0])+'  /  '+profile['headline']
     doc['summary'] = profile.get('summary',doc['summary'])
@@ -436,7 +484,7 @@ def compose(job, version=None, edited=None, layer=None):
     if manager and not ic:
         question='How would you set engineering priorities, coach the team and decide what work to own personally?'
     scope = 'Individual contributor' if ic else 'People management indicated' if manager else 'Team scope unconfirmed'
-    return doc, dict(selected=selected, master=sources, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
+    return doc, dict(selected=selected, skills=written, moved=moved, master=sources, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
                      project=project['name'] if featured and any(s['title']==featured['title'] for s in doc['sections']) else None,
                      info=dict(target=target,targetName=profile['name'],targetReason=reason,scope=scope,version=latest,
                                matches=matches,targets=targets,stories=stories[:2],question=question,
@@ -445,11 +493,21 @@ def compose(job, version=None, edited=None, layer=None):
 
 
 def flaws(doc, made):
-    """What keeps a tailored copy from being used: a claim its sources do not hold, and wording the rules refuse in a line
-    the app wrote. A line of the master or one the person edited only gets suggestions."""
+    """What keeps a tailored copy from being used: a claim its sources do not hold, a skill under another label than in the
+    master, and wording the rules refuse in a line the app wrote. A line of the master or one the person edited only gets
+    suggestions."""
     base = [quality.bag(text) for text in quality.strings(made['edits']['base'])]
     edited = [text for text in quality.strings(doc) if quality.bag(text) not in base]
-    return quality.located(doc, made['sources']) + quality.written(doc, made['master'] + edited)
+    return quality.located(doc, made['sources']) + mislabelled(doc, made) + quality.written(doc, made['master'] + edited)
+
+
+def mislabelled(doc, made):
+    """The skills rows that hold the master's words with a skill under another label."""
+    rows = [(f'{s}.{b}', block, made['skills'][block['key']]) for s, section in enumerate(doc['sections'])
+            for b, block in enumerate(section['blocks']) if block.get('key') in made['skills']]
+    return [dict(at=at, text=f'A skill moved to another label: "{quality.plain(block["text"])[:60]}"', line=block['key']) for at, block, before in rows
+            if block['key'] in made['moved'] or quality.bag(block['text']) == quality.bag(before)
+            and shelves.shelved(block['text'], catalogued) != shelves.shelved(before, catalogued)]
 
 
 def tailor(job, version=None):

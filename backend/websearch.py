@@ -19,6 +19,7 @@ import paths
 import pipeline
 import research
 import score
+import scored
 import sponsors
 import user
 
@@ -136,9 +137,13 @@ def verified(claim, today):
     employer = item.get('hiringOrganization')
     description = discover.lines(item['description']) if isinstance(item.get('description'), str) else body
     posted = day(item.get('datePosted')) or day(claim.get('posted'))
-    return dict(id=research.derived(score.canonical(response.url)), company=said(employer.get('name')) if isinstance(employer, dict) and said(employer.get('name')) else claim['company'],
+    job = dict(id=research.derived(score.canonical(response.url)), company=said(employer.get('name')) if isinstance(employer, dict) and said(employer.get('name')) else claim['company'],
                 title=title, location=place(item) or claim['location'], pay=claim['pay'], visa='', url=response.url, notes=claim.get('why') or claim.get('notes', ''),
                 source=urlsplit(response.url).hostname, next='', posted=posted.isoformat() if posted else '', description=discover.description(description), tags=[])
+    # the age at which the lists stop showing a posting
+    if posted and (today - posted).days > score.config['freshness']['zero_days'] and not score.campus(job, today):
+        return None
+    return job
 
 
 def checked(claims, today):
@@ -157,7 +162,7 @@ def saved():
 
 def run():
     now = datetime.now(timezone.utc)
-    today, state = pipeline.local(now), dict(at=now.isoformat(), named=0, new=0, error=None)
+    today, state = pipeline.local(now), dict(at=now.isoformat(), named=0, new=0, known=0, leftOut=0, error=None)
     kept, claims = {}, []
     # a page that did not answer keeps its job for two weeks, since a site can be down for a while
     for job, found, error in checked(saved(), today):
@@ -171,18 +176,22 @@ def run():
             print('[websearch]', name, 'failed:', error)
             if isinstance(error, llm.Unavailable):
                 break
-    state['named'] = len(claims)
+    state['named'], before = len(claims), set(kept)
     for _, found, _ in checked(list({claim['url']: claim for claim in claims}.values()), today):
         if found:
-            state['new'] += found['id'] not in kept
             kept[found['id']] = dict(found, seen=today.isoformat())
     jobs = sorted(kept.values(), key=lambda job: (job['seen'], job['posted']), reverse=True)[:config['keep']]
     tmp = file.with_suffix('.tmp')
     tmp.write_text(json.dumps(dict(sources=[], jobs=jobs), ensure_ascii=False, indent=1))
     paths.replace(tmp, file)
-    importer.refresh()
+    # what Find makes of the ones added: a job a board already lists is not new, nor is one a rule leaves out
+    feed = scored.openings()
+    added = {job['id'] for job in jobs} - before
+    state['new'] = len(added & {row['id'] for row in feed['jobs']})
+    state['leftOut'] = len(added & {row['id'] for row in feed.get('leftOut', [])})
+    state['known'] = len(added) - state['new'] - state['leftOut']
     db.put_document('websearch', dict(state, listed=len(jobs)))
-    print('[websearch]', state['named'], 'named,', state['new'], 'new,', len(jobs), 'listed')
+    print('[websearch]', state['named'], 'named,', state['new'], 'new,', state['known'], 'on a board already,', state['leftOut'], 'left out,', len(jobs), 'listed')
 
 
 def on():

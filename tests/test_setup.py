@@ -171,6 +171,25 @@ class Wizard(Folder):
                 self.assertLessEqual(set(target['families']), names, key)
                 self.assertEqual(set(target), {'name', 'detail', 'focus', 'question', 'families', 'projects'})
 
+    def test_the_persona_comes_from_the_targets_chosen(self):
+        persona = lambda **answers: setup.build(dict(ANSWERS, **answers))[0]['persona']
+        ranking, agents = persona(track='ai', targets=['retrieval']), persona(track='ai', targets=['genai'])
+        self.assertIn('recommendation', ranking['work'])
+        self.assertNotRegex(ranking['notAFit'] + ranking['kinds']['domain'], 'recommendation|ads')
+        self.assertIn('recommendation and feed ranking', agents['notAFit'])
+        self.assertNotIn('agents', ranking['work'])
+        applied = persona(track='ai', targets=['applied-ml'])
+        self.assertNotRegex(applied['notAFit'], 'recommendation|vision|research')
+        self.assertIn('iOS', persona(track='frontend', targets=['mobile'])['work'])
+
+    def test_the_same_answers_keep_the_stored_persona(self):
+        self.request('/setup/profile', ANSWERS)
+        db.put_document('profile', dict(user.current(), persona=dict(user.current()['persona'], work='my own words')))
+        self.request('/setup/profile', dict(ANSWERS, name='Riley B. Example'))
+        self.assertEqual(user.current()['persona']['work'], 'my own words')
+        self.request('/setup/profile', dict(ANSWERS, targets=['analytics']))
+        self.assertNotEqual(user.current()['persona']['work'], 'my own words')
+
     def test_wrong_answers_are_refused_with_the_reason(self):
         for change, reason in [(dict(targets=[]), 'at least one'), (dict(track='astronaut'), 'track'), (dict(level='intern'), 'level'),
                                (dict(name=' '), 'name'), (dict(pay=dict(target=100_000, floor=150_000)), 'pay.target'),

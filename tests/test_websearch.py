@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import db
+import discover
 import fixtures
 import llm
 import outbound
@@ -12,6 +13,7 @@ import test_server_cache
 import websearch
 
 TODAY = date(2026, 3, 20)
+NEW = datetime.now(timezone.utc).date().isoformat()
 
 
 def claim(n=1, **fields):
@@ -60,6 +62,8 @@ class WebSearch(test_server_cache.Cache):
         self.assertIsNone(self.one('<h1>Senior AI Engineer, Agents at Initech</h1> This job is no longer available.'))
         self.assertIsNone(self.one('<h1>Careers at Initech</h1>'))
         self.assertIsNone(self.one('', 404))
+        self.assertIsNone(self.one(page(datePosted='2025-04-20')))
+        self.assertIsNone(self.one('<h1>Senior AI Engineer, Agents</h1><p>Initech builds agents.</p>', posted='2025-04-20'))
         for url in ('https://www.linkedin.com/jobs/view/1', 'javascript:alert(1)', 'https://user@initech.example/1'):
             self.assertIsNone(websearch.verified(claim(url=url), TODAY))
         with self.assertRaises(OSError):
@@ -67,7 +71,7 @@ class WebSearch(test_server_cache.Cache):
         self.assertEqual(self.one('<h1>Senior AI Engineer, Agents</h1><p>Initech builds agents.</p>')['location'], 'Austin')
 
     def test_a_run_lists_checked_jobs_in_find_and_drops_them_once_closed(self):
-        self.pages = {claim(n)['url']: (200, page(title=f'Senior AI Engineer, Agents {n}')) for n in (1, 2)}
+        self.pages = {claim(n)['url']: (200, page(title=f'Senior AI Engineer, Agents {n}', datePosted=NEW)) for n in (1, 2)}
         ask = self.search([claim(1, title='Senior AI Engineer, Agents 1'), claim(3)], [claim(1, title='Senior AI Engineer, Agents 1')], [claim(2, title='Senior AI Engineer, Agents 2')])
         self.assertTrue(all(call.kwargs['search'] for call in ask.call_args_list))
         self.assertEqual({job['url'] for job in self.listed()}, {claim(1)['url'], claim(2)['url']})
@@ -82,8 +86,20 @@ class WebSearch(test_server_cache.Cache):
         self.search([], [], [])
         self.assertEqual(self.listed(), [])
 
+    def test_a_job_a_board_lists_or_a_rule_leaves_out_is_not_new(self):
+        now = datetime.now(timezone.utc).isoformat()
+        board = dict(id='gh-initech-1', company='Initech Inc', title='Senior AI Engineer, Agents 1', url=claim(1)['url'], location='Austin', cities=[], tags=[],
+                     description='Agents.', posted=NEW, updated=NEW, visa='Unknown', visaText='', pay='', source='Greenhouse')
+        discover.save(dict(jobs=[board], excluded=[], checked=now, sources=[]))
+        self.pages = {claim(n)['url']: (200, page(title=f'Senior AI Engineer, Agents {n}', datePosted=NEW, text=text))
+                      for n, text in ((1, 'Agents.'), (2, 'Agents.'), (3, 'Applicants must be a U.S. citizen with an active security clearance.'))}
+        db.put_document('preferences', dict(immigration=dict(status='h1b_transfer')))
+        self.search([claim(n, title=f'Senior AI Engineer, Agents {n}') for n in (1, 2, 3)], [], [])
+        self.assertEqual({name: db.document('websearch')[name] for name in ('named', 'new', 'known', 'leftOut', 'listed')},
+                         dict(named=3, new=1, known=1, leftOut=1, listed=3))
+
     def test_an_unavailable_provider_keeps_what_was_found_and_says_why(self):
-        self.pages = {claim(1)['url']: (200, page())}
+        self.pages = {claim(1)['url']: (200, page(datePosted=NEW))}
         self.search([claim(1)], llm.Unavailable('Claude API: Daily limit reached.'))
         self.assertEqual((len(self.listed()), db.document('websearch')['error']), (1, 'Claude API: Daily limit reached.'))
 

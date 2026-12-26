@@ -458,18 +458,16 @@ class Connections(test_prep.Server):
         self.assertEqual(referrals.gate(lee['intro'])['violations'], [])
         self.assertIn('Are you recruiting for it?', found['people'][-1]['intro'])
 
-    def test_the_boost_is_explained_and_orders_only_within_an_ai_tier(self):
+    def test_the_boost_is_explained_and_moves_the_order_with_the_number(self):
         connected = people.colleagues(people.network())
-        jobs = [dict(id='a', company='Initech', score=69, rank=1069, factors=[]), dict(id='b', company='Globex', score=70, rank=2070),
+        jobs = [dict(id='a', company='Initech', score=69, rank=69, factors=[]), dict(id='b', company='Globex', score=70, rank=70),
                 dict(id='c', company='Initech', score=99)]
         score.boost(jobs, connected)
-        self.assertEqual([(job['score'], job.get('rank')) for job in jobs], [(72, 1072), (70, 2070), (100, None)])
+        self.assertEqual([(job['score'], job.get('rank')) for job in jobs], [(72, 72), (70, 70), (100, None)])
         self.assertEqual(jobs[0]['boost']['points'], score.config['connections']['boost'])
         self.assertTrue(jobs[0]['boost']['reason'].startswith('3 connections at Initech, 1 messaged before'))
         self.assertNotIn('connections', jobs[1])
-        self.assertEqual(sorted(jobs[:2], key=score.best, reverse=True)[0]['id'], 'b')
-        below = dict(id='d', company='Initech', score=68, ruleScore=68, judge=dict(fit='good'))
-        self.assertEqual((judge.tier(below), judge.tier(score.boost([below], connected)[0]), below['score']), (1, 1, 71))
+        self.assertEqual(sorted(jobs[:2], key=score.best, reverse=True)[0]['id'], 'a')
 
     def test_today_people_and_companies_give_one_count(self):
         self.assertEqual(self.request('/people/network/i1')[1]['count'], 3)

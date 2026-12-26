@@ -14,6 +14,9 @@ most = 10
 cache = {}
 # major US metros: the setup wizard's choices, LinkedIn's names for them and the DOL worksite cities of each sponsor region
 catalogue = json.loads(paths.config('markets.json').read_text())
+# the kinds of work a persona may call wrong: the words it says each with, the role families that mean it was chosen, and
+# what names it in a résumé's titles or skills. Research has none, since a past research job does not say more of it is wanted
+subjects = json.loads(paths.config('subjects.json').read_text())
 
 
 def current():
@@ -63,6 +66,27 @@ def level():
 
 def wanted():
     return f"a hands-on {level()} individual-contributor engineering role building {current()['persona']['work']}."
+
+
+def without(text, says):
+    """A list in prose without the items that say something."""
+    text, cut = re.subn(says, '\0', text)
+    if not cut:
+        return text
+    for pattern, left in ((r'\0 (?:and|or) (?=\w)', ''), (r' (?:and|or) \0(?= \w)', ''), (r'(\s*)[^,;:().\0]*\0[^,;:().]*', r'\1\0'), (r'\s*\(\0\)', ''),
+                          (r'[,;]\s*\0(?=\s*(?:[,;).]|$))', ''), (r':\s*\0(?=\.|$)', ''), (r'\0[,;]\s*', ''), (r'\s*\0', '')):
+        text = re.sub(pattern, left, text)
+    return re.sub(r'^(?:and|or) ', '', text)
+
+
+def consistent(persona, families, titles=(), skills=()):
+    """The persona without calling wrong what the person chose or did: a chosen role family, or work that a title or a skill
+    of their résumé names. One that calls nothing of the kind wrong comes back as it was."""
+    for subject in subjects:
+        if set(families) & set(subject['families']) or 'shows' in subject and any(re.search(subject['shows'], text, re.I) for text in (*titles, *skills)):
+            persona = dict(persona, **{name: without(persona[name], subject['says']) for name in ('notAFit', 'wrong')},
+                           kinds={name: without(text, subject['says']) if name == 'domain' else text for name, text in persona['kinds'].items()})
+    return persona
 
 
 def file_stem(*parts):

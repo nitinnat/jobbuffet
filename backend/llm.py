@@ -6,7 +6,7 @@ import signal
 import subprocess
 import tempfile
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import monotonic
@@ -20,7 +20,7 @@ import pipeline
 import store
 
 config = dict(timeout=60, search_timeout=240, retries=2, searches=5, resumes=3, max_tokens=(4000, 12000), codex_timeout=180, status_timeout=10, status_seconds=15,
-              usage_days=30, jev_timeout=20)
+              usage_days=30, jev_timeout=20, pause=900)
 prices = json.loads(paths.config('llm-prices.json').read_text())
 settings_path = Path('llm-settings.json')
 # nothing leaves until the owner allows a provider, and the fallback is off until they add it
@@ -29,12 +29,24 @@ defaults = dict(enabled=False, webSearch=False, order=['anthropic'], allowed={},
                 jevBudget=0.25, jevCalls=3000)
 sign_in = 'codex login --device-auth' if paths.desktop else 'docker compose run --rm dashboard codex login --device-auth'
 lock = store.lock
-statuses = {401: 'The key was rejected.', 403: 'The key does not have access to this model.', 404: 'Model id not found.',
+statuses = {401: 'The key was rejected.', 403: 'The key does not have access to this model.', 404: 'This model isn’t available. Choose another in Settings.',
             408: 'Timed out.', 429: 'Rate limited. Try again shortly.'}
 no_credit = "The API account has no credit. Link your plan's API credit or add credit in the Console."
 down = 'The provider is overloaded or down.'
 not_allowed = 'Not allowed to receive your data.'
 spend_limit = 'The API account hit its spending limit. Raise it in the Console or wait for the next billing period.'
+signed_out = 'Not signed in. Sign in to Codex in Settings.'
+used_up = 'Your ChatGPT plan is used up'
+no_quota = 'Your ChatGPT workspace has no usage left. Add credits or raise its cap, then try again.'
+not_included = 'Your ChatGPT plan does not include Codex.'
+# what the Codex CLI says when it fails (codex-rs/protocol/src/error.rs), most specific first; a refused model comes in the API's words
+codex_failures = [(re.compile(pattern, re.I), reason) for pattern, reason in (
+    (r'out of credits|spend cap|spend limit|quota exceeded', no_quota), (r'usage limit', used_up), (r'to use codex with your chatgpt plan', not_included),
+    (r'not logged in|sign in again|log in again|401 unauthorized|access token could not be refreshed', signed_out),
+    (r'model\b.{0,80}(?:not supported|does not exist|not found|not available|do(?:es)? not have access)|requires a newer version of codex|model_not_found', statuses[404]),
+    (r'at capacity|high demand|capacity is unavailable', down))]
+again = re.compile(r'try again at (?:([a-z]{3} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [ap]m)', re.I)
+regain = re.compile(r'regain access on (\d{4}-\d\d-\d\d) at (\d\d:\d\d) UTC', re.I)
 spend_codes = ('enforced_spend_limit_reached', 'contract_spend_limit_reached', 'linked_organization_spend_limit_reached')
 # the Codex CLI answers from the prompt alone: no shell, no tools, no web (unless a call asks for web search), no saved
 # session, nothing from the user's config
@@ -53,6 +65,8 @@ ansi = re.compile(r'\x1b\[[0-9;]*m')
 kinds = dict(string=str, integer=int, number=(int, float), boolean=bool)
 # calls sent and not yet recorded, counted against the daily call cap so parallel callers cannot all pass the last slot
 flying = Counter()
+# providers not asked again for a while: until when, why, and the sign-in or key and the model that were refused
+waits = {}
 # the CLI processes still running, ended when the desktop app quits
 processes = set()
 stopping = Event()
@@ -61,9 +75,10 @@ stopping = Event()
 class Unavailable(Exception):
     """No provider could be reached or allowed to answer; the caller carries on without a model."""
 
-    def __init__(self, reason, failures=()):
+    def __init__(self, reason, failures=(), until=None):
         super().__init__(reason)
         self.failures = failures
+        self.until = until
 
 
 class Rejected(Exception):
@@ -91,6 +106,30 @@ def key(current, name):
         return stored, 'file'
     found = os.environ.get(providers[name]['env'] or '', '')
     return (found, 'environment') if found else (None, None)
+
+
+def moment(at):
+    """A time in the user's zone, with its day, since the text may be read later."""
+    at = at.astimezone(pipeline.zone())
+    return f'{at:%b} {at.day} at {at:%I:%M %p}'.replace(' at 0', ' at ')
+
+
+def soon():
+    return datetime.now(timezone.utc) + timedelta(seconds=config['pause'])
+
+
+def refused(current, name):
+    """What a refusal was about. Once it changes the provider is asked again."""
+    if name == 'codex':
+        file = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex', 'auth.json')
+        return current['models'][name], file.stat().st_mtime_ns if file.exists() else None
+    return current['models'][name], key(current, name)[0]
+
+
+def waiting(current, name):
+    """Why a provider that said it cannot answer for now is not asked, or None."""
+    until, reason, about = waits.get(name, (None, None, None))
+    return reason if until and until > datetime.now(timezone.utc) and about == refused(current, name) else None
 
 
 def codex_env():
@@ -157,6 +196,7 @@ def watch_login(process):
             print('[codex.login] code shown, waiting for the sign-in')
     code = process.wait()
     processes.discard(process)
+    waits.pop('codex', None)
     if login.get('process') is not process:
         return
     status = codex_status()
@@ -205,6 +245,22 @@ def clean(schema, value):
     return value
 
 
+def anthropic_wait(error):
+    """The reason with when to try again, for a limit of the account; any other failure may be tried again at once."""
+    reason = anthropic_reason(error)
+    if found := regain.search(getattr(error, 'api_message', None) or ''):
+        until = datetime.fromisoformat(f'{found[1]}T{found[2]}+00:00')
+        return Unavailable(f'The API account is at its spending limit until {moment(until)}. Raise it in the Console to go on sooner.', until=until)
+    if reason in (spend_limit, no_credit):
+        return Unavailable(reason, until=soon())
+    if reason == statuses[429]:
+        seconds = error.response.headers.get('retry-after', '')
+        until = datetime.now(timezone.utc) + timedelta(seconds=int(seconds) if seconds.isdecimal() else 60)
+        # a time to the minute, rounded up
+        return Unavailable(f'Rate limited until {moment(until + timedelta(seconds=59))}.' if seconds.isdecimal() else reason, until=until)
+    return Unavailable(reason, until=soon() if reason == statuses[404] else None)
+
+
 def anthropic_reason(error):
     """A short reason the owner can act on, built only from the status, the error type and code, and a credit check."""
     if isinstance(error, anthropic.APITimeoutError):
@@ -239,7 +295,7 @@ def call_anthropic(current, system, user, schema, model, search=False):
                     output_config=dict(format=dict(type='json_schema', schema=schema)),
                     **(dict(tools=[dict(type='web_search_20250305', name='web_search', max_uses=config['searches'])]) if search else {}))
             except (anthropic.APIConnectionError, anthropic.APIStatusError) as error:
-                raise Unavailable(anthropic_reason(error)) from None
+                raise anthropic_wait(error) from None
             used = response.usage
             for part, count in dict(input=used.input_tokens, cacheWrite=used.cache_creation_input_tokens,
                                     cacheRead=used.cache_read_input_tokens, output=used.output_tokens).items():
@@ -256,6 +312,31 @@ def call_anthropic(current, system, user, schema, model, search=False):
     if response.stop_reason in ('refusal', 'max_tokens', 'pause_turn'):
         return None, response.stop_reason, usage, cost
     return next((block.text for block in reversed(response.content) if block.type == 'text'), ''), None, usage, cost
+
+
+def codex_failure(output, errors, code):
+    """Why the CLI failed: from the errors it reports among its events, else from what it wrote to stderr."""
+    said = []
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get('type') in ('error', 'turn.failed'):
+            said.append(json.dumps([event.get('message'), event.get('error')], ensure_ascii=False))
+    text = '\n'.join(said) or ansi.sub('', errors)
+    reason = next((reason for pattern, reason in codex_failures if pattern.search(text)), None)
+    if reason != used_up:
+        return Unavailable(reason or f'The CLI failed with exit code {code}.', until=soon() if reason and reason != down else None)
+    if not (found := again.search(text)):
+        return Unavailable(f'{used_up}. Try again later.', until=soon())
+    # the CLI writes the time in this computer's zone, and leaves out today's date
+    now = datetime.now().astimezone()
+    clock = datetime.strptime(found[3].upper(), '%I:%M %p').time()
+    until = datetime.combine(datetime.strptime(f'{found[1]} {found[2]}', '%b %d %Y') if found[1] else now, clock).astimezone()
+    if not found[1] and until < now - timedelta(minutes=5):
+        until += timedelta(days=1)
+    return Unavailable(f'{used_up} until {moment(until)}.', until=until + timedelta(minutes=1))
 
 
 def call_codex(current, system, user, schema, model, search=False):
@@ -280,8 +361,7 @@ def call_codex(current, system, user, schema, model, search=False):
         finally:
             processes.discard(process)
         if process.returncode:
-            raise Unavailable('Not signed in. Sign in to Codex in Settings.' if 'not logged in' in errors.lower()
-                              else f'The CLI failed with exit code {process.returncode}.')
+            raise codex_failure(output, errors, process.returncode)
         text = answer.read_text() if answer.exists() else ''
     usage = dict(input=0, output=0)
     for line in output.splitlines():
@@ -370,6 +450,10 @@ def ask(system, user, schema, purpose, only=None, capped=True, private=True, sea
         if not provider['ready'](current):
             failures.append((name, provider['unready']))
             continue
+        # a test asks whatever was said before
+        if capped and (held := waiting(current, name)):
+            failures.append((name, held))
+            continue
         with db.transaction():
             if capped and exhausted(current, name):
                 failures.append((name, 'Daily limit reached.'))
@@ -381,6 +465,9 @@ def ask(system, user, schema, purpose, only=None, capped=True, private=True, sea
         except Unavailable as error:
             print('[llm]', purpose, name, model or 'default', 'failed:', error)
             failures.append((name, str(error)))
+            waits.pop(name, None)
+            if error.until:
+                waits[name] = error.until, str(error), refused(current, name)
             continue
         finally:
             # recorded and released together, so the call is never counted twice
@@ -388,6 +475,7 @@ def ask(system, user, schema, purpose, only=None, capped=True, private=True, sea
                 flying[name] -= 1
                 if answer:
                     day = record(name, *answer[2:], purpose)
+        waits.pop(name, None)
         text, stopped, usage, cost = answer
         print('[llm]', purpose, name, model or 'default', 'input', usage['input'], 'cached', usage.get('cacheRead', 0),
               'output', usage['output'], f'cost ${cost:.5f}', f"day ${day['usd']:.4f}", 'calls', day['calls'][name],
@@ -477,7 +565,7 @@ def public():
     listed = []
     for name, provider in providers.items():
         entry = dict(name=name, label=provider['label'], model=current['models'][name], allowed=bool(current['allowed'].get(name)),
-                     defaultModel=defaults['models'][name], decides=bool(provider.get('decides')), limited=exhausted(current, name))
+                     defaultModel=defaults['models'][name], decides=bool(provider.get('decides')), limited=exhausted(current, name), waiting=waiting(current, name))
         if provider['env']:
             value, source = key(current, name)
             entry.update(set=bool(value), last4=value[-4:] if value else None, source=source, env=provider['env'],

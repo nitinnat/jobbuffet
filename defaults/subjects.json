@@ -1,0 +1,19 @@
+[
+  {"name": "recommendation", "says": "recommendation (?:and|or) feed ranking|recommendation(?: systems?)?|feed ranking", "families": ["Search", "ML"], "shows": "re[ck]om+[ae]nd|empfehlung|\\branking\\b|\\brankers?\\b|\\bto rank\\b|personali[sz]ation"},
+  {"name": "ads", "says": "\\bads delivery|\\bads\\b", "families": ["Search", "ML"], "shows": "\\bads?\\b|advertis|\\bctr\\b|re[ck]om+[ae]nd|\\branking\\b"},
+  {"name": "vision", "says": "(?:computer )?\\bvision\\b", "families": ["Perception"], "shows": "\\bvision\\b|perception|object detection|image (?:recognition|classification|segmentation|processing)|opencv"},
+  {"name": "robotics", "says": "\\brobotics\\b", "families": [], "shows": "robot|\\bros ?2\\b|autonomous|\\bdrones?\\b"},
+  {"name": "media", "says": "creative or media (?:tooling|tools)", "families": [], "shows": "creative|\\bmedia (?:tool|process|engineer|platform)|\\bvideo\\b|animation|\\bgraphics\\b"},
+  {"name": "hardware", "says": "embedded or hardware|embedded, hardware|\\bhardware\\b|\\bembedded\\b", "families": [], "shows": "hardware|embedded|firmware|\\bfpga\\b"},
+  {"name": "games", "says": "\\bgames\\b", "families": [], "shows": "\\bgames?\\b|\\bgameplay\\b|unreal engine|\\bunity\\b"},
+  {"name": "frontend", "says": "\\bfront-?end\\b", "families": ["Frontend", "Full stack", "Design systems", "Frontend and mobile"], "shows": "front-?end|full-?stack|\\bui\\b"},
+  {"name": "mobile", "says": "\\bmobile\\b", "families": ["Mobile", "Frontend and mobile"], "shows": "\\bmobile\\b|\\bios\\b|android|flutter|react native"},
+  {"name": "research", "says": "machine learning research|research scientist work|research work|\\bresearch\\b", "families": ["Research"]},
+  {"name": "machine learning", "says": "\\bmachine learning\\b(?! research)", "families": ["ML"], "shows": "machine learning|\\bml\\b|deep learning|data scien|apprentissage automatique|aprendizaje autom[aá]tico|maschinelles lernen"},
+  {"name": "infrastructure", "says": "\\binfrastructure\\b", "families": ["Infrastructure", "Platform"], "shows": "infrastructure|platform engineer|devops|\\bsre\\b|reliability"},
+  {"name": "data", "says": "\\bdata pipelines\\b|\\bdata\\b", "families": ["Data engineering", "Data infrastructure", "Compute and data"], "shows": "data (?:engineer|pipeline|platform|infrastructure|warehous)|\\betl\\b|analytics engineer"},
+  {"name": "backend", "says": "(?:plain )?\\bbackend work with no (?:agent or )?LLM content", "families": ["Backend", "Infrastructure", "Platform", "Compute and data"], "shows": "back-?end"},
+  {"name": "software", "says": "\\bsoftware\\b", "families": ["Software"], "shows": "software|\\bdeveloper\\b|programmer"},
+  {"name": "developer relations", "says": "\\bdeveloper relations\\b", "families": [], "shows": "developer (?:relations|advoca|evangel)|devrel"},
+  {"name": "sales", "says": "\\bsales or solutions(?: roles)?|\\bsales\\b", "families": [], "shows": "\\bsales\\b|solutions? (?:engineer|architect|consultant)|account executive"}
+]

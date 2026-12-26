@@ -1,0 +1,91 @@
+"""Presses every kind of button and picks every choice on every screen of the demo, which refuses all writes, and fails when one
+breaks its screen. The same button on another row counts once. Several browsers share the screens."""
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+from playwright.sync_api import Error, sync_playwright
+
+base = os.environ.get('APP', 'http://dashboard:8000')
+buttons = 'button:visible:not([disabled]), summary:visible, [role=button]:visible'
+# a list's rows differ by the names in them, so a button is known by its first word, its look and where it is
+kind = """(all) => all.map((element) => {
+    const name = (element.getAttribute('aria-label') || element.innerText || element.title).trim()
+    const row = element.closest('li, tr, article')
+    return [name, [row ? name.split(/\\s/)[0] : name, element.className, element.closest('section, aside, header, nav, dialog')?.className ?? ''].join('\\n').replace(/\\d+/g, 'n')]
+})"""
+# these leave the demo, or start it again
+leaving = ('Leave the demo', 'Leave demo', 'Try with demo data')
+least = 200
+
+
+def visit(screen):
+    """How many presses a screen took and what broke. `board` moves a card of each stage to every other one."""
+    with sync_playwright() as playwright:
+        page = playwright.chromium.launch().new_page(viewport=dict(width=1440, height=900))
+        errors, failures, pressed = [], [], 0
+        page.on('pageerror', lambda error: errors.append(str(error).splitlines()[0]))
+        page.on('dialog', lambda dialog: dialog.dismiss())
+        page.context.on('page', lambda other: other != page and other.close())
+
+        def fresh(address):
+            page.goto('about:blank')
+            page.goto(f'{base}/{address}')
+            page.wait_for_load_state('networkidle')
+
+        def check(what):
+            nonlocal pressed
+            pressed += 1
+            page.wait_for_timeout(200)
+            if errors or page.locator('[role=alert]', has_text='hit an error').count():
+                failures.append(f'{screen}: {what}: {errors[:1]}')
+                errors.clear()
+
+        if screen == 'board':
+            leads = page.request.get(base + '/leads').json()
+            for lead in {lead['stage']: lead for lead in leads}.values():
+                fresh('#applications')
+                menu = page.locator(f'[id="move-{lead["id"]}"]')
+                for stage in menu.locator('option').all_inner_texts() if menu.count() else []:
+                    fresh('#applications')
+                    menu.select_option(stage)
+                    check(f'moving a card from {lead["stage"]} to {stage}')
+            return screen, pressed, failures
+        fresh(screen)
+        check('opening it')
+        first = {}
+        for n, (name, same) in enumerate(page.locator(buttons).evaluate_all(kind)):
+            first.setdefault(same, (n, name))
+        for n, name in first.values():
+            if name.startswith(leaving):
+                continue
+            fresh(screen)
+            try:
+                page.locator(buttons).nth(n).click(timeout=1500)
+            except Error:  # covered by a window over it, so a person can't press it either
+                continue
+            check('pressing ' + repr(name.partition('\n')[0][:60]))
+        return screen, pressed, failures
+
+
+def screens():
+    with sync_playwright() as playwright:
+        request = playwright.request.new_context()
+        role, lead = request.get(base + '/feed').json()['jobs'][0]['id'], request.get(base + '/leads').json()[0]['id']
+    # the longest first, so no browser is left alone with one at the end
+    return ['#find', '#companies', 'board', *(f'#settings/{section}' for section in ('sources', 'profile', 'ai', 'voice', 'work', 'email', 'data', 'advanced')),
+            '#resume', '#prep', '#today', '#applications', '#market', '#vet', f'#applications?lead={lead}', f'#role/{role}',
+            *(f'#role/{role}?tab={tab}' for tab in ('tailor', 'who', 'prep', 'notes'))]
+
+
+if __name__ == '__main__':
+    total, broken = 0, []
+    with ProcessPoolExecutor(6) as pool:
+        for screen, pressed, failures in pool.map(visit, screens()):
+            print(f'[clicks] {screen} {pressed}')
+            total += pressed
+            broken += failures
+    for failure in broken:
+        print('[clicks] BROKE', failure)
+    print(f'[clicks] {total} presses, {len(broken)} broke a screen')
+    sys.exit(1 if broken or total < least else 0)

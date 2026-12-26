@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, useResource } from './api'
-import { useLeaveGuard } from './Saved'
+import { useLatest, useLeaveGuard } from './Saved'
 import { resumeName } from './SentResume'
 import { Targets, lengths } from './TargetPicker'
 import { Arrow, Pages, Segmented } from './ui'
@@ -60,13 +60,12 @@ function List({ label, tone, items }) {
 // the résumé to be uploaded, drawn where the form is, and the others to pick from
 function Look({ id, onUpload, onClose }) {
   const [state, setState] = useState({})
-  const latest = useRef(0)
+  const last = useLatest()
   const show = (choice = {}) => {
-    const mine = ++latest.current
     setState((previous) => ({ ...previous, ...choice, loading: true, failed: false }))
-    post(`/application-form/${encodeURIComponent(id)}/resume`, choice).then(
-      (resume) => mine === latest.current && resume && setState({ resume, target: resume.target, length: resume.length ?? 'short' }),
-      () => mine === latest.current && setState((previous) => ({ ...previous, loading: false, failed: true })),
+    last(() => post(`/application-form/${encodeURIComponent(id)}/resume`, choice)).then(
+      (resume) => resume && setState({ resume, target: resume.target, length: resume.length ?? 'short' }),
+      () => setState((previous) => ({ ...previous, loading: false, failed: true })),
     )
   }
   useEffect(() => show(), [])

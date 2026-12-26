@@ -6,6 +6,7 @@ import Copy from './editor/Copy'
 import { post, useResource } from './api'
 import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
+import { useLatest } from './Saved'
 import { resumeName } from './SentResume'
 import { Targets, lengths } from './TargetPicker'
 import { Failure, Initial, Pages, Segmented, heading } from './ui'
@@ -143,14 +144,15 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
   // the must-haves covered before and after the last edit of this role's copy
   const [edited, setEdited] = useState(null)
 
+  const last = useLatest()
   const health = useResource('/health')
   const resume = health.data?.resume ?? (health.error ? true : null)
   useEffect(() => {
     if (!resume) return
     let current = true
     setState((previous) => ({ kit: previous.kit, failed: previous.failed, loading: true }))
-    post('/kit', { id, ...choice, preview: true }).then(
-      (kit) => current && setState((previous) => ({ kit, failed: previous.failed })),
+    last(() => post('/kit', { id, ...choice, preview: true })).then(
+      (kit) => current && kit && setState((previous) => ({ kit, failed: previous.failed })),
       (error) => current && setState(error.body?.gate ? { kit: error.body } : { error }),
     )
     return () => (current = false)

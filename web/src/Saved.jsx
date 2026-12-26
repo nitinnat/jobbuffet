@@ -7,6 +7,20 @@ export function useQueue() {
   return (run) => (tail.current = tail.current.catch(() => {}).then(run))
 }
 
+// the same for picks of which only the last counts: one overtaken while it waited is not sent, and answers undefined
+export function useLatest() {
+  const queue = useQueue()
+  const latest = useRef(0)
+  return (run) => {
+    const mine = ++latest.current
+    const last = () => mine === latest.current
+    return queue(() => (last() ? run() : undefined)).then(
+      (found) => (last() ? found : undefined),
+      (error) => (last() ? Promise.reject(error) : undefined),
+    )
+  }
+}
+
 // whether a window may close: false when something in it is not saved and the user chose to stay
 export const mayLeave = () => dispatchEvent(new Event('leaving', { cancelable: true }))
 

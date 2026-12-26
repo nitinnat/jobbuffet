@@ -155,7 +155,7 @@ function Who({ job, onChange }) {
   )
 }
 
-function Notes({ job, lead, onChange, onSave }) {
+function Notes({ lead, onChange }) {
   const [notice, setNotice] = useState(null)
   const send = (path, body) =>
     post(path, { ...body, version: lead.version ?? 0 }).then(
@@ -172,11 +172,8 @@ function Notes({ job, lead, onChange, onSave }) {
     )
   if (!lead)
     return (
-      <Tile className="flex flex-col items-start gap-3">
+      <Tile>
         <p>Notes, a reply draft and the timeline are kept once the role is saved or applied to.</p>
-        <Button variant="decide" onClick={() => onSave(job)}>
-          Save this role
-        </Button>
       </Tile>
     )
   const edit = (row, fields) => send('/leads', { id: row.id, ...fields })
@@ -212,9 +209,9 @@ function Notes({ job, lead, onChange, onSave }) {
   )
 }
 
-function Applied({ id, uploaded, fromForm, onRecord, onCancel }) {
+function Applied({ id, uploaded, downloaded, fromForm, onRecord, onCancel }) {
   const [at, setAt] = useState(today)
-  const [resume, picker] = useSentResume(`${input} w-auto max-w-[220px] text-ink`, uploaded, fromForm ? 'none' : 'tailored')
+  const [resume, picker] = useSentResume(`${input} w-auto max-w-[220px] text-ink`, uploaded, fromForm ? 'none' : 'tailored', downloaded)
   return (
     <form
       onSubmit={(event) => {
@@ -242,7 +239,7 @@ function Applied({ id, uploaded, fromForm, onRecord, onCancel }) {
   )
 }
 
-function Side({ job, people, vetted, onPick }) {
+function Side({ job, people, vetted }) {
   const sponsored = useSponsored()
   const found = people?.people ?? []
   const key = job.referral?.key ?? job.company
@@ -252,9 +249,6 @@ function Side({ job, people, vetted, onPick }) {
         <Label>Match</Label>
         <BigNumber value={job.score ?? '–'} className="mt-2" />
         <p className="mt-2 font-bold">{job.judge ? `AI fit: ${job.judge.fit}` : 'No AI read yet'}</p>
-        <button onClick={() => onPick('overview')} className={`mt-1 text-meta ${link}`}>
-          Why this score
-        </button>
       </Tile>
       <Tile className="lg:order-last">
         <Label>Company</Label>
@@ -283,9 +277,6 @@ function Side({ job, people, vetted, onPick }) {
         ) : (
           <div className="mt-2 h-10 animate-pulse rounded-[8px] bg-white/15" />
         )}
-        <button onClick={() => onPick('who')} className={`mt-1 text-meta ${link}`}>
-          Open who to ask
-        </button>
       </Tile>
     </div>
   )
@@ -303,6 +294,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
   // a second link to the same section, to open the role's copy in it, starts the section again
   const [visit, setVisit] = useState(0)
   const [applying, setApplying] = useState(recording)
+  const [downloaded, setDownloaded] = useState(false)
   const form = useForm(id)
   const refresh = () => {
     role.reload()
@@ -347,12 +339,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
         <Tile tone="decide" className="flex flex-col gap-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <Label>
-                <a href={`#companies/${encodeURIComponent(job.referral?.key ?? job.company)}`} className="hover:underline">
-                  {job.company}
-                </a>{' '}
-                · Role workspace
-              </Label>
+              <Label>{job.company} · Role workspace</Label>
               <h1 className="mt-1.5 text-heading leading-[1.1] font-black tracking-[-0.03em] text-balance sm:text-[length:var(--text-page)]">{job.title}</h1>
               <p className="mt-1.5 text-[#c8c8c2]">
                 {job.location || 'Location not listed'}
@@ -385,6 +372,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
             <Applied
               id={id}
               uploaded={lead?.uploaded}
+              downloaded={downloaded}
               fromForm={recording}
               onCancel={() => setApplying(false)}
               onRecord={(at, resume) => {
@@ -433,14 +421,14 @@ export default function Role({ id, onClose, onApply, recording = false }) {
             </div>
           )}
         </Tile>
-        <Side job={job} people={people.data} vetted={vetted} onPick={pick} />
+        <Side job={job} people={people.data} vetted={vetted} />
       </div>
       <Suspense fallback={loading}>
         {section === 'overview' && <Overview job={job} />}
-        {section === 'tailor' && <Tailor key={visit} inline id={id} job={job} status={applied ? 'Applied' : stage} onRecord={(kind, options) => act(kind, job, options)} />}
+        {section === 'tailor' && <Tailor key={visit} inline id={id} job={job} status={applied ? 'Applied' : stage} onDownload={() => setDownloaded(true)} />}
         {section === 'who' && <Who job={job} onChange={people.reload} />}
         {section === 'prep' && <RolePrep id={id} />}
-        {section === 'notes' && <Notes job={job} lead={lead} onChange={leads.reload} onSave={(row) => act('save', row)} />}
+        {section === 'notes' && <Notes lead={lead} onChange={leads.reload} />}
       </Suspense>
       <Toasts toasts={toasts} undoWindow={undoWindow} onUndo={undo} onClose={dismiss} onReason={reason} />
     </div>

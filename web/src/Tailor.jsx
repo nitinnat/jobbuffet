@@ -134,9 +134,9 @@ function Coverage({ coverage, before }) {
   )
 }
 
-// inline, it renders as a workspace section instead of its own dialog
-export default function Tailor({ id, job: known, status, onClose, onRecord, inline }) {
-  // a link here can ask for this role's copy to be opened, to publish what was edited
+// inline, it renders as a section of the role's page, which has Save, Record applied and Posting itself
+export default function Tailor({ id, job: known, status, onClose, onRecord, onDownload, inline }) {
+  // a link here can ask for this role's copy to be opened, to save what was edited
   const unpublished = useUnpublished(id)
   const [editing] = useState(() => Boolean(unpublished) && new URLSearchParams(location.hash.split('?')[1] ?? '').has('edit') && location.hash.startsWith('#role/'))
   // nothing picked here yet shows the target and length last seen for this role
@@ -346,12 +346,15 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
         </div>
       )}
 
-      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${error || missing ? 'hidden' : 'flex'}`}>
+      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${error || missing || (inline && !file && !applied) ? 'hidden' : 'flex'}`}>
         {file && (
           <a
             href={file}
             download={kit.fileName}
-            onClick={() => setDownloaded(true)}
+            onClick={() => {
+              setDownloaded(true)
+              onDownload?.()
+            }}
             className={`${primary} flex-1 text-center whitespace-nowrap max-sm:px-3 sm:flex-none`}
           >
             <span className="max-sm:sr-only">Download </span>PDF
@@ -362,7 +365,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
             JSON
           </a>
         )}
-        {job?.url && (
+        {!inline && job?.url && (
           <a href={job.url} target="_blank" rel="noopener" className={`${quiet} inline-flex items-center justify-center gap-1.5 whitespace-nowrap max-sm:px-3 sm:flex-none`}>
             <span className="sm:hidden">Posting</span>
             <span className="max-sm:hidden">Open posting</span>
@@ -376,10 +379,10 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, inli
         )}
         {state.failed && <span className="text-[12px] text-amber-800" role="alert">{state.failed}</span>}
         {!applied && !inline && <Unpublished id={id} onOpen={onClose} className="w-full" />}
-        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
+        <div className="flex w-full flex-wrap items-center gap-2 empty:hidden sm:ml-auto sm:w-auto sm:flex-nowrap">
           {applied ? (
             <p className="py-2 text-[12.5px] text-muted">Recorded as applied. Follow-up reminders are on.</p>
-          ) : (
+          ) : !inline && (
             <>
               {lead?.uploaded && !downloaded && <p className="text-[12px] text-muted">Uploaded: {resumeName(lead.uploaded)}</p>}
               {!saved && (

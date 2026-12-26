@@ -86,15 +86,15 @@ function moves({ due = [], upcoming: later = [] } = {}, leads, mail) {
 
 const plain = (name) => (name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
-// one row per company, its most pressing move, with how many more wait behind it
-function grouped(list) {
+// one row per company, its most pressing move, with how many more wait behind it; they follow it once the company is opened
+function grouped(list, opened) {
   const rows = new Map()
   for (const move of list) {
     const company = plain(move.lead?.company ?? move.item.company) || move.key
-    if (rows.has(company)) rows.get(company).more++
-    else rows.set(company, { ...move, more: 0 })
+    if (rows.has(company)) rows.get(company).push({ ...move, behind: true })
+    else rows.set(company, [{ ...move, company }])
   }
-  return [...rows.values()]
+  return [...rows].flatMap(([company, [first, ...rest]]) => [{ ...first, waiting: rest.length }, ...(opened.includes(company) ? rest : [])])
 }
 
 // the applications with something due today or earlier, which Today and Applications both count
@@ -121,7 +121,7 @@ function Cross() {
 function Move({ id, dot, href, onOpen, title, note, more, children, below }) {
   const name = 'block max-w-full truncate text-left font-bold hover:underline'
   return (
-    <li data-move={id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-2">
+    <li data-move={id} className={`flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-2 ${more ? '' : 'pl-7'}`}>
       <i aria-hidden="true" className={`size-2.5 flex-none rounded-full ${dot}`} />
       <span className="min-w-0 flex-1 basis-32">
         {onOpen ? (
@@ -135,7 +135,11 @@ function Move({ id, dot, href, onOpen, title, note, more, children, below }) {
         )}
         <span className="flex gap-1.5 text-meta text-muted">
           <span className="truncate">{note}</span>
-          {more > 0 && <span className="flex-none font-semibold text-ink">+{more} more</span>}
+          {more?.count > 0 && (
+            <button type="button" onClick={more.toggle} aria-expanded={more.open} className="tap flex-none font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink">
+              {more.open ? 'Show less' : `+${more.count} more`}
+            </button>
+          )}
         </span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5">{children}</span>
@@ -144,19 +148,25 @@ function Move({ id, dot, href, onOpen, title, note, more, children, below }) {
   )
 }
 
-export default function FollowUps({ followups, leads, mail, title = 'Follow up', className = '', notify, offer, onChange, onMail }) {
+export default function FollowUps({ followups, leads, mail, className = '', notify, offer, onChange, onMail }) {
   const [busy, setBusy] = useState({})
   const [noted, setNoted] = useState(null)
   const [all, setAll] = useState(false)
   const [held, setHeld] = useState(null)
+  const [opened, setOpened] = useState([])
   const area = useRef(null)
   const over = useRef(false)
   const moved = useRef(0)
-  const found = grouped(moves(followups.data, leads, mail?.data?.mail ?? []))
+  const found = grouped(moves(followups.data, leads, mail?.data?.mail ?? []), opened)
   const fresh = new Map(found.map((move) => [move.key, move]))
-  const list = held ? held.keys.map((key) => (key in held.done || !fresh.has(key) ? { key, kind: 'done' } : fresh.get(key))) : found
+  const list = held
+    ? held.keys.map((key) => ({ ...(key in held.done || !fresh.has(key) ? { key, kind: 'done' } : fresh.get(key)), behind: held.behind.includes(key) }))
+    : found
+  const companies = list.filter((move) => !move.behind).length
+  let seen = 0
+  const visible = list.filter((move) => (seen += !move.behind) <= shown || all)
   const now = dueNow(followups.data, leads).size
-  const order = (all ? list : list.slice(0, shown)).map((move) => move.key).join()
+  const order = visible.map((move) => move.key).join()
   useLayoutEffect(() => void (moved.current = performance.now()), [order])
   useEffect(() => {
     if (!held) return
@@ -167,7 +177,15 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
   // the row stays in place, as tall as it was
   function hold(key, text) {
     const height = area.current?.querySelector(`[data-move="${CSS.escape(key)}"]`)?.offsetHeight
-    setHeld((state) => ({ keys: state?.keys ?? list.map((move) => move.key), done: { ...state?.done, [key]: { text, height } } }))
+    setHeld((state) => ({
+      keys: state?.keys ?? list.map((move) => move.key),
+      behind: state?.behind ?? list.filter((move) => move.behind).map((move) => move.key),
+      done: { ...state?.done, [key]: { text, height } },
+    }))
+  }
+  function toggle(company) {
+    setHeld(null)
+    setOpened(opened.includes(company) ? opened.filter((other) => other !== company) : [...opened, company])
   }
   const release = (key) => setHeld((state) => state && { ...state, done: Object.fromEntries(Object.entries(state.done).filter(([other]) => other !== key)) })
 
@@ -354,7 +372,7 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
   return (
     <Tile className={`flex flex-col ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <Label as="h2">{title}</Label>
+        <Label as="h2">Your move</Label>
         {now > 0 && <Chip tone="urgent">{now} due</Chip>}
       </div>
       {followups.error && <Failure what="follow-ups" retry={followups.retry} />}
@@ -377,11 +395,13 @@ export default function FollowUps({ followups, leads, mail, title = 'Follow up',
         }}
         className="-mx-2 mt-2 divide-y divide-line"
       >
-        {(all ? list : list.slice(0, shown)).map((move) => rows[move.kind](move))}
+        {visible.map((move) =>
+          rows[move.kind]({ ...move, more: !move.behind && { count: move.waiting, open: opened.includes(move.company), toggle: () => toggle(move.company) } }),
+        )}
       </ol>
-      {list.length > shown && (
+      {companies > shown && (
         <button onClick={() => setAll(!all)} className="mt-1 self-start rounded-[8px] py-1.5 text-meta font-bold text-muted hover:text-ink pointer-coarse:min-h-11">
-          {all ? 'Show less' : `${list.length - shown} more`}
+          {all ? 'Show less' : `${companies - shown} more`}
         </button>
       )}
     </Tile>

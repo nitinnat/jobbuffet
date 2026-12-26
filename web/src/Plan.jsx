@@ -137,7 +137,7 @@ export default function Plan({ plan, sprint, ended, onStart, onStop, onDismiss, 
 const keys = [
   ['j', 'Next role'],
   ['k', 'Previous role'],
-  ['↵', 'Apply kit: open the role (a saved role in a sprint opens its tailoring panel)'],
+  ['↵', 'Tailor résumé: open the role (a saved role in a sprint opens its tailoring panel)'],
   ['o', 'Open the posting'],
   ['a', 'Record “I applied” today, after a confirm'],
   ['x', 'Pass, then on to the next role'],

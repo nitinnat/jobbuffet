@@ -56,7 +56,7 @@ function Impact({ version, latest, onRestore, onClose }) {
               Restore v{version.number} as the master?
             </h2>
             <p className="mt-1 text-[12.5px] text-muted">
-              It is published as v{latest + 1}, “{version.label}”. v{latest} stays in Versions.
+              It is saved as v{latest + 1}, “{version.label}”. v{latest} stays in Versions.
             </p>
           </div>
           <Close onClick={onClose} />
@@ -159,7 +159,7 @@ export default function Versions({ stamp, onRestored, copy }) {
         },
         (error) =>
           setNotice({
-            error: error.status === 409 ? 'A newer version was published meanwhile. The list has reloaded, so check it and try again.' : 'Couldn’t restore that version. Try again.',
+            error: error.status === 409 ? 'A newer version was saved meanwhile. The list has reloaded, so check it and try again.' : 'Couldn’t restore that version. Try again.',
           }),
       )
       .then(versions.reload)
@@ -180,7 +180,7 @@ export default function Versions({ stamp, onRestored, copy }) {
         </h2>
         <p className="mr-auto text-[12px] text-muted sm:mr-0 sm:ml-auto">
           {copy && !versions.loading && !versions.error && !history.length
-            ? 'No edits published yet. This is the generated version.'
+            ? 'No edits saved yet. This is the generated version.'
             : ''}
         </p>
         {copy && latest > 0 && (

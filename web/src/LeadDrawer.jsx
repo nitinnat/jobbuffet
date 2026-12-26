@@ -66,7 +66,7 @@ const loses = (lead, event) => {
   return ''
 }
 
-export function Timeline({ lead, onWithdraw }) {
+export function Timeline({ lead, listed, onWithdraw }) {
   const events = lead.events ?? []
   const rows = events
     .map((event, recorded) => ({ ...event, recorded, day: event.at ? dayOf(event.at) : '' }))
@@ -86,7 +86,7 @@ export function Timeline({ lead, onWithdraw }) {
             </time>
           </div>
           {event.note && <Clamp text={event.note} className="mt-0.5 text-[12.5px] text-muted" />}
-          {event.resumePdf && (
+          {event.resumePdf && !listed && (
             <a href={`/applications/${event.resumePdf}`} target="_blank" rel="noopener" className={`mt-1 inline-block text-[12.5px] ${link}`}>
               Résumé you sent
               <span className="sr-only"> (opens in a new tab)</span>
@@ -244,7 +244,7 @@ export function TextForm({ lead, name, label, placeholder, rows, copy, onEdit })
   )
 }
 
-function Linked({ posting, unchecked, onUnlink }) {
+function Linked({ posting, url, unchecked, onUnlink }) {
   const [confirming, setConfirming] = useState(false)
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-page px-3 py-2.5 text-[12.5px]">
@@ -272,7 +272,7 @@ function Linked({ posting, unchecked, onUnlink }) {
           </>
         ) : (
           <>
-            {posting.live && (
+            {posting.live && posting.url !== url && (
               <a href={posting.url} target="_blank" rel="noopener" className={link}>
                 View posting
               </a>
@@ -428,7 +428,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
                 </button>
               </div>
             )}
-            {lead.link && <Linked posting={lead.link} unchecked={lead.posting === 'unchecked'} onUnlink={() => onUnlink(lead)} />}
+            {lead.link && <Linked posting={lead.link} url={lead.url} unchecked={lead.posting === 'unchecked'} onUnlink={() => onUnlink(lead)} />}
             {!lead.link && lead.unlinked && (
               <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-page px-3 py-2.5 text-[12.5px]">
                 <span className="min-w-0 flex-1 text-muted">Not linked to a posting. You unlinked it, so it is not matched again on its own.</span>
@@ -478,7 +478,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
 
           <Section title="Timeline">
             <EventForm lead={lead} onRecord={onRecord} />
-            <Timeline lead={lead} onWithdraw={onWithdraw} />
+            <Timeline lead={lead} listed onWithdraw={onWithdraw} />
           </Section>
 
           <div className="flex items-center justify-end px-1 pb-2 text-[12px]">

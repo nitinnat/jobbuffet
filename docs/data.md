@@ -37,7 +37,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 
 A row of `pdfs` names a file in `resumes/` and holds its SHA-256. `resume.keeping` writes the file and then commits the row together with what refers to it, and removes the file if that fails, so a row never lacks its PDF. `resume.stored` checks the hash on every read: a file that is missing or altered is an error that names it, and is never served.
 
-- `master-<number>.pdf` is a master version, exactly as published. `resume_versions._pdf` names it.
+- `master-<number>.pdf` is a master version, exactly as saved. `resume_versions._pdf` names it.
 - `<hash>.pdf` is the résumé sent with one application. `lead_events.resumePdf` on its `applied` event names it, and `lead_resumes` holds its file name, target and master version and the posting as it was. Undoing the application or deleting the role deletes it, unless something else refers to it.
 - A lead's `uploaded` is the résumé last given to its application form: the file, its name, target and master version. Recording the application copies it; another upload or deleting the role deletes it.
 
@@ -45,7 +45,7 @@ Versions of a target's or a role's own edits are rows of `resume_layers`; their 
 
 A document may have a `layout`: `pages`, 1 or 2, and `tight`, a step of `resume.looks` from 0 to the tightest (9 pt text, 0.44 in side margins). Without one it is drawn on one page at step 0, exactly as before layouts existed; `tests/fakes/golden.json` holds the hashes that prove it, so never change step 0. A layer keeps a layout only once that copy was given its own.
 
-A document whose every character the PDF standard fonts have (`script.simple`) is drawn with those alone. In any other, `backend/script.py` draws the lines Helvetica lacks a letter for, with the fonts in `backend/fonts/` that it names in order. HarfBuzz joins the letters, `backend/bidi.py` orders right-to-left text, and the PDF carries each shape once with the letters it stands for, so that programs read the text back. A document with more right-to-left letters than others is mirrored. A character none of the fonts has stops a publish.
+A document whose every character the PDF standard fonts have (`script.simple`) is drawn with those alone. In any other, `backend/script.py` draws the lines Helvetica lacks a letter for, with the fonts in `backend/fonts/` that it names in order. HarfBuzz joins the letters, `backend/bidi.py` orders right-to-left text, and the PDF carries each shape once with the letters it stands for, so that programs read the text back. A document with more right-to-left letters than others is mirrored. A character none of the fonts has stops a save.
 
 ## Importing
 

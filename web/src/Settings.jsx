@@ -624,7 +624,10 @@ function Privacy() {
       <Outbound />
       <Tile>
         <h2 className="text-heading font-black tracking-[-0.03em]">Your LinkedIn network</h2>
-        <p className="mt-1 max-w-[62ch] text-muted">A newer file replaces the list and keeps the companies already known.</p>
+        <p className="mt-1 max-w-[62ch] text-muted">
+          Marks the people you already know at each company, from a file LinkedIn sends you. The file stays on this computer. A newer one replaces the list and
+          keeps the companies already known.
+        </p>
         <LinkedInImport />
       </Tile>
       <Tile>

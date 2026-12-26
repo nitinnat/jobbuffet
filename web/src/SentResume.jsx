@@ -8,7 +8,8 @@ export default function useSentResume(className) {
   const [choice, setChoice] = useState('tailored')
   if (library.data?.length === 0) return [null, null]
   const targets = library.data?.slice(1) ?? []
-  const resume = choice === 'none' ? null : choice === 'tailored' || choice === 'master' ? { kind: choice } : { kind: 'target', target: choice }
+  // until the list is here there may be no résumé at all, and `auto` records the application either way
+  const resume = !library.data && choice === 'tailored' ? 'auto' : choice === 'none' ? null : choice === 'tailored' || choice === 'master' ? { kind: choice } : { kind: 'target', target: choice }
   return [
     resume,
     <select aria-label="Résumé you sent" value={choice} onChange={(event) => setChoice(event.target.value)} className={className}>

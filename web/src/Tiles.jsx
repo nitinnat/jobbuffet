@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { useImmigration } from './api'
+import { saveStatus, useImmigration } from './api'
 import { number } from './terms'
 import { Failure } from './ui'
 import { Label, Tile } from './ui/bento'
@@ -8,7 +7,8 @@ import { AskTile, VisaFacts, VisaTile } from './Visa'
 // work authorization on Today: the status tile, the sponsor filings of today's companies and the visa facts
 export default function Tiles({ today }) {
   const status = useImmigration()
-  const [asked, setAsked] = useState(() => localStorage.getItem('workAuthorizationAsked'))
+  // the tile was once put away without saving the answer
+  const asked = localStorage.getItem('workAuthorizationAsked')
   const ask = status && !status.set && !asked
   const visa = !status || status.sponsored
   const companies = [...new Map(today.data?.jobs.map((job) => [job.company, job])).values()].sort((a, b) => (b.dol?.h1b ?? -1) - (a.dol?.h1b ?? -1))
@@ -22,10 +22,7 @@ export default function Tiles({ today }) {
       {ask && (
         <AskTile
           className="lg:col-span-4"
-          onDone={() => {
-            localStorage.setItem('workAuthorizationAsked', '1')
-            setAsked('1')
-          }}
+          onDone={() => saveStatus('authorized').catch(() => {})}
         />
       )}
       {visa && (

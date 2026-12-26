@@ -3,6 +3,7 @@ import { post, reloadProfile, reloadSetup, saveStatus, switchDemo, useResource }
 import Editor from './editor/Editor'
 import LinkedInImport from './LinkedInImport'
 import { input, Notice, primary, quiet } from './Modal'
+import Sponsorship from './Sponsorship'
 import { coverage } from './terms'
 import { Card, chip, Segmented } from './ui'
 
@@ -123,25 +124,14 @@ function Authorization({ values, set, back, next }) {
   return (
     <form onSubmit={save}>
       <h1 className={heading}>Work authorization</h1>
-      <p className="mt-2 max-w-[60ch] text-muted">
-        Decides whether sponsorship matters: which roles a no-sponsorship line rules out, whether sponsor evidence counts, and the wording in
-        answers. Leave it not set and no role is ruled out, and those answers stay empty.
-      </p>
-      <Field label="Status">
-        <select value={chosen} onChange={(event) => set({ status: event.target.value })} className={`${input} max-w-80 bg-white`}>
-          <option value="">Not set</option>
-          {immigration.data?.statuses.map((item) => (
-            <option key={item.key} value={item.key}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {found && <p className="mt-1.5 text-[12px] text-muted">What an employer must do: {found.employer}</p>}
+      <div className="mt-5">
+        {immigration.data && <Sponsorship value={chosen} statuses={immigration.data.statuses} onChange={(status) => set({ status })} />}
+      </div>
+      {found?.needed && <p className="mt-1.5 text-[12px] text-muted">What an employer must do: {found.employer}</p>}
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      <Footer back={back} next={save} busy={state?.busy} />
+      <Footer back={back} next={save} label={chosen ? undefined : 'Skip'} busy={state?.busy} />
     </form>
   )
 }

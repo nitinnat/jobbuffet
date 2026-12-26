@@ -25,7 +25,7 @@ FREE = [([], '', None)] * 4
 VISA = [(['No visa sponsorship'], '', 0), (['Citizenship required'], '', 6), ([], '', 9), (['Security clearance required'], '', 6)]
 LETTER = [([], 'Says it does not sponsor visas', 1), *VISA[1:]]
 TABLE = dict(
-    citizen=FREE,
+    authorized=FREE, citizen=FREE,
     permanent_resident=[([], '', None), (['Citizenship required'], '', None), ([], '', None), (['Security clearance required'], '', None)],
     h1b_transfer=VISA, h1b_cap=VISA, opt=VISA, tn=LETTER, l1=VISA, o1=VISA, e3=VISA, h4_ead=LETTER, other=VISA,
     unset=FREE,
@@ -115,6 +115,12 @@ class Wording(unittest.TestCase):
         for name, draft in (drafts | pitch).items():
             self.assertNotRegex(draft['text'], r"(?i)authorized|sponsor|visa|citizen", name)
 
+    def test_a_plain_no_claims_no_citizenship_or_green_card(self):
+        found = status('authorized')
+        self.assertEqual((found['authorization'], found['answer']), ("I am authorized to work in the US and don't need sponsorship.", 'No.'))
+        for name in ('standing', 'point', 'authorization', 'answer', 'label'):
+            self.assertNotRegex(found[name], r'(?i)citizen|green card|resident')
+
     def test_a_reply_states_what_the_status_needs(self):
         plain = 'The role sounds close to my work. Which team is it on?'
         self.assertEqual(quality.message(plain, 'reply', status=status('citizen')), [])
@@ -147,6 +153,7 @@ class Stored(unittest.TestCase):
         self.assertEqual((found['key'], found['sponsored'], found['sponsorship']), ('unset', False, 'ignore'))
         body = immigration.get('/immigration')[0]
         self.assertEqual((body['set'], body['sponsored']), (False, False))
+        self.assertEqual({row['key'] for row in body['statuses'] if not row['needed']}, {'authorized', 'citizen', 'permanent_resident', 'h4_ead'})
         self.assertEqual([row['key'] for row in body['statuses']], [key for key in TABLE if key != 'unset'])
         with self.assertRaises(ValueError):
             immigration.clean(dict(status='unset'), NOW)

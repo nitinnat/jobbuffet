@@ -9,7 +9,8 @@ import visa
 # role out (block), only warns (caution) or does not matter (ignore). h1b: the employer files an H-1B petition, so its
 # H-1B history counts. cap: that petition is cap-subject, so a cap-exempt employer skips the lottery. citizen and person:
 # meets a citizenship or a US-person requirement. bound: work needs an employer's petition or letter, so no C2C or 1099. Not set
-# rules nothing out, and has no wording: the app never states what the person has not said
+# rules nothing out, and has no wording: the app never states what the person has not said. Nor does authorized, a plain No to
+# needing sponsorship, rule out a posting for citizens: it does not say whether the person is one
 statuses = json.loads(paths.config('immigration.json').read_text())
 flags = ('h1b', 'cap', 'citizen', 'person', 'bound', 'transfer')
 texts = ('holder', 'need', 'mention', 'said')
@@ -61,4 +62,5 @@ def get(url):
     if url != '/immigration':
         return None
     preferences = stored()
-    return dict(resolve(preferences), set='immigration' in preferences, statuses=[dict(key=key, label=statuses[key]['label'], employer=statuses[key]['employer']) for key in choices]), 200
+    listed = [dict(key=key, label=statuses[key]['label'], employer=statuses[key]['employer'], needed='need' in statuses[key]) for key in choices]
+    return dict(resolve(preferences), set='immigration' in preferences, statuses=listed), 200

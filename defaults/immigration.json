@@ -1,4 +1,10 @@
 {
+  "authorized": {
+    "label": "No sponsorship needed", "employer": "Nothing", "sponsorship": "ignore", "citizen": true, "person": true,
+    "standing": "Authorized to work in the US; needs no visa sponsorship.",
+    "point": "I’m authorized to work in the US and don’t need sponsorship.",
+    "authorization": "I am authorized to work in the US and don't need sponsorship.", "answer": "No."
+  },
   "citizen": {
     "label": "US citizen", "employer": "Nothing", "sponsorship": "ignore", "citizen": true, "person": true,
     "standing": "US citizen; needs no visa sponsorship.",

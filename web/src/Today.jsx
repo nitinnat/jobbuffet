@@ -189,7 +189,7 @@ export default function Today() {
           </Button>
         </Tile>
       )}
-      <FollowUps followups={followups} leads={leads.data} mail={mail} title="Your move" className="mb-4" notify={notify} offer={offer} onChange={refresh} onMail={setOpened} />
+      <FollowUps followups={followups} leads={leads.data} mail={mail} className="mb-4" notify={notify} offer={offer} onChange={refresh} onMail={setOpened} />
       {first.scan && jobs.length > 0 && (
         <p className="mb-3 flex min-h-[1.45em] items-baseline gap-3 px-1 text-meta text-muted tabular-nums">
           <span role="status">{first.running ? stillLooking(first.scan) : 'First scan done'}</span>
@@ -256,7 +256,7 @@ export default function Today() {
           {today.data?.scanned !== 0 && <Queue today={today} done={done} current={current} onSelect={select} onTailor={tailor} />}
         </div>
       </div>
-      <Flow metrics={metrics} className="mt-6 mb-3" />
+      {(metrics.error || metrics.data?.applied > 0) && <Flow metrics={metrics} className="mt-6 mb-3" />}
       <Tiles today={today} />
       {panel && (
         <Tailor

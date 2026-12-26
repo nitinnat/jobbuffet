@@ -348,31 +348,24 @@ function Conflict({ conflict, onKeep, onTake }) {
   )
 }
 
-function Publish({ number, base, doc, copy, name, onClose, onDone, onStale }) {
+function Publish({ number, base, doc, copy, name, onClose, onSave }) {
   const [label, setLabel] = useState(() => (number ? changes(base, doc) : 'First version'))
   const [state, setState] = useState({})
-  const [request] = useState(() => Date.now().toString(36) + Math.random().toString(36).slice(2))
   function submit(event) {
     event.preventDefault()
     setState({ busy: true })
-    post(copy ? '/document/copy' : '/document', { ...copy, base: number, label: label.trim(), document: doc, requestId: request }).then(onDone, (error) =>
-      error.status === 409
-        ? onStale()
-        : setState({ error: error.body?.violations ?? ['Couldn’t publish. Fix what is flagged and try again.'] }),
-    )
+    onSave(label.trim()).catch((error) => setState({ error }))
   }
   return (
-    <Modal label="Publish a new version" onClose={onClose}>
+    <Modal label="Save a new version" onClose={onClose}>
       <form onSubmit={submit} className="rounded-tile bg-neutral p-5 shadow-deck">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Publish v{number + 1}</h2>
+            <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Save v{number + 1}</h2>
             <p className="mt-1 text-[12.5px] text-muted">
               {copy
                 ? `${copy.posting ? 'It becomes the résumé for this role only' : `It becomes the ${name} résumé`}. Lines you did not edit keep following the master${number ? `, and v${number} stays in Versions` : ''}.`
-                : number
-                  ? `It becomes the master. Targets are rebuilt from it, and v${number} stays in Versions.`
-                  : 'It becomes your master résumé. Tailored copies for each role are built from it.'}
+                : `It becomes the master. Targets are rebuilt from it, and v${number} stays in Versions.`}
             </p>
           </div>
           <Close onClick={onClose} />
@@ -393,7 +386,7 @@ function Publish({ number, base, doc, copy, name, onClose, onDone, onStale }) {
         />
         {state.error && (
           <div className="mt-3">
-            <Notice>{state.error.join(' ')}</Notice>
+            <Notice>{state.error}</Notice>
           </div>
         )}
         <div className="mt-5 flex justify-end gap-2">
@@ -401,7 +394,7 @@ function Publish({ number, base, doc, copy, name, onClose, onDone, onStale }) {
             Cancel
           </button>
           <button disabled={!label.trim() || state.busy} className={`${button('primary')} disabled:opacity-50`}>
-            {state.busy ? 'Publishing…' : 'Publish'}
+            {state.busy ? 'Saving…' : 'Save'}
           </button>
         </div>
       </form>
@@ -422,6 +415,9 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const [check, setCheck] = useState(null)
   const [dragging, setDragging] = useState(null)
   const [publishing, setPublishing] = useState(false)
+  // the first save of a first résumé, which asks nothing: whether it runs, and what stopped it for which document
+  const [first, setFirst] = useState(null)
+  const request = useRef({})
   const [notice, setNotice] = useState(null)
   const [said, setSaid] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -497,7 +493,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
           setBase({ number: saved.base, doc: saved.original })
           setDoc(saved.doc)
           setUnsure(saved.unsure ?? [])
-          setNotice({ text: saved.base ? `Restored your unpublished edits to v${saved.base}.` : 'Restored your unpublished draft.' })
+          setNotice({ text: saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
         } else {
           setBase(fresh)
           setDoc(fresh.doc)
@@ -508,7 +504,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   }
   useEffect(() => void load(true), [])
 
-  // a new résumé starts blank, or from an imported document, which is then the unpublished draft
+  // a new résumé starts blank, or from an imported document, which is then the unsaved draft
   function begin() {
     const fresh = { number: 0, doc: blank(name) }
     setFailed(false)
@@ -701,11 +697,11 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       : !current
       ? 'Checking the draft…'
       : issueCount
-        ? `Fix ${issueCount} ${issueCount === 1 ? 'problem' : 'problems'} to publish`
+        ? `Fix ${issueCount} ${issueCount === 1 ? 'problem' : 'problems'} to save`
         : check.problem
           ? check.problem
           : check.over > 0
-            ? `Fit it on ${length} to publish`
+            ? `Fit it on ${length} to save`
             : null
 
   function move(s, id, to, where) {
@@ -789,6 +785,18 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     setNotice(null)
   }
 
+  // the same document sent again has the same id, so a lost answer never makes a second version
+  function save(label) {
+    if (request.current.doc !== doc) request.current = { doc, id: Date.now().toString(36) + Math.random().toString(36).slice(2) }
+    return post(copy ? '/document/copy' : '/document', { ...copy, base: base.number, label, document: doc, requestId: request.current.id }).then(published, (error) =>
+      error.status === 409 ? stale() : Promise.reject(error.body?.violations?.join(' ') ?? 'Couldn’t save. Fix what is flagged and try again.'),
+    )
+  }
+  function saveFirst() {
+    setFirst({ busy: true })
+    save('First version').then(() => setFirst(null), (error) => setFirst({ error, doc }))
+  }
+
   function published(saved) {
     keepDraft(saving, null)
     setPublishing(false)
@@ -796,8 +804,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     setSettled(0)
     setNotice({
       text: copy
-        ? `Published v${saved.number}, “${saved.label}”. ${copy.posting ? 'This role’s résumé' : `Previews and downloads of ${source.name}`} use${copy.posting ? 's' : ''} it now.`
-        : `Published v${saved.number}, “${saved.label}”. It is the master now.`,
+        ? `Saved v${saved.number}, “${saved.label}”. ${copy.posting ? 'This role’s résumé' : `Previews and downloads of ${source.name}`} use${copy.posting ? 's' : ''} it now.`
+        : `Saved v${saved.number}, “${saved.label}”. It is the master now.`,
       coverage: saved.coverage,
     })
     onPublished(saved)
@@ -823,7 +831,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-x-2 gap-y-2 rounded-[18px] bg-white/90 px-2.5 py-2 shadow-[0_1px_2px_#0000000a,0_0_0_1px_#0000000a,0_12px_28px_-18px_#0a0f1e40] backdrop-blur sm:gap-x-3 sm:px-4 sm:py-2.5">
           <span className="inline-flex items-center gap-2 rounded-full bg-page px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap tabular-nums">
             {!base.number ? (copy ? 'Generated' : 'New résumé') : <><span className="max-sm:sr-only">Editing </span>v{base.number}</>}
-            {dirty && <i aria-label="unpublished changes" className="size-1.5 rounded-full bg-warm" />}
+            {dirty && <i aria-label="unsaved changes" className="size-1.5 rounded-full bg-warm" />}
           </span>
           <span className={`flex min-w-0 flex-1 flex-wrap items-center gap-1.5 ${dirty ? 'max-sm:order-last max-sm:basis-full' : ''}`} role="status">
             {conflicts.length > 0 && (
@@ -925,13 +933,15 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
               </button>
             )}
             <button
-              onClick={() => setPublishing(true)}
-              disabled={Boolean(blocker)}
+              // on a phone the bar is a row shorter once the line loses focus, and the tap would miss
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => (copy || base.number ? setPublishing(true) : saveFirst())}
+              disabled={Boolean(blocker) || first?.busy}
               title={blocker ?? undefined}
               aria-describedby="publish-blocker"
               className={`${button('primary')} disabled:opacity-40`}
             >
-              Publish
+              {first?.busy ? 'Saving…' : 'Save'}
             </button>
             <span id="publish-blocker" className="sr-only">
               {blocker}
@@ -939,10 +949,11 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
           </span>
         </div>
 
+        {first?.error && first.doc === doc && <Notice>{first.error}</Notice>}
         {newer && dirty && (
           <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900 ring-1 ring-amber-200">
             <p className="min-w-0 flex-1 basis-60">
-              <b className="font-semibold">v{newer} was published after you started editing v{base.number}.</b> Publishing your edits would replace what
+              <b className="font-semibold">v{newer} was saved after you started editing{base.number > 0 && ` v${base.number}`}.</b> Saving your edits would replace what
               changed in v{newer}.
             </p>
             <span className="flex gap-1.5">
@@ -1105,7 +1116,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         </div>
       )}
       {publishing && (
-        <Publish number={base.number} base={base.doc} doc={doc} copy={copy} name={source?.name} onClose={() => setPublishing(false)} onDone={published} onStale={stale} />
+        <Publish number={base.number} base={base.doc} doc={doc} copy={copy} name={source?.name} onClose={() => setPublishing(false)} onSave={save} />
       )}
     </div>
   )

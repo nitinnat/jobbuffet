@@ -151,7 +151,7 @@ export function summarize(keys, doc) {
     .join('; ')
 }
 
-// a first label for a publish: "Edited summary and 2 lines, removed 1 line"
+// a first label for a save: "Edited summary and 2 lines, removed 1 line"
 export function changes(before, after) {
   const old = new Map(before.sections.flatMap((section) => section.blocks).map((block) => [block.id, block]))
   const now = after.sections.flatMap((section) => section.blocks)

@@ -191,7 +191,7 @@ function Overview({ library, editing, onEdit }) {
         <Label as="h2">Master · v{master.version}</Label>
         <p className="mt-2 text-heading leading-tight font-black tracking-[-0.03em]">{!master.gate.passed ? issues(master.gate) : master.gate.suggestions.length ? `${master.gate.suggestions.length} ${master.gate.suggestions.length === 1 ? 'suggestion' : 'suggestions'}` : 'Passes every check ✓'}</p>
         <p className="mt-1 text-[#c8c8c2]">
-          Published {short(master.created)} · {pages(master.pages)}
+          Saved {short(master.created)} · {pages(master.pages)}
         </p>
         <div className="mt-auto flex flex-wrap gap-2 pt-4">
           <Button onClick={() => onEdit('master')} aria-pressed={editing === 'master'}>
@@ -313,7 +313,7 @@ export default function Resume() {
         <h1 className="text-[26px] leading-tight font-black tracking-[-0.03em]">
           Résumé
           <Info label="the master and targets">
-            Every target is built from the master résumé. Publishing the master rebuilds them; lines you edited on a target stay, and one you changed in both is flagged for
+            Every target is built from the master résumé. Saving the master rebuilds them; lines you edited on a target stay, and one you changed in both is flagged for
             you to choose.
           </Info>
         </h1>

@@ -20,16 +20,16 @@ export default function Copy({ id, kit, company, onSaved, start = false }) {
       <p className="min-w-0 flex-1 basis-48 text-[12.5px] text-muted">
         {number ? (
           <>
-            <b className="font-semibold text-ink">Your edited copy, v{number}.</b> Download and “I applied” use it.
+            <b className="font-semibold text-ink">Your edited copy, v{number}.</b> It is what you download and record as sent.
             {conflicts > 0 && <span className="font-medium text-amber-800"> The master changed {conflicts === 1 ? 'a line' : `${conflicts} lines`} you edited.</span>}
           </>
         ) : (
           'Reword, reorder or drop lines for this role only. The target stays as it is.'
         )}
       </p>
-      {unpublished && <p role="alert" className="basis-full text-[12.5px] font-medium text-amber-900">Your latest edits aren’t published, so this résumé is without them.</p>}
+      {unpublished && <p role="alert" className="basis-full text-[12.5px] font-medium text-amber-900">Your latest edits aren’t saved, so this résumé is without them.</p>}
       <button onClick={() => setOpen(true)} className={`${quiet} bg-white px-3 py-1.5 text-[12px] shadow-card`}>
-        {unpublished ? 'Review and publish' : number ? 'Edit copy' : 'Edit for this role'}
+        {unpublished ? 'Review and save' : number ? 'Edit copy' : 'Edit for this role'}
       </button>
       {open && (
         <Modal

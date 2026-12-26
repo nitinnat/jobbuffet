@@ -93,7 +93,7 @@ export default function Connections({ job, dark, place = 'left-0' }) {
               ))}
             </ul>
             <p className="mt-1 flex items-center justify-between gap-3 border-t border-line pt-2.5 text-[11.5px] text-muted">
-              {found.people[0]?.intro ? 'Draft intro copies a message to your clipboard. Nothing is sent.' : 'Publish a master résumé to draft intros.'}
+              {found.people[0]?.intro ? 'Draft intro copies a message to your clipboard. Nothing is sent.' : 'Add your résumé to draft intros.'}
               <a href={`#role/${encodeURIComponent(job.id)}?tab=who`} className="flex-none font-medium text-ink underline decoration-pill underline-offset-2 hover:decoration-ink">
                 Who to ask
               </a>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Info from './Info'
 import { undoWindow, useVerdicts } from './actions'
 import { post, useResource, useSponsored } from './api'
@@ -131,16 +131,10 @@ function Who({ job, onChange }) {
   const overview = useResource('/people')
   return (
     <div className="flex flex-col gap-3">
-      <Tile className="flex flex-col gap-3">
+      <Tile className="hidden flex-col gap-3 has-[p:not(:empty)]:flex">
         <p className="relative flex flex-wrap items-center gap-x-4 gap-y-2">
           {warm(job.referral) && <ReferralChip referral={job.referral} />}
           <Connections job={job} />
-          {job.referral?.search && (
-            <a href={job.referral.search} target="_blank" rel="noopener" className={link}>
-              Search LinkedIn
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          )}
         </p>
         {overview.data && <Summary overview={overview.data} />}
       </Tile>
@@ -239,12 +233,12 @@ function Applied({ id, uploaded, downloaded, fromForm, onRecord, onCancel }) {
   )
 }
 
-function Side({ job, people, vetted }) {
+function Side({ job, people, vetted, className }) {
   const sponsored = useSponsored()
   const found = people?.people ?? []
   const key = job.referral?.key ?? job.company
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+    <div className={`grid grid-cols-2 gap-3 lg:grid-cols-1 ${className}`}>
       <Tile tone="progress">
         <Label>Match</Label>
         <BigNumber value={job.score ?? '–'} className="mt-2" />
@@ -311,9 +305,12 @@ export default function Role({ id, onClose, onApply, recording = false }) {
     return () => removeEventListener('hashchange', sync)
   }, [])
   useEffect(() => void (role.data && (document.title = `${role.data.title} · ${role.data.company} · Jobbuffet`)), [role.data])
+  const tabs = useRef(null)
   const pick = (name) => {
     history.replaceState(history.state, '', `#role/${encodeURIComponent(id)}${name === 'overview' ? '' : '?tab=' + name}`)
     setSection(name)
+    // on a phone the role's heading fills the screen, so the tabs come to the top with what they open under them
+    if (!wide) tabs.current.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
   const lead = leads.data?.find((row) => row.id === id)
   // a role in Applications that isn't in the feed, because its posting left or it was added by hand, opens from its lead
@@ -362,12 +359,14 @@ export default function Role({ id, onClose, onApply, recording = false }) {
               <Close onClick={onClose} />
             </span>
           </div>
-          <Segmented
-            label="Sections"
-            value={section}
-            onChange={pick}
-            options={Object.entries(sections).map(([value, label]) => ({ value, label: value === 'who' && count ? `${label} · ${count}` : label }))}
-          />
+          <div ref={tabs} className="scroll-mt-3">
+            <Segmented
+              label="Sections"
+              value={section}
+              onChange={pick}
+              options={Object.entries(sections).map(([value, label]) => ({ value, label: value === 'who' && count ? `${label} · ${count}` : label }))}
+            />
+          </div>
           {applying && (leads.data || leads.error) ? (
             <Applied
               id={id}
@@ -426,7 +425,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
             </div>
           )}
         </Tile>
-        <Side job={job} people={people.data} vetted={vetted} />
+        <Side job={job} people={people.data} vetted={vetted} className={section === 'overview' ? '' : 'max-lg:hidden'} />
       </div>
       <Suspense fallback={loading}>
         {section === 'overview' && <Overview job={job} />}

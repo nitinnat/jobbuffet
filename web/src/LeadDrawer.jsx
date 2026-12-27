@@ -298,7 +298,7 @@ function Sent({ record, at }) {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
           <p className="mt-0.5 text-[12px] text-muted">
-            {record.targetName} · {record.length && `${record.length === 'short' ? 'One page' : 'With projects'} · `}master v{record.version}
+            {record.targetName} · {record.length && `${record.length === 'long' ? 'With projects' : record.pages > 1 ? 'Two pages' : 'One page'} · `}master v{record.version}
             {at && ` · sent ${short(at)}`}
           </p>
         </div>

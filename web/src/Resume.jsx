@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Info from './Info'
 import { get, useProfile, useResource } from './api'
+import LeftOut from './LeftOut'
 import Modal, { Close } from './Modal'
 import { short } from './stages'
 import Tailor from './Tailor'
@@ -93,7 +94,7 @@ export function Violations({ item, onOpen }) {
   )
 }
 
-function Item({ item, marked, onPreview, onEdit }) {
+function Item({ item, marked, onPreview, onEdit, onPut }) {
   const { images: found, failed } = usePages(item, 'one-page')
   return (
     <Tile id={`resume-${item.key}`} className={`flex flex-col ${marked ? 'outline-2 outline-offset-2 outline-ink' : ''}`}>
@@ -141,10 +142,11 @@ function Item({ item, marked, onPreview, onEdit }) {
         </p>
       )}
       {!item.gate.passed && <Violations item={item} />}
+      <LeftOut className="mt-3" lines={item.left} copy={{ target: item.key }} base={item.edits?.number} onSaved={onPut} />
       <div className="mt-auto pt-4 max-sm:pt-3">
         <div className="flex flex-wrap items-center gap-2 border-t border-tile-line pt-3.5 max-sm:pt-3">
           <span className="mr-auto text-[12px] text-muted tabular-nums">
-            {item.pages ? `${pages(item.pages)}${projects(item) ? ` · ${item.longPages} with projects` : ''}` : 'Not rendered'}
+            {[item.pages ? `${pages(item.pages)}${projects(item) ? ` · ${item.longPages} with projects` : ''}` : 'Not rendered', { text: 'same text as the master', lines: 'the master’s lines, reordered' }[item.same]].filter(Boolean).join(' · ')}
           </span>
           <Button variant="quiet" onClick={onPreview} className="sm:hidden">
             Preview
@@ -158,7 +160,7 @@ function Item({ item, marked, onPreview, onEdit }) {
             <Label as="span" className="mr-auto">
               Download
             </Label>
-            {lengths(item).map(([length, label]) => (
+            {(item.longPages ? lengths(item) : [['one-page', 'PDF']]).map(([length, label]) => (
               <a key={length} href={source(item, length)} download aria-label={`Download ${item.name}, ${label.toLowerCase()}`} className={button('quiet')}>
                 {label}
               </a>
@@ -228,6 +230,7 @@ function Overview({ library, editing, onEdit }) {
               {!item.gate.passed && <Chip tone="decide">{issues(item.gate)}</Chip>}
               {item.edits?.number > 0 && <Chip tone={tone === 'people' ? 'inverse' : 'neutral'}>Edited v{item.edits.number}</Chip>}
               {item.edits?.conflicts > 0 && <Chip tone="decide">{item.edits.conflicts} to review</Chip>}
+              {item.left?.length > 0 && <Chip tone="decide">{item.left.length} left out</Chip>}
             </span>
           </Tile>
         )
@@ -376,7 +379,7 @@ export default function Resume() {
                 </Tile>
               ))
             : targets.map((item) => (
-                <Item key={item.key} item={item} marked={item.key === marked} onPreview={() => setPreview(item)} onEdit={() => edit(item.key)} />
+                <Item key={item.key} item={item} marked={item.key === marked} onPreview={() => setPreview(item)} onEdit={() => edit(item.key)} onPut={changed} />
               ))}
         </div>
       )}

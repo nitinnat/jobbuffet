@@ -6,6 +6,7 @@ import Copy from './editor/Copy'
 import Unpublished from './editor/Unpublished'
 import { useUnpublished } from './editor/unpublished'
 import { post, useResource } from './api'
+import LeftOut from './LeftOut'
 import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
 import { useLatest } from './Saved'
@@ -200,7 +201,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
   }
 
   const panel = (
-    <div className={inline ? 'flex flex-col overflow-hidden rounded-tile bg-white ring-1 ring-tile-line ring-inset' : 'flex h-dvh flex-col overflow-hidden bg-white sm:h-[calc(100dvh-2rem)] sm:max-h-[900px] sm:rounded-[24px] sm:shadow-deck'}>
+    <div className={inline ? 'flex flex-col overflow-clip rounded-tile bg-white ring-1 ring-tile-line ring-inset' : 'flex h-dvh flex-col overflow-hidden bg-white sm:h-[calc(100dvh-2rem)] sm:max-h-[900px] sm:rounded-[24px] sm:shadow-deck'}>
       {!inline && (
         <header className="flex items-center gap-3.5 border-b border-line px-4 py-3.5 sm:px-6 sm:py-4">
           {job ? <Initial name={job.company} size={40} radius={12} /> : !error && <div className="skeleton size-10 flex-none rounded-xl" />}
@@ -254,8 +255,18 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
                   {loading
                     ? 'Tailoring…'
                     : `${kit.edits.number ? `Your copy for this role (v${kit.edits.number}) of the ${kit.targetName} target` : `${kit.targetName} target`}, from master v${kit.version} · ${kit.pages.length} ${kit.pages.length === 1 ? 'page' : 'pages'}`}
+                  {!loading && kit.left?.length > 0 && (
+                    <>
+                      {' · '}
+                      <button type="button" onClick={() => document.getElementById('left-out').scrollIntoView({ behavior: 'smooth', block: 'center' })} className="font-semibold text-amber-800 underline underline-offset-2">
+                        {kit.left.length} left out
+                      </button>
+                    </>
+                  )}
                 </p>
-                <Segmented label="Length" value={length} options={lengths(kit ? kit.pages.length - (kit.length === 'long' ? 1 : 0) : 1)} onChange={(length) => setChoice({ target, length })} />
+                {kit?.projects && (
+                  <Segmented label="Length" value={length} options={lengths(kit.pages.length - (kit.length === 'long' ? 1 : 0), true)} onChange={(length) => setChoice({ target, length })} />
+                )}
               </div>
               <div className={`relative flex flex-col gap-4 ${open ? '' : 'max-lg:max-h-[300px] max-lg:overflow-hidden'}`}>
                 <Pages images={kit?.pages} label="Tailored résumé" stale={loading} />
@@ -329,6 +340,16 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
                     {kit.edits.number > 0 && <p className="mt-2">A line you changed only for this role is fixed with “Edit copy” below.</p>}
                   </div>
                 ))}
+              {kit && (
+                <LeftOut
+                  id="left-out"
+                  className="mt-3"
+                  lines={kit.left}
+                  copy={{ target: kit.target, posting: id }}
+                  base={kit.edits.number}
+                  onSaved={(entry) => (setEdited(entry.coverage), setAttempt((count) => count + 1))}
+                />
+              )}
               {kit && <Copy id={id} kit={kit} start={editing} company={job.company} onSaved={(coverage) => (setEdited(coverage), setAttempt((count) => count + 1))} />}
             </section>
 
@@ -346,7 +367,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
         </div>
       )}
 
-      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${error || missing || (inline && !file && !applied) ? 'hidden' : 'flex'}`}>
+      <footer className={`flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 max-sm:text-[13px] sm:px-6 sm:py-3.5 ${inline ? 'sticky z-10 bg-white max-sm:bottom-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] max-sm:pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:bottom-0' : ''} ${error || missing || (inline && !file && !applied) ? 'hidden' : 'flex'}`}>
         {file && (
           <a
             href={file}
@@ -357,7 +378,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
             }}
             className={`${primary} flex-1 text-center whitespace-nowrap max-sm:px-3 sm:flex-none`}
           >
-            <span className="max-sm:sr-only">Download </span>PDF
+            <span className={inline ? '' : 'max-sm:sr-only'}>Download </span>PDF
           </a>
         )}
         {json && (

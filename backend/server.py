@@ -291,7 +291,7 @@ lengths = (('one-page', 'short'), ('with-projects', 'long'))
 port = os.environ.get('PORT') or '8741'
 hosts = os.environ.get('ALLOWED_HOSTS', f'localhost:{port},127.0.0.1:{port},dashboard:8000').split(',')
 no_master = dict(error='no_master', reason='There is no résumé yet. Add one on the Résumé tab.')
-demo_reads = ('/kit', '/document/draft', '/document/copy/draft', '/document/fit', '/studio/layout', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
+demo_reads = ('/kit', '/answers', '/document/draft', '/document/copy/draft', '/document/fit', '/studio/layout', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
 web = Path(os.environ.get('WEB_ROOT','/srv/web'))
 web_files = {'/'+path.relative_to(web).as_posix(): path for path in web.rglob('*') if path.is_file()}
 web_files['/'] = web/'index.html'
@@ -421,7 +421,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 return self.send_json(resume.page_images(pdf))
             self.send_response(200)
             self.send_header('Content-Type','application/pdf')
-            self.send_header('Content-Disposition',inline(user.file_stem(target, {v: k for k, v in lengths}[length])+'.pdf'))
+            self.send_header('Content-Disposition',inline(kit.target_file(target,info['length'],pdf)))
             self.send_header('Cache-Control','no-store')
             self.end_headers()
             self.wfile.write(pdf)
@@ -447,7 +447,7 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.allowed() and self.path == '/resume.json':
             return self.send_resume(resume.read(resume.latest())['document'], user.file_stem('Resume')) if resume.versions() else self.send_error(404)
         if self.allowed() and self.path == '/resume/library':
-            counts = Counter(kit.target_for(job['title'].lower())[0] for job in scored.current()['queue'])
+            counts = Counter(kit.target_for(job['title'].lower(), job.get('description') or '')[0] for job in scored.current()['queue'])
             return self.send_json([item if item['key'] == 'master' else dict(item, roles=counts[item['key']]) for item in library()])
         if self.allowed() and self.path == '/health':
             return self.send_json(dict(ok=True, started=started, code=loaded_code, stale=code_hash()!=loaded_code,
@@ -556,7 +556,7 @@ class Dashboard(BaseHTTPRequestHandler):
     def do_POST(self):
         if demo.active() and self.path not in demo_reads:
             self.close_connection = True
-            return self.send_json(dict(error='demo', reason='Demo data is read-only.'), 403)
+            return self.send_json(dict(error='demo', reason='Demo data is read-only.', violations=['Demo data is read-only, so nothing was saved.']), 403)
         if self.path in capture.boxes and self.allowed():
             try:
                 status, location = capture.receive(self.headers, lambda: self.raw(capture.config['body']), box=self.path)
@@ -653,7 +653,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 pdf,info=kit.tailor({**found,**job} if found else job)
                 info['chosen']=bool(job.get('target'))
                 if shown:
-                    application.showed(job['id'],job.get('target'),info['length'],application.held(info['document']) if info['gate']['passed'] else None)
+                    application.showed(job['id'],job.get('target'),job.get('length') or 'short',application.held(info['document']) if info['gate']['passed'] else None)
                 info['json']=resume_json.write(info.pop('document'))
                 if found:
                     info['job']=found

@@ -4,7 +4,7 @@ import { post, useResource, useSponsored } from '../api'
 import Confirm from '../Confirm'
 import { moment, upcoming } from '../Interviews'
 import { Notice, input, quiet } from '../Modal'
-import { outcomes, rounds, tiers } from '../stages'
+import { dayOf, outcomes, rounds, short, tiers } from '../stages'
 import { Card, Failure } from '../ui'
 import { useDraft } from '../useUnsaved'
 import { Empty, heading, href, lead, link, pill, poll, settings } from './shared'
@@ -183,6 +183,10 @@ function Notes({ title, note, draftKey, text, onSave }) {
 function Rounds({ lead }) {
   const next = upcoming([lead])[0]?.round
   const interviews = lead.interviews ?? []
+  // an interview recorded in the timeline by hand; a logged round leaves an entry of its own there
+  const recorded = (lead.events ?? []).filter(
+    (event) => event.type === 'interview' && event.at && !event.request?.startsWith('round-') && !interviews.some((round) => round.at.slice(0, 10) === dayOf(event.at)),
+  )
   return (
     <Card>
       <h3 className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px] font-semibold">
@@ -191,7 +195,7 @@ function Rounds({ lead }) {
           {interviews.length ? 'Edit in Applications' : 'Log a round in Applications'}
         </a>
       </h3>
-      {interviews.length ? (
+      {interviews.length + recorded.length > 0 ? (
         <ol className="mt-3 flex flex-col gap-2.5">
           {interviews.map((round) => (
             <li key={round.id} className={`rounded-xl px-3.5 py-2.5 ${round === next ? 'bg-ink text-white' : 'bg-page'}`}>
@@ -207,6 +211,15 @@ function Rounds({ lead }) {
                 {round.interviewers.length > 0 && ` · ${round.interviewers.join(', ')}`}
               </p>
               {round.notes && <p className="mt-1 text-[12.5px] break-words whitespace-pre-wrap">{round.notes}</p>}
+            </li>
+          ))}
+          {recorded.map((event, index) => (
+            <li key={index} className="rounded-xl bg-page px-3.5 py-2.5">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <b className="font-semibold">Interview</b>
+                <span className="text-[12px] text-muted">{short(event.at)}</span>
+              </p>
+              {event.note && <p className="mt-1 text-[12.5px] break-words whitespace-pre-wrap">{event.note}</p>}
             </li>
           ))}
         </ol>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
 import { get, importNetwork, post, useResource } from './api'
 import { connections } from './Known'
+import ConfirmAction from './Confirm'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { Avatar, Drafts, statuses } from './Referrals'
 import { poll } from './prep/shared'
@@ -216,9 +217,40 @@ function Status({ person, onChange }) {
   )
 }
 
-function Person({ role, person, step, open, onToggle, onOutcome }) {
+function PersonForm({ person, onSave, onCancel }) {
+  return (
+    <form
+      className="mt-3 grid animate-rise gap-2 rounded-xl bg-page p-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const fields = Object.fromEntries([...new FormData(event.target)].map(([name, value]) => [name, value.trim()]))
+        onSave({ action: 'edit', ...fields }).then((ok) => ok && onCancel())
+      }}
+    >
+      {[
+        ['name', 'Name', { required: true, maxLength: 120 }],
+        ['headline', 'Headline', { maxLength: 200, placeholder: 'Their job, such as Staff Engineer, Search' }],
+        ['url', 'LinkedIn profile', { type: 'url', placeholder: 'https://www.linkedin.com/in/…', pattern: person.url && !/linkedin\.com\/in\//.test(person.url) ? undefined : 'https?://([a-z]+\\.)?linkedin\\.com/in/[^\\/?#]+.*', title: 'A linkedin.com/in/ link' }],
+      ].map(([name, label, props]) => (
+        <label key={name} className="text-[11.5px] text-muted">
+          {label}
+          <input name={name} defaultValue={person[name]} autoFocus={name === 'name'} className={`mt-1 ${input} bg-white`} {...props} />
+        </label>
+      ))}
+      <div className="mt-1 flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className={`${quiet} bg-white`}>
+          Cancel
+        </button>
+        <button className={primary}>Save</button>
+      </div>
+    </form>
+  )
+}
+
+function Person({ role, person, step, open, onToggle, onOutcome, onPerson }) {
   const { outcome } = person
   const [drafting, setDrafting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const asked = outcome.status === 'asked' && outcome.on
   const nudges = outcome.followed?.length ?? 0
   return (
@@ -287,6 +319,12 @@ function Person({ role, person, step, open, onToggle, onOutcome }) {
                 Mark asked<span className="sr-only"> {person.name}</span>
               </button>
             )}
+            <button aria-expanded={editing} onClick={() => setEditing(!editing)} className="font-medium text-muted hover:text-ink">
+              Edit<span className="sr-only"> {person.name}</span>
+            </button>
+            <ConfirmAction question={`Remove from ${role.company}?`} action="Remove" label={`Remove ${person.name}`} onConfirm={() => onPerson({ action: 'remove' })}>
+              Remove
+            </ConfirmAction>
             {asked && !outcome.inherited && (
               <span className="ml-auto flex flex-wrap items-center justify-end gap-2 text-muted">
                 Asked {short(outcome.on)}
@@ -301,6 +339,7 @@ function Person({ role, person, step, open, onToggle, onOutcome }) {
           </div>
         </div>
       </div>
+      {editing && <PersonForm person={person} onSave={onPerson} onCancel={() => setEditing(false)} />}
       {drafting && (
         <Drafts
           company={{ key: role.company_key }}
@@ -313,7 +352,7 @@ function Person({ role, person, step, open, onToggle, onOutcome }) {
   )
 }
 
-function Plan({ role, onOutcome }) {
+function Plan({ role, onOutcome, onPerson }) {
   const [open, setOpen] = useState(null)
   const byId = Object.fromEntries(role.people.map((person) => [person.id, person]))
   const steps = role.plan.steps
@@ -328,6 +367,7 @@ function Plan({ role, onOutcome }) {
       open={open === person.id}
       onToggle={() => setOpen(open === person.id ? null : person.id)}
       onOutcome={(change) => onOutcome(person, change)}
+      onPerson={(change) => onPerson(person, change)}
     />
   )
   return (
@@ -686,7 +726,7 @@ export function WhoToAsk({ id, onChange }) {
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           {data.nearby.length > 0 && <Nearby role={data} onAdd={add} />}
-          <Plan role={data} onOutcome={(person, change) => save(`/people/outcome/${encodeURIComponent(id)}`, { contact: person.id, ...change })} />
+          <Plan role={data} onOutcome={(person, change) => save(`/people/outcome/${encodeURIComponent(id)}`, { contact: person.id, ...change })} onPerson={(person, change) => save(`/people/person/${encodeURIComponent(id)}`, { contact: person.id, ...change })} />
         </div>
         <div className="flex flex-col gap-4">
           <Searches role={data} />

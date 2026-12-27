@@ -186,16 +186,20 @@ def place(doc, at):
     return f'{title}, {"bullet" if blocks[b].get("bullet") else "row"} {b - head}{under}'
 
 
+def around(line, claim):
+    """A claim with the words around it."""
+    start = line.rfind(' ', 0, next((i for i in (line.find(claim), line.find(claim.rstrip('%KMBkmbx'))) if i >= 0), 0)) + 1
+    before, after = line[:start].split(), line[start:].split()
+    return ' '.join(['…'] * (len(before) > 4) + before[-4:] + after[:5] + ['…'] * (len(after) > 5))
+
+
 def facts(doc, sources):
     """Each line's claims that are not in the master's lines (sources), with where it is and the words around it."""
     found = []
     for at, text, _ in lines(doc):
         line = plain(text)
         for claim in unclaimed([text], sources):
-            start = line.rfind(' ', 0, next((i for i in (line.find(claim), line.find(claim.rstrip('%KMBkmbx'))) if i >= 0), 0)) + 1
-            before, after = line[:start].split(), line[start:].split()
-            quote = ' '.join(['…'] * (len(before) > 4) + before[-4:] + after[:5] + ['…'] * (len(after) > 5))
-            found.append(dict(at=at, text=f'"{claim}" is not in the master résumé', where=place(doc, at), quote=quote))
+            found.append(dict(at=at, text=f'"{claim}" is not in the master résumé', where=place(doc, at), quote=around(line, claim)))
     return found
 
 

@@ -10,6 +10,8 @@ import pypdfium2 as pdfium
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.utils import simpleSplit
 
+import claims
+import db
 import eligibility
 import importer
 import layers
@@ -256,7 +258,8 @@ def coverage(text, doc, cut=False):
     if not text:
         return dict(source='absent', cut=False, items=[])
     rows, source = requirements(text)
-    lines = [(doc['headline'], 'other'), (doc['summary'], 'other')] + [
+    # the headline says what the person calls themselves, not what they did
+    lines = [(doc['summary'], 'other')] + [
         (block['text'], dict(EXPERIENCE='experience').get(section['title'], 'skills' if 'SKILLS' in section['title'] else 'other'))
         for section in doc['sections'] for block in section['blocks']]
     lines = [(quality.plain(line), quality.plain(line).lower(), place) for line, place in lines]
@@ -326,6 +329,17 @@ def pages(pdf):
         return len(file)
 
 
+def chosen(profile):
+    """A target's projects that portfolio.json holds."""
+    return [key for key in profile['projects'] if key in portfolio]
+
+
+def same(master, doc):
+    """How a target stands to the master: the same text, the same lines in another order, or None."""
+    before, after = quality.strings(master), quality.strings(doc)
+    return 'text' if before == after else 'lines' if sorted(map(quality.bag, before)) == sorted(map(quality.bag, after)) else None
+
+
 def library():
     latest = resume.latest()
     entry = resume.read(latest)
@@ -335,9 +349,11 @@ def library():
         suggestions = []
         item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], []
         for length, field in (('short', 'pages'), ('long', 'longPages')):
+            if length == 'long' and not chosen(profile):
+                continue
             try:
                 pdf, info = tailor(dict(title=profile['name'], target=key, length=length), latest)
-                item[field], item['edits'] = pages(pdf), info['edits']
+                item |= {field: pages(pdf), 'edits': info['edits'], 'left': info['left'], 'same': same(entry['document'], info['document'])} if length == 'short' else {field: pages(pdf)}
                 found += info['gate']['violations']
                 lines, suggestions = info['gate']['lines'], info['gate']['suggestions']
             except ValueError as error:
@@ -356,8 +372,11 @@ def impact(version):
     return found
 
 
-# a tailored résumé shows at most this many bullets under one role, besides its core ones
+# when a page cannot hold every bullet, each role gets this many first, besides its core ones, and the rest go where there is room
 most = 4
+# how a tailored résumé picks its bullets. Rule 1 stopped at `most` even with room left. What was sent under it is made the same way
+# again, until that role's own copy is edited
+rule = 2
 
 
 def core(block):
@@ -379,12 +398,57 @@ def file_name(*parts):
     return '-'.join(filter(None, (plain(part).strip('-') for part in parts)))[:120].rstrip('-') + '.pdf'
 
 
-def target_for(title):
-    """The first target, in the order of resume-targets.json, that lists one of the title's role families (score.family);
-    a title with none of them goes to the first target."""
-    labels = score.family(title)
-    return next(((key, label + ' role') for key, target in profiles.items() for label in labels if label in target.get('families', ())),
-                (next(iter(profiles), None), 'No role family in the title'))
+def target_file(target, length, pdf):
+    return user.file_stem(target, 'with-projects' if length == 'long' else resume.counts[pages(pdf)].replace(' ', '-')) + '.pdf'
+
+
+def target_for(title, posting=''):
+    """The first target, in the order of resume-targets.json, that lists one of the title's role families (score.family). A family
+    that takes in every software engineer says little, so it counts after the others, and then the posting's own words may name
+    another target. A title with no family goes by those words too, else to the first target."""
+    named = score.families()
+    # the families are written "full-?stack": a space there is the same word
+    labels = score.family(re.sub(r'\b(full|front|back) (stack|end)\b', r'\1-\2', title), named)
+    broad = [label for label in labels if score.found(named[label][1], 'software engineer')]
+    listed = lambda among: next(((key, label + ' role') for key, target in profiles.items() for label in among if label in target.get('families', ())), None)
+    if found := listed([label for label in labels if label not in broad]):
+        return found
+    found = listed(broad) or (next(iter(profiles), None), 'No role family in the title')
+    said = terms(posting) - {'end', 'call'}
+    shared = {key: [word for word in dict.fromkeys(re.findall(r'[a-z0-9+#]{3,}', target.get('focus', '').lower())) if word in said] for key, target in profiles.items()}
+    best = max(shared, key=lambda key: len(shared[key]), default=None)
+    return (best, 'Posting says ' + ', '.join(shared[best][:3])) if best and len(shared[best]) >= len(shared[found[0]]) + 2 else found
+
+
+def sent(job):
+    """The record of the résumé last sent with a role, or None."""
+    return next(iter(db.rows('lead_resumes', 'WHERE _lead = ? ORDER BY _order DESC LIMIT 1', job['id'])), None) if job.get('id') else None
+
+
+def suggested(job):
+    """The target for a role nobody picked one for, and why: the one its own copy was made for, the one it was sent, or the one
+    its title and posting name."""
+    if not job.get('id'):
+        return target_for(job['title'].lower(), job.get('description') or '')
+    if (own := layers.latest(layers.folder(posting=job['id']))) and own['target'] in profiles:
+        return own['target'], 'Your edited copy'
+    if (record := sent(job)) and record.get('target') in profiles:
+        return record['target'], 'Sent with your application'
+    return target_for(job['title'].lower(), job.get('description') or '')
+
+
+def earlier(job):
+    """Whether a role's résumé was sent under the first rule and not edited since."""
+    record, own = sent(job), job.get('id') and layers.latest(layers.folder(posting=job['id']))
+    return bool(record) and record.get('rule', 1) < rule and not (own and own.get('rule'))
+
+
+def keyed(doc):
+    """The document with each line named by its place in it."""
+    for section in doc['sections']:
+        for b, block in enumerate(section['blocks']):
+            block['key'] = f"{section['title']}.{b}"
+    return doc
 
 
 def compose(job, version=None, edited=None, layer=None):
@@ -392,16 +456,12 @@ def compose(job, version=None, edited=None, layer=None):
     reports with it. Every line carries the key of its place in the master, which the edits refer to."""
     latest = version if version is not None else resume.latest()
     doc = resume.read(latest)['document']
-    for section in doc['sections']:
-        for b, block in enumerate(section['blocks']):
-            block['key'] = f"{section['title']}.{b}"
+    keyed(doc)
     title = job['title'].lower()
     text = title+' '+(job.get('description') or job.get('notes') or '').lower()
     ic = bool(re.search(r'individual contributor (?:role|position)|no direct reports|this is an? (?:senior )?ic role',text))
     manager = bool(re.search(r'you (?:will|would) manage (?:a |the )?team|manage a team of|direct reports|people manager',text))
-    own = job.get('id') and layers.latest(layers.folder(posting=job['id']))
-    target, reason = ((job['target'], 'Chosen in the request') if job.get('target') else
-                      (own['target'], 'Your edited copy') if own else target_for(title))
+    target, reason = (job['target'], 'Chosen in the request') if job.get('target') else suggested(job)
     profile = profiles[target]
     focus = terms(title+' '+profile['focus'])
     words = terms(text)
@@ -415,24 +475,36 @@ def compose(job, version=None, edited=None, layer=None):
     experience = sections.get('EXPERIENCE', [])
     master = list(experience)
     rank = lambda block:score(block['text'])
-    optional = sorted((b for b in master if b.get('bullet') and not core(b)),key=rank,reverse=True)
+    stack = layers.stack(target, job.get('id'), layer, latest)
+    first = earlier(job)
+    held, cut = (set(), set()) if first else layers.settled(stack, 'EXPERIENCE', master, lambda number: keyed(resume.read(number)['document']))
+    optional = sorted((b for b in master if b.get('bullet') and not core(b) and b['key'] not in held | cut),key=rank,reverse=True)
 
-    def arrange(dropped):
+    def arrange(dropped, capped=False):
         blocks = []
         for bullet,group in groupby(master,key=lambda b:bool(b.get('bullet'))):
-            group = [b for b in group if b not in dropped]
+            group = [b for b in group if b['key'] not in dropped]
             if bullet:
                 group = group[:1]+sorted(group[1:],key=rank,reverse=True)
-                kept = {id(b) for b in sorted(group,key=lambda b:(b is group[0],core(b),rank(b)),reverse=True)[:most] + [b for b in group if core(b)]}
-                group = [b for b in group if id(b) in kept]
+                if capped:
+                    kept = {id(b) for b in sorted(group,key=lambda b:(b is group[0],core(b),rank(b)),reverse=True)[:most] + [b for b in group if core(b) or b['key'] in held]}
+                    group = [b for b in group if id(b) in kept]
             blocks += group
         return blocks
 
     def fits():
         try:
-            return resume.draw(doc)[1] >= 0
+            return resume.draw(doc if first else layers.stacked(doc, stack))[1] >= 0
         except ValueError:
             return False
+
+    def fill(dropped, capped=False):
+        for block in optional:
+            if block['key'] in dropped:
+                experience[:] = arrange(dropped-{block['key']}, capped)
+                if fits():
+                    dropped.remove(block['key'])
+        experience[:] = arrange(dropped, capped)
 
     rows = sections.get('TECHNICAL SKILLS', [])
     stood = shelves.places(rows,catalogued)
@@ -447,31 +519,45 @@ def compose(job, version=None, edited=None, layer=None):
     doc['summary'] = profile.get('summary',doc['summary'])
 
     # a target names its projects from portfolio.json; a user with none gets no project section
-    selected = [key for key in profile['projects'] if key in portfolio]
+    selected = chosen(profile)
     if selected and (job.get('description') or job.get('notes')):
         selected = sorted(selected,key=lambda key:score(portfolio[key]['brief'])+
                           (3 if key==selected[0] else 0),reverse=True)
     project = selected and portfolio[selected[0]]
     featured = project and dict(title='SELECTED PROJECT',blocks=[dict(paragraph(f"<b>{project['name']}:</b> {project['brief']}"),key='SELECTED PROJECT.0')])
     index = next((i for i,s in enumerate(doc['sections']) if s['title']=='TECHNICAL SKILLS'), len(doc['sections']))
-    dropped = list(optional)
-    experience[:] = arrange(dropped)
     if featured:
         doc['sections'].insert(index,featured)
-    if featured and not fits():
-        doc['sections'].remove(featured)
-
-    for block in optional:
-        dropped.remove(block)
-        experience[:] = arrange(dropped)
-        if not fits():
-            dropped.append(block)
-    experience[:] = arrange(dropped)
-    # a master set tight can overflow by the lines a target's own headline and summary add; only then is it set tighter
-    if 'layout' in doc and not fits():
-        doc = resume.tightened(doc)
-    doc, edits = layers.over(doc, target, job.get('id'), edited, layer)
+    experience[:] = arrange(cut)
+    whole = not first and fits()
+    if not whole and not first and 'layout' in doc:
+        # a layout the person chose is set tighter before a line goes
+        loose, doc = doc, resume.laid(doc, tight=resume.layout(resume.tightened(layers.stacked(doc, stack)))['tight'])
+        whole = fits()
+        doc = doc if whole else loose
+    if not whole:
+        dropped = cut | {b['key'] for b in optional}
+        experience[:] = arrange(dropped, capped=True)
+        if featured and not fits():
+            doc['sections'].remove(featured)
+        fill(dropped, capped=True)
+        if not first:
+            fill({b['key'] for b in master}-{b['key'] for b in experience})
+        if 'layout' in doc and not fits():
+            doc = resume.tightened(doc)
+    kept = {b['key'] for b in experience}
+    left = [b for b in master if b['key'] not in kept]
+    if edited is not None:
+        layer = layers.diff(layers.stacked(doc, stack[:-1]), edited, left)
+        stack[-1]['layer'] = layer
+        # a line put back is generated again, so it follows the master like the others
+        if back := layers.settled([dict(layer=layer)], 'EXPERIENCE', left)[0]:
+            experience[:] = arrange({b['key'] for b in left}-back)
+    doc, edits = layers.over(doc, stack)
     experience = next((s['blocks'] for s in doc['sections'] if s['title']=='EXPERIENCE'), [])
+    shown = {name for b in experience for name in (b.get('key'), quality.plain(b['text']))}
+    head = lambda block: next((b for b in reversed(master[:master.index(block)]) if not b.get('bullet')), dict(key=None, text=''))
+    left = [dict(key=b['key'], text=quality.plain(b['text']), source=b['text'], head=head(b)['key'], under=quality.plain(head(b)['text'])) for b in left if not shown & {b['key'], quality.plain(b['text'])}]
     stories = sorted((quality.plain(b['text']) for b in experience if b.get('bullet')),key=score,reverse=True)
     matches,targets={},{}
     for area,topics in catalog.items():
@@ -484,10 +570,10 @@ def compose(job, version=None, edited=None, layer=None):
     if manager and not ic:
         question='How would you set engineering priorities, coach the team and decide what work to own personally?'
     scope = 'Individual contributor' if ic else 'People management indicated' if manager else 'Team scope unconfirmed'
-    return doc, dict(selected=selected, skills=written, moved=moved, master=sources, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
+    return doc, dict(left=left, selected=selected, skills=written, moved=moved, master=sources, sources=sources+([featured['blocks'][0]['text']] if featured else []), edits=edits,
                      project=project['name'] if featured and any(s['title']==featured['title'] for s in doc['sections']) else None,
                      info=dict(target=target,targetName=profile['name'],targetReason=reason,scope=scope,version=latest,
-                               matches=matches,targets=targets,stories=stories[:2],question=question,
+                               matches=matches,targets=targets,stories=stories[:2],question=question,left=left,
                                edits=dict(number=edits['entry']['number'] if edits['entry'] else 0,
                                           conflicts=len(edits['conflicts']))))
 
@@ -499,6 +585,23 @@ def flaws(doc, made):
     base = [quality.bag(text) for text in quality.strings(made['edits']['base'])]
     edited = [text for text in quality.strings(doc) if quality.bag(text) not in base]
     return quality.located(doc, made['sources']) + mislabelled(doc, made) + quality.written(doc, made['master'] + edited)
+
+
+def employers(doc, made, job):
+    """The employers a tailored copy names and the master does not. The company the copy is for may be named, but not as a place
+    the person worked."""
+    known = {name.lower() for name in claims.employers}
+    said = [quality.plain(text) for text in quality.strings(made['edits']['base']) + made['sources']]
+    found = []
+    for at, text, _ in quality.lines(doc):
+        text = quality.plain(text)
+        if text in said:
+            continue
+        for name in (re.sub(r'^(?:Joined|Left) ', '', name) for name in claims.names(text, said)):
+            place = re.search(rf"\b(?:at|joined|left|ex-?) ?{re.escape(name)}(?!\w)", text, re.I)
+            if (place or name.lower() in known) and name not in vocabulary and (place or name.lower() != (job.get('company') or '').lower()):
+                found.append(dict(at=at, text=f'"{name}" is not in the master résumé', where=quality.place(doc, at), quote=quality.around(text, name)))
+    return found
 
 
 def mislabelled(doc, made):
@@ -515,21 +618,24 @@ def tailor(job, version=None):
     length = job.get('length') or 'short'
     if length not in ('short','long'):
         raise ValueError('Unknown résumé length')
+    length = length if made['selected'] else 'short'
     posting = job.get('description') or ''
     cut = job.get('descriptionCut', 5990 <= len(posting) <= 6000)
     located = flaws(doc, made)+[dict(found,line=quality.line(doc,found['at']) if found['at'][0].isdigit() else found['at']) for found in resume.unprintable(doc)]
     violations = [v['text'] for v in located]
+    # an edit that names another employer is not saved; one saved before this was checked is only pointed out
+    named = [dict(text=f'{found["text"]} ({found["where"]})', line=quality.line(doc, found['at'])) for found in employers(doc, made, job)]
     pdf, whole = resume.render(doc), doc
-    if length == 'long' and made['selected']:
+    if length == 'long':
         whole = dict(doc, sections=[*doc['sections'], dict(title='SELECTED ENGINEERING PROJECTS', blocks=[block for key in made['selected'] for block in (
             dict(kind='role',text=portfolio[key]['name'],date='',bullet=False), paragraph(portfolio[key]['kind']), paragraph(portfolio[key]['detail']))])])
         violations += [v for key in made['selected'] for v in quality.wording(portfolio[key]['detail'])]
         violations += [found for key in made['selected'] for field in ('name','kind','detail') if (found := script.refused(portfolio[key][field]))]
         pdf = with_projects(pdf,doc['name'],made['selected'])
-    return pdf,dict(made['info'],project=portfolio[made['selected'][0]]['name'] if length=='long' and made['selected'] else made['project'],length=length,
+    return pdf,dict(made['info'],project=portfolio[made['selected'][0]]['name'] if length=='long' else made['project'],length=length,projects=bool(made['selected']),
                     fileName=file_name(doc['name'],job.get('company'),job['title']),document=whole,
                     headline=doc['headline'],summary=doc['summary'],
-                    gate=gate(violations,lines=located,suggestions=[found for found in quality.suggestions(doc) if found not in located]),
+                    gate=gate(violations,lines=located,suggestions=named+[found for found in quality.suggestions(doc) if found not in located]),
                     coverage=coverage(posting,doc,cut))
 
 

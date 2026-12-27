@@ -142,7 +142,7 @@ def role(job):
     for item in coverage['items']:
         item['story'] = by_bullet.get(item['evidence'])
     # before setup there are no résumé targets
-    target = kit.profiles.get(kit.target_for(job['title'])[0], dict(name=None, question=None))
+    target = kit.profiles.get(kit.suggested(job)[0], dict(name=None, question=None))
     # the bank prompts whose themes the posting's own wording names most
     named = hits(job['title'] + ' ' + (' '.join(item['text'] for item in coverage['items']) or text))
     expect = sorted((prompt for prompt in bank['prompts'] if any(tag in named for tag in prompt['tags'])),

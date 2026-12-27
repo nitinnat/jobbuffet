@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 
+import companies
 import fixtures
 import sponsors
 
@@ -50,6 +51,13 @@ class Match(unittest.TestCase):
         self.assertEqual((job['sponsor']['name'], job['sponsor']['tier'], job['sponsor']['period']),
                          ('Cohere Health', sponsors.tier(job['dol']['h1b'], 0), job['dol']['year']))
         self.assertIsNone(sponsors.attach([dict(company='Not A Real Employer Name')])[0]['sponsor'])
+
+    def test_a_company_gives_the_same_sponsor_answer_as_its_roles(self):
+        job = sponsors.attach([dict(id='c1', company='Cohere Health', title='Engineer', url='https://example.com/c1')])[0]
+        rows = json.loads(sponsors.output().read_text())
+        row = next(row for row in companies.build(rows, [job], {}, [], {}, queue=[job]) if row['name'] == 'Cohere Health')
+        self.assertEqual((row['tier'], row['dol']), (job['sponsor']['tier'], job['dol']))
+        self.assertIn(row['tier'], ('some', 'thin'))
 
     def test_similar_names_do_not_match(self):
         for raw in ['Cohere Health', 'Harvey Nash', 'Uber Freight', 'Scale Computing', 'Metabase', 'Rampart',

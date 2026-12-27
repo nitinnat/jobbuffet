@@ -148,7 +148,7 @@ def role(job):
     expect = sorted((prompt for prompt in bank['prompts'] if any(tag in named for tag in prompt['tags'])),
                     key=lambda prompt: -sum(named.get(tag, 0) for tag in prompt['tags']) / len(prompt['tags']))[:3]
     saved = load().get('companies', {}).get(companies.keys()(job['company']), {})
-    return dict({key: job.get(key) for key in ('id', 'company', 'title', 'location', 'pay', 'url', 'stage', 'sponsor', 'visaText', 'visa')},
+    return dict({key: job.get(key) for key in ('id', 'company', 'title', 'location', 'pay', 'url', 'stage', 'sponsor', 'dol', 'visaText', 'visa')},
                 level=score.seniority(job)[1], coverage=coverage, target=target['name'], opener=target['question'],
                 expect=[prompt['id'] for prompt in expect],
                 notes=saved.get('notes', ''), checklist=saved.get('checklist', {}), version=saved.get('version', 0),

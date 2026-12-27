@@ -123,7 +123,7 @@ function TeamRead({ role, reload }) {
       ? (
           <>
             Turn on AI for a fuller read, in{' '}
-            <a href="#settings" className={link}>
+            <a href="#settings/ai" className={link}>
               Settings
             </a>
             .

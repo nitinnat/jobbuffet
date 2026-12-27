@@ -6,6 +6,7 @@ from threading import Lock, Thread
 import claims
 import db
 import immigration
+import importer
 import judge
 import kit
 import llm
@@ -57,7 +58,9 @@ generic = set('role roles team teams company engineer engineers engineering expe
               'opportunity mission culture join apply job position candidate'.split())
 mine = re.compile(r"\bI\b|(?i:\b(?:me|my|mine|we|us|our)\b)")
 quoted = re.compile(r'"[^"\n]+"|“[^”\n]+”')
-sentence = re.compile(r'(?<=[.!?])\s+|(?<=[.!?]["”])\s+|\n+')
+sentence = re.compile(claims.sentence.pattern + r'|(?<=[.!?]["”])\s+')
+# "I would start with data quality" says nothing the person did; "I would bring Kafka" does
+planned = re.compile(r"\bI(?:[’']d|[’']ll| would| will)\b(?! (?:\w+ )?(?:bring|offer|draw|rely|apply|contribute|build on|use|have)\b)")
 untrue = re.compile(r'^(?:Missing|Asks for|Follows)|is not in the résumé')
 guard = Lock()
 # drafts in flight or failed, by posting id: the model call runs on its own thread while the client polls
@@ -67,6 +70,15 @@ work = {}
 def resume_text(doc):
     return [doc['headline'], doc['summary'], *(' · '.join(filter(None, (quality.plain(block['text']), block.get('date'))))
                                                for section in doc['sections'] for block in section['blocks'])]
+
+
+def sent(job):
+    """The résumé an employer reads next to these answers: the one last picked for the role, else the one tailored for it. An
+    answer built on a line it leaves out would claim what the résumé does not show."""
+    target = importer.document('resume-choices', {}).get(job['id'], {}).get('target')
+    if target == 'master' or not kit.profiles:
+        return resume.read(resume.latest())['document']
+    return kit.compose(dict(job, target=target if target in kit.profiles else None))[0]
 
 
 def standing():
@@ -92,7 +104,7 @@ def quote(text):
 
 def gate(kind, text, job, doc):
     """The wording gate, the length and shape of the answer, and its claims: a sentence about the candidate may only
-    state what the master résumé states; a sentence about the company, or a quote, may also use the posting."""
+    state what the résumé sent with it states; a sentence about the company, or a quote, may also use the posting."""
     least = questions[kind][2]
     found = quality.message(text, 'cover' if kind == 'cover_note' else 'answer')
     if (words := len(text.split())) < least:
@@ -106,7 +118,8 @@ def gate(kind, text, job, doc):
     known = body | kit.terms(' '.join(resume_lines))
     for part in filter(str.strip, sentence.split(text)):
         said = quoted.sub(' ', part)
-        about_me = bool(mine.search(said)) or claims.mine(said)
+        done = planned.sub('', said)
+        about_me = bool(mine.search(done)) or claims.mine(done)
         # the company may be named in a sentence about the person, but not as a place they worked
         own = resume_lines + [job['company']] * (not hired(said, job['company']))
         found += [f'"{term}" is not in the résumé' for term in claims.overstated(said, resume_lines + status, years)]
@@ -155,7 +168,7 @@ def prompt(job, failed=None):
 def draft(job, doc):
     """One call for all four answers. Answers that fail the gate are asked for once more with their violations; a
     second answer replaces the first only when it has fewer violations, and a failed retry keeps the first draft."""
-    system = f"{brief}\n\n<profile>\n{judge.profile(llm.load()['profile'] == 'full')}\n</profile>"
+    system = f"{brief}\n\n<profile>\n{judge.profile(llm.load()['profile'] == 'full', doc)}\n</profile>"
     answer = llm.ask(system, prompt(job), schema, 'answers')
     texts = {kind: text.strip() for kind, text in answer['data'].items()}
     checked = {kind: gate(kind, text, job, doc) for kind, text in texts.items()}
@@ -175,15 +188,19 @@ def draft(job, doc):
     return dict(drafts=texts, model=answer['model'], provider=answer['provider'])
 
 
+def digest(text):
+    return sha256(text.encode()).hexdigest()[:16]
+
+
 def key(job, number):
-    digest = sha256(f"{job['title']}\n{job.get('description') or ''}".encode()).hexdigest()[:16]
-    return f'{digest}|{number}|{VERSION}'
+    text = f"{job['title']}\n{job.get('description') or ''}"
+    return f'{digest(text)}|{number}|{VERSION}'
 
 
 def run(job, doc, number):
     try:
         found = draft(job, doc)
-        entry = dict(found, key=key(job, number), at=datetime.now(timezone.utc).isoformat())
+        entry = dict(found, key=key(job, number), resume=digest('\n'.join(resume_text(doc))), at=datetime.now(timezone.utc).isoformat())
         with db.transaction():
             db.put('answer_drafts', entry, _id=job['id'])
         work.pop(job['id'], None)
@@ -205,23 +222,28 @@ def edits(job):
     return {row['kind']: row['text'] for row in db.rows('answer_edits', 'WHERE _id = ?', job['id'])}
 
 
+def outdated(stored, job, doc):
+    """Whether drafts written for another résumé claim what the one now sent with the role leaves out."""
+    return stored.get('resume') != digest('\n'.join(resume_text(doc))) and any(
+        untrue.search(found) for kind, text in stored['drafts'].items() for found in gate(kind, text, job, doc)['violations'])
+
+
 def written(job):
     """Each answer this role has, and whether the user wrote or changed it. A draft with a blank or a claim that is not theirs is left out."""
     if not resume.versions():
         return {}
-    mine, number = edits(job), resume.latest()
-    doc = resume.read(number)['document']
+    mine, number, doc = edits(job), resume.latest(), sent(job)
     found = {kind: text for kind, text in current(job, number)['drafts'].items() if not any(map(untrue.search, gate(kind, text, job, doc)['violations']))} | mine
     return {kind: (text, kind in mine) for kind, text in found.items() if text.strip()}
 
 
 def build(job, generate=False):
-    number = resume.latest()
-    doc = resume.read(number)['document']
+    number, doc = resume.latest(), sent(job)
     stored = current(job, number)
+    old = outdated(stored, job, doc)
     text = bool((job.get('description') or '').strip())
     with guard:
-        if generate and text and not stored['drafts'] and llm.usable() and work.get(job['id'], {}).get('state') != 'running':
+        if generate and text and (old or not stored['drafts']) and llm.usable() and work.get(job['id'], {}).get('state') != 'running':
             work[job['id']] = dict(state='running')
             Thread(target=run, args=(job, doc, number), daemon=True, name='answers').start()
         task = work.get(job['id'], {})
@@ -231,7 +253,7 @@ def build(job, generate=False):
         value = mine.get(kind, stored['drafts'].get(kind, ''))
         items.append(dict(kind=kind, question=question, hint=hint, least=least, limit=most, draft=stored['drafts'].get(kind),
                           text=value, edited=kind in mine, gate=gate(kind, value, job, doc) if value.strip() else None))
-    return dict(llm=llm.usable(), posting=text, drafting=task.get('state') == 'running', error=task.get('error'),
+    return dict(llm=llm.usable(), posting=text, drafting=task.get('state') == 'running', outdated=old, error=task.get('error'),
                 master=number, model=stored['model'], at=stored['at'], outline=outline(job, doc), answers=items)
 
 
@@ -240,8 +262,7 @@ def edit(job, kind, text):
     and gates it. Text equal to the draft, or empty, clears the edit. No model call."""
     if kind not in questions or not isinstance(text, str) or len(text) > 4000:
         raise ValueError('kind and text')
-    number = resume.latest()
-    doc = resume.read(number)['document']
+    number, doc = resume.latest(), sent(job)
     with db.transaction() as connection:
         drafted = current(job, number)['drafts'].get(kind) or ''
         edited = bool(text.strip()) and text != drafted

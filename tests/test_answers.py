@@ -8,6 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import answers
+import application
 import claims
 import db
 import discover
@@ -249,6 +250,11 @@ class Provider(Answers):
             self.assertFalse([found for found in self.violations('why_role', text) if 'résumé' in found], text)
         self.assertIn('"Northwind" is not in the résumé', self.violations('why_role', 'I built the billing agent at Northwind.'))
 
+    def test_what_the_person_would_do_may_name_the_postings_things(self):
+        for text, refused in (('First, I would learn how the Kafka streams reach the agents.', False), ('I would start with Snowflake.', False), ('I would bring Kafka experience.', True),
+                              ('I would use the Kafka skills I have.', True), ('I would build on my Snowflake work.', True), ('I learned Kafka there and would use it here.', True)):
+            self.assertEqual(any('is not in the résumé' in found for found in self.violations('why_role', text)), refused, text)
+
     def test_the_chosen_status_bears_out_a_status(self):
         said = lambda: [found for found in self.violations('why_role', 'I am a US citizen.') if 'citizen' in found]
         db.put_document('preferences', {})
@@ -260,6 +266,47 @@ class Provider(Answers):
         found = self.open()
         self.assertEqual((found['llm'], found['model'], [item['text'] for item in found['answers']]), (True, None, [''] * 4))
         self.assertEqual(self.fake.seen, [])
+
+
+class Sent(Answers):
+    """The answers and the résumé sent with them name the same facts."""
+
+    def setUp(self):
+        super().setUp()
+        bullet = lambda text: dict(kind='paragraph', text=text, date='', bullet=True)
+        entry = json.loads(json.dumps(MASTER))
+        self.kept = [f'Wrote retrieval pipelines in Python for {n} billing agents.' for n in range(20, 25)]
+        self.dropped = 'Cut the month-end close from 9 hours to 70 minutes.'
+        for section in entry['document']['sections']:
+            section['title'] = section['title'].upper()
+        entry['document'].update(headline='Senior AI Engineer', contact=[['Springfield', '']])
+        entry['document']['sections'][0]['blocks'] += [bullet(text) for text in [*self.kept, self.dropped]]
+        fixtures.master(3, entry)
+        self.enterContext(fixtures.targets())
+
+    def test_a_line_the_tailored_resume_leaves_out_is_neither_sent_nor_borne_out(self):
+        held = lambda: [block['text'] for section in answers.sent(NORTHWIND)['sections'] for block in section['blocks']]
+        self.assertNotIn(self.dropped, held())
+        self.draft()
+        self.assertNotIn(self.dropped, self.fake.seen[0]['body']['system'][0]['text'])
+        claim = 'At Initech AI I cut the month-end close from 9 hours to 70 minutes.'
+        self.assertIn('"9" is not in the résumé', self.edit('project', claim)['gate']['violations'])
+        application.choose('north-1', 'master', 'short')
+        self.assertIn(self.dropped, held())
+        self.assertNotIn('"9" is not in the résumé', self.edit('project', claim)['gate']['violations'])
+
+    def test_drafts_for_another_resume_can_be_written_again_when_it_shows_less(self):
+        application.choose('north-1', 'master', 'short')
+        self.script(dict(CLEAN, project=CLEAN['project'].replace('The same team', 'I cut the month-end close from 9 hours to 70 minutes. The same team')))
+        self.assertFalse(self.draft()['outdated'])
+        self.assertIn('project', answers.written(NORTHWIND))
+        application.choose('north-1', None, 'short')
+        self.assertTrue(self.open()['outdated'])
+        self.assertNotIn('project', answers.written(NORTHWIND))
+        self.assertEqual(len(self.fake.seen), 1)
+        self.script(CLEAN)
+        found = self.draft()
+        self.assertEqual((len(self.fake.seen), found['outdated'], found['answers'][2]['text']), (2, False, CLEAN['project']))
 
 
 class Fallback(Answers):

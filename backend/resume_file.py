@@ -461,16 +461,18 @@ class Reader:
     def skills(self, items):
         """A line per group of skills. Single skills on lines or in cells of their own are put on one line with commas."""
         rows, label = [], None
-        for item in items:
+        for n, item in enumerate(items):
             cells = [squeeze(cell).strip() for cell in item.cells]
             text = item.text
-            alone = len(cells) == 1 and not re.search(r'[,:;•|]', text) and len(text.split()) <= 4 and text[-1:] != '.'
+            alone = len(cells) == 1 and not re.search(r'[,;•|]|:.', text) and len(text.split()) <= 4 and text[-1:] != '.'
             if len(cells) > 1 and all(len(cell.split()) <= 4 and ',' not in cell for cell in cells) and not cells[0].endswith(':'):
                 alone, text = True, ', '.join(cells)
             elif len(cells) > 1:
                 text = cells[0].rstrip(':') + ': ' + ', '.join(cells[1:])
-            if alone and item.bold and not item.bullet and not all(other.bold for other in items):
-                label = [text, 'label']
+            # a line above bullets names them, also in text that shows no bold
+            above = text.endswith(':') or item.bold and not all(other.bold for other in items) or any(after.bullet for after in items[n + 1:n + 2])
+            if alone and above and not item.bullet:
+                label = [text.rstrip(': '), 'label']
                 rows.append(label)
             elif label and not re.match(r'[^,]{2,40}:', text):
                 label[0] += (': ' if label[1] == 'label' else ', ') + text

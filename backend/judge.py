@@ -166,13 +166,14 @@ def entry(block, text=None):
     return ' · '.join(filter(None, [block.get('text') if text is None else text, block.get('date')]))
 
 
-def profile(full=False):
+def profile(full=False, sent=None):
     """The candidate as the model sees them, from an allowlist of the master résumé, the profile's markets and, when
-    sponsorship is needed, one immigration status line. No name, contact detail or free-text note."""
+    sponsorship is needed, one immigration status line. No name, contact detail or free-text note. The full one can be of the
+    résumé `sent` with a role instead of the master."""
     lines, name = [], ''
     numbers = resume.versions()
     if numbers:
-        document = resume.read(numbers[0])['document']
+        document = full and sent or resume.read(numbers[0])['document']
         name = document.get('name') or ''
         lines += [document.get('headline') or '', document.get('summary') or ''] if full else [plain(document.get('headline') or '', name)]
         for section in document.get('sections') or []:

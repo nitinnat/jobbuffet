@@ -238,6 +238,59 @@ class Ask(Editing):
         self.assertEqual(found['note'], 'Shortened a line. Left out: with a team of six, 18 months.')
         self.assertEqual([change['issues'] for change in found['changes'] if change['op'] == 'rewrite'], [[]])
 
+    def long(self):
+        """Two pages as they are, one page in a tighter layout."""
+        return dict(dense.documents()['many short jobs'], layout=dict(pages=2, tight=0))
+
+    def cut(self, *lines, for_space=True, pages='one', note='n'):
+        self.fake.script += [json.dumps(dict(note=note, pages=pages, fix_wording=False, changes=[op('remove', line, for_space=for_space) for line in lines]))]
+
+    def test_the_layout_is_tried_before_anything_is_cut_for_a_page(self):
+        doc = self.long()
+        for instruction in ('Kürze den Lebenslauf auf eine Seite', 'Fit it on one page', 'Que quepa en una página', '1ページに収めて'):
+            self.fake.seen.clear()
+            self.cut('0.2', '0.3', '0.4', note='Ich habe drei Punkte gestrichen.')
+            found = self.ask(instruction, doc)[1]
+            self.assertIn('Page: the app fits the résumé on one page by tightening the layout. Cut nothing for space.', self.sent())
+            self.assertEqual(([change['op'] for change in found['changes']], found['result']['over'], found['result']['pages'], len(self.fake.seen)), (['layout'], 0, 1, 1), instruction)
+            self.assertEqual(found['note'], 'The layout alone makes it fit, so nothing was cut for space.')
+
+    def test_only_what_the_layout_cannot_hold_is_cut(self):
+        doc = dense.documents()['three rows a bullet']
+        bullets = [f'0.{b}' for b, block in enumerate(doc['sections'][0]['blocks']) if block['bullet']]
+        self.cut(*bullets[1:19])
+        found = self.ask('Fit it on one page', doc)[1]
+        taken = [change['line'] for change in found['changes'][1:]]
+        self.assertEqual((found['changes'][0]['op'], taken, found['result']['over']), ('layout', bullets[1:1 + len(taken)], 0))
+        self.assertTrue(0 < len(taken) < 18)
+        self.assertIn(f'only {len(taken)} of 18 cuts', found['note'])
+        fewer = changes.accept(resume.clean(doc), found['changes'][:-1])
+        self.assertLess(resume.draw(resume.laid(fewer, tight=len(resume.looks) - 1))[1], 0)
+
+    def test_a_request_for_less_text_or_for_one_line_still_takes_it(self):
+        self.cut('0.2', '0.3', for_space=False, pages='two')
+        self.assertEqual([change['line'] for change in self.ask('Make it shorter', self.long())[1]['changes']], ['0.2', '0.3'])
+        self.fake.script += [json.dumps(dict(note='n', pages='one', fix_wording=False, changes=[op('remove', '0.2'), op('remove', '0.3', for_space=True)]))]
+        found = self.ask('Put it on one page and drop the second bullet', self.long())[1]
+        self.assertEqual([change['line'] for change in found['changes']], ['layout', '0.2'])
+
+    def test_a_note_is_shown_whole(self):
+        note = 'Reworded the lines. ' * 40 + 'If you presented results to managers, tell me.'
+        self.fake.script += [json.dumps(dict(note=note, pages='two', fix_wording=False, changes=[op('rewrite', '0.1', 'Moved 140 services from scripts to Kubernetes.')]))]
+        doc = proposals.document()
+        doc['sections'][0]['blocks'][1]['text'] = 'Moved 140 services from scripts to Kubernetes with a team of six, over 18 months.'
+        self.assertEqual(self.ask('Shorten it', doc)[1]['note'], note + ' Left out: with a team of six, 18 months.')
+
+    def test_a_team_size_is_no_reason_to_ask_again(self):
+        doc = proposals.document()
+        doc['sections'][0]['blocks'][1]['text'] = 'Worked on moving 140 services from scripts to Kubernetes with a team of six.'
+        doc['sections'][0]['blocks'][2]['text'] = 'Moved meter ingestion to a queue on a three-person team, so late readings are billed.'
+        self.fake.script += [json.dumps(dict(note='n', pages='any', fix_wording=True, changes=[op('rewrite', '0.1', 'Contributed to moving 140 services from scripts to Kubernetes with a team of six.')]))]
+        found = self.ask('Make it stronger', doc)[1]
+        self.assertEqual((len(self.fake.seen), found['changes'][0]['issues'], found['result']['suggestions']), (1, [], 2))
+        self.assertIn('Banned phrase "Worked on"', self.sent())
+        self.assertNotRegex(self.sent(), 'Banned phrase "(?:team|three)')
+
     def test_the_model_says_what_a_request_is_about_whatever_its_words(self):
         doc = dense.documents()['many short jobs']
         for instruction, pages, layouts in (('too long, trim it', 'one', 1), ('acórtalo', 'one', 1), ('Put the phone area code in brackets', 'any', 0)):

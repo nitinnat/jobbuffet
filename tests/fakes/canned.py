@@ -3,8 +3,8 @@ import json
 import re
 
 
-def change(op, line, text='', lines=(), after=''):
-    return dict(op=op, line=line, text=text, lines=list(lines), after=after)
+def change(op, line, text='', lines=(), after='', for_space=False):
+    return dict(op=op, line=line, text=text, lines=list(lines), after=after, for_space=for_space)
 
 
 def edit(prompt):
@@ -38,7 +38,7 @@ def edit(prompt):
         for line, _ in reversed(bullets):
             s, b = map(int, line.split('.'))
             if free > 0 and any(other == f'{s}.{b - 1}' for other, _ in bullets):
-                changes.append(change('remove', line))
+                changes.append(change('remove', line, for_space='shorter' not in instruction.lower()))
                 free -= int(takes.get(line, 1))
     fix = bool(re.search(r'suggestion|problem', instruction, re.I))
     if fix:

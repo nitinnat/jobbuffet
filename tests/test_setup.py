@@ -304,6 +304,19 @@ class Import(Folder):
         self.assertEqual(found['sections'][0]['title'], 'EXPERIENCE')
         self.assertEqual(resume.clean(found), found)
 
+    def test_skills_under_labels_keep_them_when_ai_reads_the_file(self):
+        text = 'Jordan Sample\n\nPROFILE\nDesigner who starts with the people doing the work, in health care and booking software.\n\nSKILLS\nProduct\n• Roadmapping\n• User interviews\nTools:\n• Jira\n• Figma\nLANGUAGES\nSwedish'
+        row = lambda text, bullet=False: dict(kind='paragraph', text=text, date='', bullet=bullet)
+        right = [row('<b>Product:</b> Roadmapping, User interviews'), row('<b>Tools:</b> Jira, Figma')]
+        loose = [row('Product'), row('Roadmapping', True), row('User interviews', True), row('Tools'), row('Jira', True), row('Figma', True)]
+        cases = ((loose, right), ([dict(block, bullet=True) for block in loose], right), ([row('Product, Roadmapping, User interviews'), *loose[3:]], right),
+                 ([row('Product: Roadmapping, User interviews'), row('Tools: Jira, Figma')], right), ([*loose, row('Swedish')], [*right, row('Swedish')]),
+                 ([row('Roadmapping, User interviews'), row('Jira')], [row('Roadmapping, User interviews'), row('Jira')]))
+        for blocks, expected in cases:
+            reply = dict(name='Jordan Sample', headline='', contact=[], summary='', sections=[dict(title='Technical skills', blocks=blocks)])
+            with self.subTest(blocks), mock.patch.object(llm, 'ask', return_value=dict(data=reply, provider='anthropic')):
+                self.assertEqual(self.request('/setup/parse', dict(text=text))['document']['sections'][0]['blocks'], expected)
+
     def test_when_ai_cannot_answer_the_rules_do(self):
         text = dict(text='Jordan Sample\n\nEXPERIENCE\nEngineer, Northwind Labs, 2020 – 2023')
         status, body = self.refused('/setup/parse', text)

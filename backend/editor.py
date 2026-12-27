@@ -37,8 +37,8 @@ schema = dict(
         changes=dict(type='array', items=dict(
             type='object',
             properties=dict(op=dict(type='string', enum=list(operations)), line=dict(type='string'), text=dict(type='string'),
-                            lines=dict(type='array', items=dict(type='string')), after=dict(type='string')),
-            required=['op', 'line', 'text', 'lines', 'after'], additionalProperties=False)),
+                            lines=dict(type='array', items=dict(type='string')), after=dict(type='string'), for_space=dict(type='boolean')),
+            required=['op', 'line', 'text', 'lines', 'after', 'for_space'], additionalProperties=False)),
         note=dict(type='string'),
         pages=dict(type='string', enum=['any', 'one', 'two']),
         fix_wording=dict(type='boolean'),
@@ -58,13 +58,16 @@ Each change is one operation. Always use the ids you were given, and leave a fie
 with its bullets. A bullet stays under its own role, or goes to a section that has no roles.
 - add: a line goes right after the line `after`. To put back one from <left-out>, set `line` to its id, and `text` only \
 to reword it. A new line must state what the instruction says.
+Set `for_space` to true when a change is there only so the résumé fits a number of pages, and to false when the instruction \
+itself asks for it, for shorter text or for fewer lines. List the changes for space with the least valuable lines first: the \
+app fits the page by its layout before anything else, and takes only as many of them as are then still needed.
 
 Rules:
 - Say in `pages` how many pages the instruction wants the résumé to fit: `one` or `two` when it is about length in any way (too long, \
 shorter, trim it, fit it), with the number of pages chosen now unless it names another, and `any` when it is not. Say in `fix_wording` whether \
 it asks to fix weak wording or the problems shown in general. Judge by what the person means, in any words or language.
 - What you are told about the page and the problems is background. Act on it only when the instruction is about it. When the \
-app fits the résumé by its layout, take nothing out for length: tighten wording at most.
+instruction asks for a number of pages and the app fits the résumé there by its layout, take nothing out for it.
 - Change what the instruction asks for and nothing else. When it asks for less text, choose the changes yourself: cut the \
 weakest, oldest and repeated lines first and keep the strongest results.
 - Never remove a role, employer, degree, date or contact detail unless the instruction names it.
@@ -79,7 +82,7 @@ become "built", "led", "managed" or "guided": say what the line shows they did t
 - No filler: no "seamless", "leverage", "utilize", "robust", "cutting-edge", "passionate", "spearheaded", "responsible \
 for", "worked on", "helped", "various", "etc.".
 - Keep every fact a line states: its numbers, team sizes, names and who the work was done with. Only a request for shorter \
-text may cost a fact, and then the note says which. A team size listed among the problems still stays.
+text may cost a fact, and then the note says which.
 - One operation per line. A line may also move."""
 # "the 19 problems" is not a figure the résumé may now state
 counted = re.compile(r'\b\d+\s+(?:\w+\s+)?(?:problems?|issues?|suggestions?|lines?|rows?|pages?|bullets?|words?|characters?)\b', re.I)
@@ -426,6 +429,24 @@ def squash(text):
     return fence.sub('(', re.sub(r'[^\S ]+', ' ', text))
 
 
+def spared(doc, proposed, pages, reviewed):
+    """The proposed changes without those made only for space that the tightest layout has no need of, and how many those are."""
+    spare = [op for op in proposed if op['for_space']]
+    for count in range(len(spare) + 1):
+        kept = [op for op in proposed if not any(op is other for other in spare[count:])]
+        try:
+            if resume.draw(resume.laid(revision.accept(doc, reviewed(kept)), pages=pages, tight=len(resume.looks) - 1))[1] >= 0:
+                break
+        except ValueError:
+            return proposed, 0
+    return kept, len(spare) - count
+
+
+def improvable(doc):
+    """The suggestions a model can act on: a team size is a fact it has to keep."""
+    return [found for found in quality.suggestions(doc) if not quality.team_size.match(found['text'])]
+
+
 def page_fact(doc, pages):
     """How the résumé stands to this many pages, for the model."""
     name = resume.counts[pages]
@@ -453,8 +474,8 @@ def briefing(doc, instruction, old, target):
             f' with its {len(entry["blocks"]) - 1} lines' if len(entry['blocks']) > 1 else f' (goes under {entry["under"]})' if entry['under'] else '')
                 for at, entry in old.items() for block in entry['blocks'][:1]]
         found.append('Lines of the published résumé that this one leaves out:\n<left-out>\n' + '\n'.join(rows) + '\n</left-out>')
-    found += [page_fact(doc, pages) for pages in range(resume.layout(doc)['pages'], resume.most_pages + 1)]
-    if rows := quality.suggestions(doc) + resume.problems(doc):
+    found += [page_fact(doc, pages) for pages in range(1, resume.most_pages + 1)]
+    if rows := improvable(doc) + resume.problems(doc):
         found.append('Problems shown to the person, by line:\n<resume>\n' + '\n'.join(f'{row["at"]}\t{squash(row["text"])}' for row in rows) + '\n</resume>')
     if target:
         found.append(f'Change only these lines: {", ".join(target)}')
@@ -481,26 +502,32 @@ def edit(item):
                 return dict(reason=f'The provider answered but the reply could not be used ({error}).'), 502
             refused = bool(error.failures) and all(reason == llm.not_allowed for _, reason in error.failures)
             return dict(reason=str(error), allowed=not refused), 503
-        changes = review(doc, found['data']['changes'], instruction, old, target, found['data']['pages'] != 'any')
+        reviewed = lambda proposed: review(doc, proposed, instruction, old, target, found['data']['pages'] != 'any')
         pages, wording = (0, False) if target else (dict(any=0, one=1, two=2)[found['data']['pages']], found['data']['fix_wording'])
+        proposed, unneeded = spared(doc, found['data']['changes'], pages, reviewed) if pages else (found['data']['changes'], 0)
+        changes = reviewed(proposed)
         if pages:
             changes = set_in(doc, changes, pages)
         result = outcome(doc, changes)
         withheld = [f'{change["line"]}: {"; ".join(change["issues"])}' for change in changes if change['issues']]
         print('[editor] edit', len(instruction), 'chars', len(found['data']['changes']), 'proposed', len(changes), 'changed',
               len(withheld), 'withheld', result and result['over'], 'over', found['provider'], 'call', turn + 1)
-        over, left = (result['over'] if pages else 0, result['suggestions'] if wording else 0) if result else (0, 0)
+        over, left = (result['over'] if pages else 0, len(improvable(revision.accept(doc, changes))) if wording else 0) if result else (0, 0)
         if best is None or (over, left) < best[0]:
-            best = (over, left), changes, result, found
+            best = (over, left), changes, result, found, unneeded
         if not over and not (left and turn == 0):
             break
         again = ('\n\nYour last answer was:\n' + json.dumps(found['data']['changes'], ensure_ascii=False)
                  + f'\nWith it the résumé still runs {over} rows past the page.' * bool(over) + f'\n{left} of the problems shown remain.' * bool(left)
                  + ('\nThese changes were refused:\n' + '\n'.join(withheld) if withheld else '')
                  + '\nAnswer again with the complete list of changes to the lines above, not only what is new.')
-    _, changes, result, found = best
+    _, changes, result, found, unneeded = best
     dropped = list(dict.fromkeys(term for change in changes for term in change.pop('dropped', [])))
-    note = ' '.join(filter(None, [found['data']['note'][:400], dropped and f'Left out: {", ".join(dropped)}.']))
+    # the model's note tells of changes the layout made needless
+    spare = sum(op['for_space'] for op in found['data']['changes'])
+    said = (found['data']['note'].strip() if not unneeded else 'The layout alone makes it fit, so nothing was cut for space.' if unneeded == spare else
+            f'The layout makes room, so only {spare - unneeded} of {spare} cuts are needed.')
+    note = ' '.join(filter(None, [said, dropped and f'Left out: {", ".join(dropped)}.']))
     return dict(changes=changes, note=note, model=found['model'], result=result), 200
 
 

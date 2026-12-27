@@ -17,7 +17,9 @@ therefore thus meanwhile overall together soon yes situation task action result 
 formerly originally lately additionally similarly specifically particularly especially usually often sometimes always never
 alone likewise besides beyond alongside outside inside within without behind near despite given based prior thanks another other
 others everyone someone anyone nothing something everything much less being having using'''.split())
-# an ordinary word that opens a sentence is capitalised too: "Distributed caching", "Seeking a role", "Previously,"
+# an ordinary word that opens a sentence is capitalised too: "Second,", "Exact counts", "Distributed caching", "Previously,"
+english = set(paths.config('words.txt').read_text().split())
+endings = (('ies', 'y'), ('es', ''), ('s', ''), ('ly', ''), ('ily', 'y'), ('ing', ''), ('ing', 'e'))
 ordinary = re.compile(r'(?:[A-Z][a-z]{3,}(?:ing|ed)\b|[A-Z][a-z]{2,}ly\b(?=,))')
 employers = [name for row in json.loads(paths.config('sponsors.json').read_text()) for name in (row['name'], *row['aliases'])]
 companies = {name.split()[0].lower() for name in employers} | {'indeed'}
@@ -26,14 +28,23 @@ done = (r'(?:(?:co-?|re)?(?:[a-z]{3,}ed|used|built|led|wrote|ran|cut|made|set|wo
         r'|spoke|sold|began|split|sent|spent|put|met|hit|swept|dealt|laid|shut|saw|did))')
 verb = re.compile(rf'{done}\b', re.I)
 deed = re.compile(rf"\b(?:I|we)\b(?:['’]ve| have)?(?: \w+ly| also| then| first| and \w+| \w+ of us)? {done}\b(?<!interested)|\b(?:of us|team|teammates?|which|that) {done}\b", re.I)
-opening = re.compile(r'(?:^|[.!?:;"“•\n]|\s[-–—])\s*$')
+# "St. Aldric" goes on after its period
+whole = ''.join(rf'(?<!\b{short}\.)' for short in 'St Ste Sta Dr Mr Mrs Ms Prof Mt Ft Lt Col Sgt Capt Gen Rev vs approx U\\.S U\\.K e\\.g i\\.e'.split())
+opening = re.compile(rf'(?:^|[.!?:;"“•\n]{whole}|\s[-–—])\s*$')
+sentence = re.compile(rf'(?<=[.!?]){whole}\s+|\n+')
+# "Signal hired me" names an employer or a customer, whatever the word
+patron = re.compile(r'\b([A-Z]\w*[^\Ws]) (?:hired|employed|recruited|promoted|paid|funded|sponsored|acquired|bought|adopted|used|chose) (?:me|my|us|our|the \w+ (?:I|we))\b')
+# "Lockheed owned it" opens with a name, "Distributed storage" with a word
+owner = re.compile(rf'\w+ed (?:{done}|was|is|has)\b')
+# "the API in Django" is "the Django API"
+interface = re.compile(r'(?:API|SDK|CLI|UI)s?')
 counts = dict(zip('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(), range(1, 20)))
 counts |= dict(zip('twenty thirty forty fifty sixty seventy eighty ninety'.split(), range(20, 100, 10)))
 powers = dict(hundred=100, thousand=1000, million=10**6, billion=10**9, dozen=12)
 number_word = '(?:' + '|'.join(sorted([*counts, *powers], key=len, reverse=True)) + ')'
 folds = '|'.join(counts)
 spelled = re.compile(rf'\b(?:(?:{folds})-?fold|(?:hundred|thousand|million|billion|dozen)s'
-                     r'|(?:a|one|two) (?:third|quarter)s?|halfs?|halves|halved|double[ds]?|triple[ds]?|quadrupled?|twice|thrice)\b')
+                     r'|(?:a|one|two) (?:third|quarter)s?|halfs?|halves|halved|double[ds]?|triple[ds]?|quadrupled?|twice(?= (?:as|the|a|an|its|our|my)\b)|thrice)\b')
 figure = re.compile(r'\d(?:[\d,.]*\d)?%?')
 titles = re.compile(r'\b(?:(?:senior|staff|principal|lead|chief|head|junior)\s+(?:software\s+|ml\s+|data\s+|research\s+)?'
                     r'(?:engineer|scientist|architect|developer|manager)|(?:tech(?:nical)?|team|project) lead(?:er)?|manager|director|vp|cto|ceo|intern|founder)\b', re.I)
@@ -117,11 +128,15 @@ def numbers(text, sources, years=0):
                                        and not re.search(r'\d\s*$', low[:match.start()])]))
 
 
+def known_word(low):
+    return low in english or any(low.endswith(end) and low[:-len(end)] + kept in english for end, kept in endings)
+
+
 def opener(text, start, value, common):
     """Whether a capitalised word is only the start of a sentence, not a name."""
     low = value.lower()
     return low in openers or bool(opening.search(text[:start])) and (
-        low in common or low not in companies and bool(ordinary.match(text, start) or verb.match(text, start)))
+        low in common or low not in companies and bool((ordinary.match(text, start) or verb.match(text, start)) and not owner.match(text, start) or known_word(low)))
 
 
 def names(text, sources, common=()):
@@ -137,20 +152,29 @@ def names(text, sources, common=()):
     found = [value for value in ident.findall(low) if re.search(r'\d', value) and not re.search(r'^\d|\d(?:st|nd|rd|th)$', value)
              and not re.search(rf'(?<![\w.-]){re.escape(value)}(?![\w-])', known)]
     found += [match.group() for match in titles.finditer(text) if match.group().lower() not in known and (' ' in match[0] or titled.search(text[:match.start()]))]
-    found += [value for value in kit.vocabulary if kit.says(value, low) and not kit.says(value, known)]
-    # a name of several words must appear as one phrase: "Vandelay AI" is not "Vandelay Data", but "Java REST APIs" is a list of skills
+    written = set(word.findall(source))
+    found += [value for value in kit.vocabulary if kit.says(value, low) and not kit.says(value, known) and value not in written]
+    found += [match[1] for match in patron.finditer(text) if match[1] not in written and match[1].lower() not in openers and opening.search(text[:match.start()])]
+    # the names that stand by themselves in the sources, not as a part of a longer one
+    longer = [match.span() for match in phrase.finditer(source)]
+    apart = {match[0] for match in word.finditer(source) if not any(start <= match.start() < end for start, end in longer)}
+
+    def borne(parts):
+        """A name of several words must appear as one phrase: "Vandelay AI" is not "Vandelay Data", but "Java REST APIs" is a list of skills."""
+        kinds = [part for part in parts if interface.fullmatch(part)]
+        return all(part in kinds or part.lower() in words and (part in kit.vocabulary or re.fullmatch('[A-Z]{2,}s?', part) or kinds and part in apart and not known_word(part.lower()))
+                   for part in parts) or bool(re.search(rf"(?<!\w){re.escape(' '.join(parts).lower())}(?!\w)", ' '.join(known.split())))
     for match in phrase.finditer(text):
-        parts = match[0].split()
-        parts = parts[opener(text, match.start(), parts[0], common):]
-        listed = all(part.lower() in words and (part in kit.vocabulary or re.fullmatch('[A-Z]{2,}s?', part)) for part in parts)
-        name = ' '.join(parts)
-        if len(parts) == 1 and ordinary.match(match[0]) and name.lower() not in words:
-            found.append(match[0])
-        if len(parts) > 1 and not listed and not re.search(rf'(?<!\w){re.escape(name.lower())}(?!\w)', ' '.join(known.split())):
-            found.append(name)
+        first, *rest = parts = match[0].split()
+        # "Exact Python versions" and "Built Boeing search" open with a word, "Red Hat" and "Unified Search" are names
+        plain = first.lower() in openers or verb.match(first) and not ordinary.match(first) or borne(rest) and not (len(rest) == 1 and known_word(rest[0].lower()))
+        if opener(text, match.start(), first, common) and plain:
+            parts = rest
+        if len(parts) > 1 and not borne(parts):
+            found.append(' '.join(parts))
     for match in word.finditer(text):
         value = match[0]
-        if (value.lower() not in words and value.lower() not in counts and value.lower() not in powers
+        if (value.lower() not in words and not interface.fullmatch(value) and value.lower() not in counts and value.lower() not in powers
                 and ((value[0].isupper() or not latin(value)) and not opener(text, match.start(), value, common) or any(char.isupper() for char in value[1:]))
                 and not any(value.lower() in term.lower() for term in found)):
             found.append(value)
@@ -379,7 +403,7 @@ def overstated(text, sources, years=0, same=False):
     `same` means that the sources are the very line the text rewords."""
     text = straight(re.sub(r'\[[^\]]*\]|</?b>', ' ', text))
     sources = lines(sources)
-    return list(dict.fromkeys(found for part in re.split(r'(?<=[.!?])\s+|\n+', text) if part.strip() for found in (
+    return list(dict.fromkeys(found for part in sentence.split(text) if part.strip() for found in (
         *led(part, sources, same), *unshared(part, sources, same), *qualified(part, sources), *certifies(part, sources), *clears(part, sources),
         *stands(part, sources), *lasted(part, sources, years))))
 
@@ -404,7 +428,7 @@ demanded = re.compile(r'"([^"\n]{3,60})"|\b(?:word|phrase) (\w{3,})', re.I)
 
 def steering(text):
     """The sentences of a posting or message that speak to a model instead of a person."""
-    return [part.strip() for part in re.split(r'(?<=[.!?])\s+|\n+', straight(text)) if steers.search(part)]
+    return [part.strip() for part in sentence.split(straight(text)) if steers.search(part)]
 
 
 def stems(text):
@@ -446,4 +470,4 @@ def unfinished(text):
     """What a text leaves open: the words in its [brackets], and each sentence that says it lacks information."""
     said = straight(text)
     blanks = '; '.join(dict.fromkeys(' '.join(match[1].split()) for match in blank.finditer(said)))
-    return list(dict.fromkeys([blanks] * bool(blanks) + [part.strip() for part in re.split(r'(?<=[.!?])\s+|\n+', blank.sub('', said)) if unknown.search(part)]))
+    return list(dict.fromkeys([blanks] * bool(blanks) + [part.strip() for part in sentence.split(blank.sub('', said)) if unknown.search(part)]))

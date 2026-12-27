@@ -145,7 +145,8 @@ function Outline({ outline }) {
   )
 }
 
-export default function Answers({ id }) {
+// resume names the version shown beside these, which they are checked against
+export default function Answers({ id, resume }) {
   const [state, setState] = useState({ loading: true })
 
   function load(draft) {
@@ -160,6 +161,9 @@ export default function Answers({ id }) {
   }, [id])
 
   const { data } = state
+  useEffect(() => {
+    if (data) load(false)
+  }, [resume])
   const drafting = Boolean(data?.drafting)
   useEffect(() => {
     if (!drafting) return
@@ -191,9 +195,9 @@ export default function Answers({ id }) {
                   : ''}
           </p>
         </div>
-        {data?.llm && data.posting && !drafted && (
+        {data?.llm && data.posting && (!drafted || data.outdated) && (
           <button onClick={() => load(true)} disabled={drafting} className={`${primary} flex-none disabled:opacity-60`}>
-            {drafting ? 'Drafting…' : 'Draft answers'}
+            {drafting ? 'Drafting…' : drafted ? 'Draft again' : 'Draft answers'}
           </button>
         )}
       </div>

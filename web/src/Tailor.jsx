@@ -265,7 +265,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
                 {open ? 'Show less' : 'Show the full page'}
               </button>
               <FormAnswers id={id} />
-              {resume && <Answers id={id} />}
+              {resume && <Answers id={id} resume={kit && `${kit.version} ${kit.target} ${kit.edits.number}`} />}
             </div>
           </div>
 

@@ -275,7 +275,7 @@ class Sent(Answers):
         super().setUp()
         bullet = lambda text: dict(kind='paragraph', text=text, date='', bullet=True)
         entry = json.loads(json.dumps(MASTER))
-        self.kept = [f'Wrote retrieval pipelines in Python for {n} billing agents.' for n in range(20, 25)]
+        self.kept = [f'Wrote retrieval pipelines in Python for {n} billing agents.' for n in range(20, 80)]
         self.dropped = 'Cut the month-end close from 9 hours to 70 minutes.'
         for section in entry['document']['sections']:
             section['title'] = section['title'].upper()

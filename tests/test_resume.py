@@ -192,7 +192,8 @@ class Tailoring(Empty):
         self.assertIn('Cut invoice run time from 9 hours to 40 minutes', text)
         self.assertIn('Wrote the runbook', text)
         self.assertNotIn('Kept the old exporter alive', text)
-        self.assertEqual(text.count('•'), kit.most)
+        self.assertGreater(text.count('•'), kit.most)
+        self.assertEqual(text.count('•')+len(info['left']), 33)
         self.assertEqual(info['project'], 'Query Eval Kit')
 
     def test_a_target_title_replaces_the_headline_prefix(self):

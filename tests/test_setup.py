@@ -353,7 +353,7 @@ class Demo(Folder):
         leads = pipeline.load()
         with mock.patch.object(demo, 'mode', 'try'):
             self.assertEqual(self.request('/setup')['demo'], dict(on=True, leave=True))
-            self.assertEqual(self.refused('/leads', dict(id='x', stage='Saved')), (403, dict(error='demo', reason='Demo data is read-only.')))
+            self.assertEqual(self.refused('/leads', dict(id='x', stage='Saved')), (403, dict(error='demo', reason='Demo data is read-only.', violations=['Demo data is read-only, so nothing was saved.'])))
             self.assertEqual(self.refused('/setup/profile', ANSWERS)[0], 403)
             self.assertTrue(self.request('/kit', dict(title='Senior Software Engineer, Search', company='Contoso'))['gate']['passed'])
         self.assertEqual(pipeline.load(), leads)

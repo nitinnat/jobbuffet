@@ -34,8 +34,8 @@ const tones = {
   unknown: ['text-deck-muted ring-1 ring-white/25', 'M7 12h10', 'Note: '],
 }
 const failures = {
-  409: 'That lead changed elsewhere, so nothing was recorded. The latest version is loaded: check it and try again.',
-  422: 'That was not accepted. A lead needs a company, and each field at most 300 characters.',
+  409: 'That application changed elsewhere, so nothing was recorded. The latest version is loaded: check it and try again.',
+  422: 'That was not accepted. An application needs a company, and each field at most 300 characters.',
 }
 const wide = 'm-0 h-dvh max-h-none w-full max-w-none overflow-visible sm:m-auto sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[1180px]'
 function Mark() {
@@ -130,7 +130,7 @@ function Record({ result, company, onUse }) {
   if (!company)
     return (
       <p className="rounded-xl bg-page px-3.5 py-3 text-[12.5px] text-muted">
-        Name the company to see {sponsored && 'its H-1B record, '}its open roles in your feed and any lead you already have.
+        Name the company to see {sponsored && 'its H-1B record, '}its open roles in your feed and any application you already have.
       </p>
     )
   return (
@@ -410,7 +410,7 @@ export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, on
             </h2>
           </div>
           <span role="status" className="hidden text-[12px] text-muted sm:block">
-            {state.loading ? 'Updating…' : result.llm ? '' : result.jev ? 'Read by rules and the AI helper' : 'Read by rules, no model'}
+            {state.loading ? 'Updating…' : result.llm ? '' : result.jev ? 'Read with AI' : 'Read without AI'}
           </span>
           <Close onClick={onClose} />
         </header>
@@ -647,7 +647,7 @@ export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, on
                 <button
                   type="button"
                   disabled={!company || Boolean(state.saving) || state.loading}
-                  title={company ? `Copies the reply and records ${attach && result.match ? attach.title : 'a lead'} as declined, with no follow-up` : 'Name the company first'}
+                  title={company ? `Copies the reply and records ${attach && result.match ? attach.title : 'an application'} as declined, with no follow-up` : 'Name the company first'}
                   onClick={() => (copy(), save(attach && result.match ? attach : null, true))}
                   className={`${warm} ${action}`}
                 >
@@ -657,14 +657,14 @@ export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, on
             )}
             {result.stored && (
               <button type="button" onClick={() => onSaved(result.stored)} className={`${primary} ${action}`}>
-                Open the lead
+                Open the application
               </button>
             )}
             {attach && !result.stored && !declining && (
               <>
                 {result.leads.length > 1 && (
                   <span className="relative w-full sm:w-56">
-                    <select aria-label="Existing lead" value={target} onChange={(event) => setTarget(event.target.value)} className={`${input} rounded-full`}>
+                    <select aria-label="Existing application" value={target} onChange={(event) => setTarget(event.target.value)} className={`${input} rounded-full`}>
                       {result.leads.map((lead) => (
                         <option key={lead.id} value={lead.id}>
                           {lead.title} ({lead.stage})
@@ -680,7 +680,7 @@ export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, on
                   onClick={() => save(attach)}
                   className={`${result.match ? warm : quiet} ${action}`}
                 >
-                  {state.saving === 'attach' ? 'Attaching…' : 'Attach to existing lead'}
+                  {state.saving === 'attach' ? 'Attaching…' : 'Attach to existing application'}
                 </button>
               </>
             )}
@@ -688,11 +688,11 @@ export default function Triage({ seed, mail, leads, onClose, onSaved, onDone, on
               <button
                 type="button"
                 disabled={!company || Boolean(result.stored) || Boolean(state.saving) || state.loading}
-                title={company ? 'Adds a lead at the Recruiter stage' : 'Name the company first'}
+                title={company ? 'Adds an application at the Recruiter stage' : 'Name the company first'}
                 onClick={() => save(null)}
                 className={`${attach && result.match ? quiet : warm} ${action}`}
               >
-                {state.saving === 'create' ? 'Creating…' : 'Create lead'}
+                {state.saving === 'create' ? 'Creating…' : 'Create application'}
               </button>
             )}
           </div>

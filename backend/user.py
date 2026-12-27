@@ -35,6 +35,11 @@ def markets():
     return ({'Remote': found['remote']['pattern']} if found['remote'] else {}) | {m['name']: m['pattern'] for m in found['markets']}
 
 
+def named_places():
+    """The patterns that find a place in a text: the user's own markets and the catalogue's."""
+    return list(dict.fromkeys([*markets().values(), *(m['pattern'] for m in catalogue)]))
+
+
 def weights():
     found = current()
     return ({'Remote': found['remote']['weight']} if found['remote'] else {}) | {m['name']: m['weight'] for m in found['markets']}
@@ -51,8 +56,7 @@ def regions():
 
 def linkedin():
     known = {m['name']: m['linkedin'] for m in catalogue if 'linkedin' in m}
-    found = {m['name']: m.get('linkedin') or known.get(m['name']) for m in current()['markets']}
-    return {name: place for name, place in found.items() if place}
+    return {m['name']: m.get('linkedin') or known.get(m['name'], m['name']) for m in current()['markets']}
 
 
 def band():
@@ -90,7 +94,9 @@ def consistent(persona, families, titles=(), skills=()):
 
 
 def file_stem(*parts):
-    return '-'.join([*current()['name'].split(), *parts])
+    """A file name that starts with the person's: the profile's name, or the résumé's while setup has not asked for one."""
+    name = current()['name'] or next((row['document'].get('name', '') for row in db.rows('resume_versions', 'ORDER BY number DESC LIMIT 1')), '')
+    return '-'.join([*re.sub(r'[\\/:*?"<>|]', ' ', name).split(), *parts])
 
 
 def bare(name):

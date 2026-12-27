@@ -35,8 +35,8 @@ manager = re.compile(r'\b(?:(?:engineering|software|development|eng) manager|man
 engineer = re.compile(r'\b(?:engineer\w*|developer|scientist|tech(?:nical)? lead|architect|swe|sde|member of (?:the )?technical staff|mts)\b', re.I)
 kinds = dict(engineer='Engineer', manager='Manager', recruiter='Recruiter', other='Other role')
 points = dict(team=dict(engineer=40, manager=34, other=14, recruiter=0), adjacent=dict(engineer=16, manager=12, other=4, recruiter=0),
-              ties=dict(messaged=34, connected=24, colleague=22, alumni=12, second=8), extra_tie=4, recent=6)
-ties = dict(messaged='Messaged before', connected='1st-degree connection', colleague='Former colleague', alumni='Alumni',
+              ties=dict(messaged=34, connected=24, colleague=22, employer=16, alumni=12, school=10, second=8), extra_tie=4, recent=6)
+ties = dict(messaged='Messaged before', connected='1st-degree connection', colleague='Former colleague', employer='Same past employer', alumni='Alumni', school='Same school',
             second='2nd-degree connection')
 # words a profile's company adds to the employer's name ('Capital One Financial'), and units hired by their parent
 trailing = set('financial group holdings global international worldwide'.split())
@@ -378,8 +378,9 @@ def outcome(contact, role_id):
     entry = contact.get('roles', {}).get(role_id)
     if entry:
         return dict(entry, inherited=False)
-    status = contact['status'] if contact['status'] != 'to_ask' else 'to_ask'
-    return dict(status=status, on=contact.get('contactedOn') or '', followed=[], inherited=status != 'to_ask')
+    # once roles are tracked, the company-wide status only sums them up and says nothing of this one
+    status = 'to_ask' if contact.get('roles') else contact['status']
+    return dict(status=status, on='' if contact.get('roles') else contact.get('contactedOn') or '', followed=[], inherited=status != 'to_ask')
 
 
 def rank(contacts, read, background_, net, job, today):
@@ -405,12 +406,15 @@ def rank(contacts, read, background_, net, job, today):
                                       f"last {shown(message['last'])}"))
         if known.get('connections') or contact.get('degree') == '1st' or contact['relationship'] == 'first':
             found.append(('connected', ties['connected']))
-        employer = contact['via'] if contact['relationship'] == 'colleague' else next((name for name in employers if mentions(name, headline)), None)
-        if employer or contact['relationship'] == 'colleague':
-            found.append(('colleague', f'Former colleague{f" at {employer}" if employer else ""}'))
-        school = contact['via'] if contact['relationship'] == 'alumni' else next((name for name in schools if mentions(name, headline)), None)
-        if school or contact['relationship'] == 'alumni':
-            found.append(('alumni', f'Alumni{f" of {school}" if school else ""}'))
+        # a headline shows a place in common; that the two know each other is only the person's to say
+        if contact['relationship'] == 'colleague':
+            found.append(('colleague', ties['colleague'] + (f" at {contact['via']}" if contact['via'] else '')))
+        elif employer := next((name for name in employers if mentions(name, headline)), None):
+            found.append(('employer', f'Also worked at {employer}'))
+        if contact['relationship'] == 'alumni':
+            found.append(('alumni', ties['alumni'] + (f" of {contact['via']}" if contact['via'] else '')))
+        elif school := next((name for name in schools if mentions(name, headline)), None):
+            found.append(('school', f'Also went to {school}'))
         if (contact.get('degree') == '2nd' or contact['relationship'] == 'second') and not any(tie == 'connected' for tie, _ in found):
             found.append(('second', ties['second'] + (f" via {contact['via']}" if contact['relationship'] == 'second' and contact['via'] else '')))
         found.sort(key=lambda tie: -points['ties'][tie[0]])
@@ -585,20 +589,8 @@ def person(item):
     return dict(name=name, headline=headline, url=url, degree=item.get('degree', ''))
 
 
-def relation(found, background_):
-    employers, schools = background_
-    if recruiter.search(found['headline']):
-        return 'recruiter', ''
-    if employer := next((name for name in employers if mentions(name, found['headline'])), None):
-        return 'colleague', employer
-    if school := next((name for name in schools if mentions(name, found['headline'])), None):
-        return 'alumni', school
-    return {'1st': 'first', '2nd': 'second'}.get(found['degree'], 'none'), ''
-
-
 def add(contacts, people, source, today):
     """Captured, pasted or exported people merged into the company's contacts by profile link, then by name."""
-    background_ = background()
     contacts = [dict(contact) for contact in contacts]
     added = updated = 0
     for found in people:
@@ -608,8 +600,7 @@ def add(contacts, people, source, today):
             match.update({field: found[field] for field in ('headline', 'degree', 'url') if found[field]})
             updated += 1
             continue
-        relationship, via = relation(found, background_)
-        contacts = referrals.edited(contacts, dict(name=found['name'], relationship=relationship, via=via, url=found['url'],
+        contacts = referrals.edited(contacts, dict(name=found['name'], relationship='none', via='', url=found['url'],
                                                    status='to_ask', contactedOn='', notes=''), today)
         contacts[-1].update(headline=found['headline'], degree=found['degree'], source=source, roles={})
         added += 1
@@ -618,7 +609,7 @@ def add(contacts, people, source, today):
 
 def outcome_edit(contact, job, item, today):
     entry = dict(contact.get('roles', {}).get(job['id']) or dict(status='to_ask', on='', followed=[]))
-    action, was = item.get('action'), entry.pop('was', None)
+    action, was, held = item.get('action'), entry.pop('was', None), {entry.get('on'), *entry.get('followed', [])}
     if action == 'undo' and was:
         entry.update(was)
     elif action == 'status':
@@ -627,6 +618,8 @@ def outcome_edit(contact, job, item, today):
         entry['status'] = item['status']
         if item['status'] == 'asked':
             entry.update(on=today.isoformat(), followed=[], snoozed=None)
+        elif item['status'] == 'to_ask':
+            entry.update(on='', followed=[], snoozed=None)
     elif action in ('followed', 'snooze') and nudge(entry):
         entry['was'] = dict(followed=entry.get('followed', []), snoozed=entry.get('snoozed'))
         if action == 'snooze':
@@ -639,7 +632,7 @@ def outcome_edit(contact, job, item, today):
     roles_ = dict(contact.get('roles', {}), **{job['id']: entry})
     states = [row['status'] for row in roles_.values()]
     dates = [day for row in roles_.values() for day in (row.get('on'), *row.get('followed', [])) if day]
-    return dict(contact, roles=roles_, status=strongest(states) or 'to_ask', contactedOn=max(dates, default=contact.get('contactedOn', '')))
+    return dict(contact, roles=roles_, status=strongest(states) or 'to_ask', contactedOn=max(dates, default='' if contact.get('contactedOn') in held else contact.get('contactedOn', '')))
 
 
 def write(job, item, change, now):
@@ -654,8 +647,9 @@ def write(job, item, change, now):
 
 
 def parse_paste(text):
-    """People from pasted text: one per line as "name, headline, link" or tab-separated, or a bare profile link."""
-    found = []
+    """People from pasted text: one per line as "name, headline, link" or tab-separated, or a bare profile link. Also the lines
+    left out, which hold neither a link nor what looks like a name."""
+    found, left = [], []
     for line in text.splitlines()[:200]:
         parts = [part.strip() for part in re.split(r'\t|\s+[|·–—]\s+|,\s+(?=https?://)', line) if part.strip()]
         link = next((part for part in parts if profile.fullmatch(part)), '') or next((m[0] for m in [profile.search(line)] if m), '')
@@ -666,11 +660,24 @@ def parse_paste(text):
             rest = [' '.join(word.capitalize() for word in re.sub(r'-[0-9a-f]{4,}$', '', unquote(profile.fullmatch(link)[1])).split('-'))]
         if rest:
             name, *headline = rest if len(rest) > 1 or ',' not in rest[0] else [piece.strip() for piece in rest[0].split(',', 1)]
-            try:
-                found.append(person(dict(name=name, headline=', '.join(headline), url=link, degree=degree)))
-            except ValueError:
-                continue
-    return found
+            if link or nameable(name, bool(headline)):
+                try:
+                    found.append(person(dict(name=name, headline=', '.join(headline), url=link, degree=degree)))
+                    continue
+                except ValueError:
+                    pass
+        if line.strip():
+            left.append(plain(line, 80))
+    return found, left
+
+
+def nameable(text, described):
+    """Whether text without a profile link can be a person's name: two to five words, the first and last with a capital where the
+    script has them. One word is enough with a headline after it, or in a script written without spaces."""
+    words = text.split()
+    capital = lambda word: word[0] != word[0].lower() or word[0].isalpha() and word[0].lower() == word[0].upper()
+    return (0 < len(words) <= 5 and not re.search(r'[\d@:;!?/<>{}=_]', text) and capital(words[0]) and capital(words[-1])
+            and (len(words) > 1 or described or words[0][0].lower() == words[0][0].upper()))
 
 
 def claimed(row):
@@ -731,7 +738,8 @@ def post(url, item, now=None):
     if kind not in ('parse', 'claim', 'read', 'people', 'outcome'):
         raise ValueError('unknown route')
     if kind == 'parse':
-        return dict(people=parse_paste(item.get('text', '') if isinstance(item.get('text'), str) else '')), 200
+        found, left = parse_paste(item.get('text', '') if isinstance(item.get('text'), str) else '')
+        return dict(people=found, left=left), 200
     if kind == 'claim':
         row = capture.taken(dict(id=key), now, 'people')
         return (claimed(row), 200) if row else (dict(error='no such capture'), 404)

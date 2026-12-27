@@ -4,7 +4,7 @@ import { post, useResource, useSponsored } from '../api'
 import Confirm from '../Confirm'
 import { moment, upcoming } from '../Interviews'
 import { Notice, input, quiet } from '../Modal'
-import { outcomes, rounds, tiers } from '../stages'
+import { disclosed, outcomes, rounds, tierLabel, tiers, unknown } from '../stages'
 import { Card, Failure } from '../ui'
 import { useDraft } from '../useUnsaved'
 import { Empty, heading, href, lead, link, pill, poll, settings } from './shared'
@@ -245,9 +245,21 @@ function Visa({ role, line }) {
           </dl>
         </>
       ) : (
-        <p className="mt-3 text-muted">
-          {sponsor?.tier === 'none' ? 'Their stated policy rules out H-1B transfers.' : 'Not in the filings on record. That is a gap in the data, not a sign that they do not sponsor. Ask the recruiter early.'}
-        </p>
+        <>
+          <p className="mt-3 flex items-center gap-2 font-medium">
+            <i className={`size-2 rounded-full ${(tiers[sponsor?.tier] ?? unknown)[1]}`} />
+            {tierLabel(sponsor?.tier)}
+          </p>
+          <p className="mt-1 text-muted">
+            {sponsor?.tier === 'none'
+              ? 'Their stated policy rules out H-1B transfers.'
+              : sponsor?.approvals
+                ? `${count(sponsor.approvals.total)} approved petitions, ${sponsor.approvals.period}`
+                : role.dol
+                  ? disclosed(role.dol)
+                  : 'Not in the DOL filings on record. Ask the recruiter early.'}
+          </p>
+        </>
       )}
       {stated && (
         <p className="mt-3 text-[12.5px] text-muted">

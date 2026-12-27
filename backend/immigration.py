@@ -34,11 +34,12 @@ def current():
     return resolve(stored())
 
 
-def clean(value, now):
-    if not (isinstance(value, dict) and value.get('status') in choices
-            and set(value) <= {'status', *(name for names in extra.values() for name in names)}):
+def clean(value, now, held=None):
+    """The status given, with the details held for every status, so trying another one loses none."""
+    details = {name for names in extra.values() for name in names}
+    if not (isinstance(value, dict) and value.get('status') in choices and set(value) <= {'status', *details}):
         raise ValueError('immigration needs a known status')
-    kept = {name: value[name] for name in extra.get(value['status'], ()) if name in value}
+    kept = {name: given for name, given in ((held or {}) | value).items() if name in details}
     if type(kept.get('i140Approved', False)) is not bool:
         raise ValueError('i140Approved must be true or false')
     return dict(status=value['status'], **visa.clean(kept, now, ('priorityDate', 'optEndDate')))

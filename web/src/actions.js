@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { post, reasonOf } from './api'
+import { get, post, reasonOf } from './api'
 
-export const undoWindow = 5000
+// long enough to read the reasons for a pass and pick one
+export const undoWindow = 10000
 const reinstate = (job) => post('/decision', { key: job.key, action: 'restore' })
 const remove = (job, version) => post('/leads', { id: job.id, version, deleted: true })
 const fields = ({ score, factors, sponsor, reasons, caveat, key, version, lead, judge, ruleScore, rank, status, research, ...job }) => job
@@ -104,5 +105,24 @@ export function useVerdicts({ where, onAct, onReturn, onChange }) {
       () => notify(`Couldn’t restore ${job.company}.`),
     )
 
-  return { done, toasts, act, undo, offer, say, dismiss, notify, reason, reopen, locked }
+  // a saved role goes back to the list. One with more history than being saved is removed in Applications, which asks first
+  async function unsave(job) {
+    const lead = (await get('/leads').catch(() => [])).find((row) => row.id === job.id || row.link?.id === job.id)
+    if (!lead) return notify(`Couldn’t unsave ${job.company}.`)
+    if (lead.events?.length > 1 || lead.interviews?.length) return void (location.hash = `#applications?lead=${encodeURIComponent(lead.id)}`)
+    const { version, events, interviews, ...kept } = lead
+    const mark = (status) => {
+      setDone((all) => ({ ...all, [job.id]: status }))
+      onChange?.()
+    }
+    return remove(lead, version ?? 0).then(
+      () => {
+        mark(null)
+        offer(`Unsaved ${job.company}`, () => post('/leads', kept).then(() => mark(verbs.save.done)))
+      },
+      (error) => error.body?.error === 'demo' || notify(`Couldn’t unsave ${job.company}.`),
+    )
+  }
+
+  return { done, toasts, act, undo, unsave, offer, say, dismiss, notify, reason, reopen, locked }
 }

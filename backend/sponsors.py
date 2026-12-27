@@ -197,17 +197,21 @@ def employer(job):
     return team if team and pattern.search((job.get('title') or '') + ' ' + opening) else name
 
 
+def record(name, lookup, shown=None):
+    """The one sponsor answer for an employer, and its DOL evidence. An employer outside the sponsor table takes its tier
+    from its own DOL H-1B LCAs, which carry no AI-role count."""
+    row, found = lookup.get(normalize(name)), dol.evidence(name, lookup)
+    return (dict(name=row['name'], tier=row['tier'], filings=row['filings'], aiFilings=row['aiFilings'],
+                 medianWage=row['medianWage'], period=row['period'], approvals=row.get('approvals')) if row
+            else found and found['h1b'] and dict(name=shown or name, tier=tier(found['h1b'], 0), filings=None,
+                                                 aiFilings=None, medianWage=None, period=found['year'], approvals=None)
+            or None), found
+
+
 def attach(jobs):
     lookup = index()
     for job in jobs:
-        row = lookup.get(employer(job))
-        job['dol'] = dol.evidence(employer(job), lookup)
-        # an employer outside the sponsor table takes its tier from its own DOL H-1B LCAs, which carry no AI-role count
-        job['sponsor'] = (dict(name=row['name'], tier=row['tier'], filings=row['filings'], aiFilings=row['aiFilings'],
-                               medianWage=row['medianWage'], period=row['period'], approvals=row.get('approvals')) if row
-                          else job['dol'] and job['dol']['h1b'] and dict(name=job.get('company'), tier=tier(job['dol']['h1b'], 0), filings=None,
-                                                                          aiFilings=None, medianWage=None, period=job['dol']['year'], approvals=None)
-                          or None)
+        job['sponsor'], job['dol'] = record(employer(job), lookup, job.get('company'))
     return jobs
 
 

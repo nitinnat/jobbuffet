@@ -150,7 +150,7 @@ function lines({ pay, places, baseline, offers }, onEdit) {
             info: 'An estimate for a single filer paid as an employee, in US dollars, in the places listed. A contractor’s tax is higher.',
             cell: cash('net'),
           },
-          { name: `In ${baseline} prices`, strong: true, best: 'adjusted', has: estimated, cell: cash('adjusted') },
+          baseline && { name: `In ${baseline} prices`, strong: true, best: 'adjusted', has: estimated, cell: cash('adjusted') },
         ]
       : []),
   ].filter((line) => line && (!line.has || offers.some(line.has)))

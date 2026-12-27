@@ -1,11 +1,12 @@
 import { startTransition, useEffect, useState } from 'react'
+import { comingBack } from './place'
 
 export const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 export const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
 
 // a long list: the first `size` rows are drawn with the view and the rest a part at a time, so nothing waits for all of them
 export function Parts({ size, children }) {
-  const [count, setCount] = useState(size)
+  const [count, setCount] = useState(() => (comingBack() ? children.length : size))
   const { length } = children
   useEffect(() => void (count < length && startTransition(() => setCount(count + size))), [count, length])
   return children.slice(0, count)
@@ -187,7 +188,7 @@ export function Gate({ gate }) {
   ) : (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-amber-900 ring-1 ring-amber-200">
       <i className="size-1.5 rounded-full bg-amber-500" />
-      {gate.unfinished ? 'Unfinished' : `${gate.violations.length} gate ${gate.violations.length === 1 ? 'issue' : 'issues'}`}
+      {gate.unfinished ? 'Unfinished' : `${gate.violations.length} ${gate.violations.length === 1 ? 'problem' : 'problems'}`}
     </span>
   )
 }

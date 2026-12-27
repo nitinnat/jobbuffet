@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
-import { kept, post, renew, useProfile, useResource, useSponsored } from './api'
+import { undoWindow } from './actions'
+import { useKept } from './place'
+import { useDraft } from './useUnsaved'
+import { kept, post, recent, renew, useProfile, useResource, useSponsored } from './api'
 import Known from './Known'
 import { Notice, input } from './Modal'
 import { AddRole, addRole } from './Pipeline'
@@ -11,8 +14,7 @@ import { Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import { compact } from './vet/charts'
 import Dossier from './vet/Dossier'
 import { trust, vetOf } from './vet/match'
-import { Choices } from './vet/Vet'
-import { ago, daysSince, disclosed, short, tierChips, tiers } from './stages'
+import { ago, daysSince, disclosed, lcas, short, tierChips, tierLabel, tiers, unknown } from './stages'
 import { useCommands } from './voice/commands'
 
 const flags = {
@@ -48,7 +50,7 @@ const inApp = (role) => `#role/${encodeURIComponent(role.id)}`
 function Tier({ company }) {
   const sponsored = useSponsored()
   if (!sponsored) return null
-  const [label, dot] = tiers[company.tier] ?? ['No filing data', 'ring-1 ring-[#b6bbc6] ring-inset']
+  const [label, dot] = tiers[company.tier] ?? unknown
   return (
     <span className="inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap text-muted">
       <i className={`size-1.5 rounded-full ${dot}`} />
@@ -193,7 +195,7 @@ function CompanyCard({ company, most, onToggle, onAdd }) {
 
       <div className="mt-4 flex-1 border-t border-line pt-3">
         <h3 className="flex items-baseline justify-between text-[12px] font-semibold">
-          {total ? plural(total, 'open role') : 'No open roles in the feed'}
+          {total ? plural(total, 'open role') : company.careersUrl ? 'Careers site not scanned' : 'No open roles in the feed'}
           {total > best.length && <span className="font-medium text-muted">top {best.length}</span>}
         </h3>
         {total > 0 && (
@@ -210,16 +212,14 @@ function CompanyCard({ company, most, onToggle, onAdd }) {
           </ul>
         )}
         {!total && company.careersUrl && (
-          <p className="mt-1 text-[12px] text-muted">
-            Their careers site is not scanned.{' '}
-            <a href={company.careersUrl} target="_blank" rel="noopener" className={`relative z-10 text-ink ${link}`}>
-              Search it
-            </a>{' '}
-            or{' '}
-            <button onClick={() => onAdd(company)} className={`relative z-10 text-ink ${link}`}>
-              add manually
+          <p className="mt-2 flex gap-4 text-[12px]">
+            <a href={company.careersUrl} target="_blank" rel="noopener" className={`relative z-10 ${link}`}>
+              Search careers site
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            <button onClick={() => onAdd(company)} className={`relative z-10 ${link}`}>
+              Add a role
             </button>
-            .
           </p>
         )}
       </div>
@@ -265,18 +265,29 @@ function Section({ title, aside, className = '', children }) {
 function Disclosures({ dol }) {
   if (!dol)
     return (
-      <Section title="DOL disclosures">
-        <p className="text-[12.5px] text-muted">No H-1B LCA or PERM filings for tech roles under this name in the latest DOL data.</p>
+      <Section title="Government filings">
+        <p className="text-muted">None for tech roles under this name</p>
       </Section>
     )
   const rate = (share) => (share === null ? '–' : `${Math.round(share * 100)}%`)
   const stats = [
-    ['H-1B LCAs', count(dol.h1b)],
-    ['PERM', count(dol.perm)],
-    ['H-1B certified', rate(dol.h1bCertified)],
+    ['H-1B filings', count(dol.h1b)],
+    ['Approved', rate(dol.h1bCertified)],
+    ['Green card filings', count(dol.perm)],
   ]
   return (
-    <Section title="DOL disclosures" aside={dol.year}>
+    <Section
+      title={
+        <>
+          Government filings
+          <Info label="these filings">
+            H-1B filings are Labor Condition Applications (LCAs), which an employer makes before each petition. Green card filings are PERM applications
+            {dol.perm > 0 && `, ${rate(dol.permCertified)} of them certified`}; they don’t change the match score. Both are for tech roles, from the U.S. Department of Labor.
+          </Info>
+        </>
+      }
+      aside={dol.year}
+    >
       <dl className="grid grid-cols-3 gap-2">
         {stats.map(([label, value]) => (
           <div key={label} className="flex flex-col-reverse rounded-xl bg-page px-3 py-2.5">
@@ -298,12 +309,6 @@ function Disclosures({ dol }) {
       )}
       <p className="mt-3 text-[12.5px] text-muted">
         Filed as {dol.entities.join(' · ')}
-        {dol.perm > 0 && (
-          <>
-            <br />
-            PERM certified {rate(dol.permCertified)}. PERM is shown for context and does not change the score.
-          </>
-        )}
       </p>
     </Section>
   )
@@ -314,55 +319,33 @@ const year = 365 * 864e5
 // `begin` starts the check at once, for a button that asked for it
 function Background({ company, vetted, loading, begin, onBuilt }) {
   const [key, setKey] = useState(vetted?.key)
-  const [choices, setChoices] = useState(null)
   const [error, setError] = useState(null)
   const [sending, setSending] = useState(false)
   useEffect(() => void (vetted && setKey(vetted.key)), [vetted?.key])
-  function start(body) {
+  // `known`: the check is of this page's company, so the server settles its site and never asks which one
+  function start() {
     setSending(true)
     setError(null)
-    post('/vet', body)
+    post('/vet', { text: company.name, known: true })
       .then(
         (found) => {
-          if (found.candidates) return setChoices({ ...found, text: body.text })
-          setChoices(null)
           setKey(found.key)
           onBuilt()
         },
-        (failure) => setError(failure.body?.error ?? 'Couldn’t start. Try again.'),
+        (failure) => setError(failure.body?.error === 'demo' ? 'Checks are off in the demo' : (failure.body?.error ?? 'Couldn’t start. Try again.')),
       )
       .finally(() => setSending(false))
   }
-  useEffect(() => void (begin && !loading && !vetted && start({ text: company.name })), [])
-  if (choices)
-    return (
-      <Choices
-        name={choices.name}
-        candidates={choices.candidates}
-        resolver={choices.resolver}
-        note={choices.note}
-        busy={sending}
-        onPick={(domain) => start({ text: choices.text, domain })}
-        onCancel={() => setChoices(null)}
-      />
-    )
-  if (key) return <Dossier key={key} id={key} onChange={onBuilt} />
+  useEffect(() => void (begin && !loading && !vetted && start()), [])
+  if (key) return <Dossier key={key} id={key} onChange={onBuilt} embedded />
   if (loading) return <div aria-busy="true" aria-label="Loading the background check" className="skeleton h-96 rounded-[20px]" />
   return (
     <Tile className="flex flex-col items-start gap-3 py-8">
       <h3 className="text-title font-black tracking-[-0.02em]">No background check yet</h3>
-      <p className="max-w-[60ch] text-muted">
-        Trust checks on the domain, SEC filings and funding, press and Hacker News, GitHub activity and what this app already knows, from public sources in about half a minute.
-      </p>
       <Notice>{error}</Notice>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={sending} onClick={() => start({ text: company.name })}>
-          {sending ? 'Searching the web…' : `Check ${company.name}`}
-        </Button>
-        <a href="#vet" className={`text-meta ${link}`}>
-          Paste a recruiter message instead
-        </a>
-      </div>
+      <Button disabled={sending} onClick={start}>
+        {sending ? 'Searching the web…' : `Check ${company.name}`}
+      </Button>
     </Tile>
   )
 }
@@ -372,57 +355,61 @@ function Loaded({ path, children }) {
 }
 
 // the headline tiles: sponsorship from the filings, money and recent events from the background check
-function Headlines({ company, dossier, onBackground }) {
+function Headlines({ company, dossier, loading, onBackground }) {
   const sponsored = useSponsored()
   const sec = dossier?.sections.sec
   const round = sec?.formD?.[0]
   const recent = (dossier?.timeline ?? []).filter((event) => Date.now() - Date.parse(event.date) < year).toReversed()
   const layoffs = recent.some((event) => event.kind === 'layoffs')
-  const later = (
-    <button onClick={onBackground} className={`mt-2 text-meta ${link}`}>
-      Run the background check
-    </button>
-  )
+  const press = [...(dossier?.sections.news?.articles ?? []), ...(dossier?.sections.gnews?.articles ?? [])].filter((row) => row.date && Date.now() - Date.parse(row.date) < year).length
+  // what the SEC said, and only that: nothing on file is claimed when it was asked and had nothing
+  const money = sec?.public
+    ? [`${sec.exchange} ${sec.ticker}`, 'Public company · SEC 10-K']
+    : round
+      ? [`${typeof round.sold === 'number' ? compact(round.sold) : 'Amount not stated'} raised`, `Form D, ${round.date.slice(0, 7)} · SEC`]
+      : sec?.status === 'empty'
+        ? ['No SEC record', 'Nothing filed with the SEC under this name']
+        : sec?.status === 'ok'
+          ? ['No raise on file', 'No Form D filed with the SEC']
+          : sec?.status === 'skipped' && !dossier.secContact
+            ? ['SEC lookups off', <a href="#settings/data" className={link}>Add an SEC contact</a>]
+            : ['SEC not checked', sec?.status === 'error' ? 'The SEC gave no answer' : null]
   return (
     <div className="grid gap-3 md:grid-cols-3">
       {sponsored && (
         <Tile>
           <Label>Sponsorship</Label>
-          <p className="mt-2 text-title font-black tracking-[-0.02em]">{tiers[company.tier]?.[0] ?? 'No filing data'}</p>
+          <p className="mt-2 text-title font-black tracking-[-0.02em]">{tierLabel(company.tier)}</p>
           <p className="mt-1 text-muted">
             {company.filings
               ? `${count(company.filings)} H-1B filings, ${count(company.aiFilings ?? 0)} for AI roles (${period(company)})`
               : company.approvals
                 ? `${count(company.approvals.total)} approved petitions, ${company.approvals.period}`
-                : (company.policy ?? 'Not in the filings on record')}
+                : (company.policy ?? (company.dol ? null : 'Not in the DOL filings on record'))}
           </p>
           {company.dol && <p className="mt-1 text-meta text-muted">{disclosed(company.dol)}</p>}
         </Tile>
       )}
-      <Tile>
-        <Label>Money</Label>
-        {!dossier ? (
-          <>
-            <p className="mt-2 text-muted">Not checked yet</p>
-            {later}
-          </>
-        ) : (
-          <>
-            <p className="mt-2 text-title font-black tracking-[-0.02em]">
-              {sec?.public ? `${sec.exchange} ${sec.ticker}` : round ? `${typeof round.sold === 'number' ? compact(round.sold) : 'Amount not stated'} raised` : 'No SEC record'}
-            </p>
-            <p className="mt-1 text-meta text-muted">{sec?.public ? 'Public company · SEC 10-K' : round ? `Form D, ${round.date.slice(0, 7)} · SEC` : 'Nothing filed with the SEC under this name'}</p>
-          </>
-        )}
-      </Tile>
-      <Tile className={sponsored ? '' : 'md:col-span-2'}>
+      {loading && <div aria-busy="true" aria-label="Loading the background check" className={`skeleton h-28 rounded-[20px] ${sponsored ? 'md:col-span-2' : 'md:col-span-3'}`} />}
+      {!dossier && !loading && (
+        <Tile className={sponsored ? 'md:col-span-2' : 'md:col-span-3'}>
+          <Label>Money and news</Label>
+          <p className="mt-2 text-muted">Not checked yet</p>
+          <button onClick={onBackground} className={`mt-2 text-meta ${link}`}>
+            Run the background check
+          </button>
+        </Tile>
+      )}
+      {dossier && (
+        <Tile>
+          <Label>Money</Label>
+          <p className="mt-2 text-title font-black tracking-[-0.02em]">{money[0]}</p>
+          <p className="mt-1 text-meta text-muted">{money[1]}</p>
+        </Tile>
+      )}
+      {dossier && <Tile className={sponsored ? '' : 'md:col-span-2'}>
         <Label>Recent</Label>
-        {!dossier ? (
-          <>
-            <p className="mt-2 text-muted">Not checked yet</p>
-            {later}
-          </>
-        ) : recent.length ? (
+        {recent.length ? (
           <>
             <ul className="mt-2 space-y-1">
               {recent.slice(0, 3).map((event) => (
@@ -434,10 +421,14 @@ function Headlines({ company, dossier, onBackground }) {
             </ul>
             <p className={`mt-1 text-meta ${layoffs ? 'font-semibold text-amber-800' : 'text-muted'}`}>{layoffs ? 'Layoff news in the last year' : 'No layoff news in the last year'}</p>
           </>
+        ) : press ? (
+          <button onClick={onBackground} className={`mt-2 text-left ${link}`}>
+            {count(press)} press {press === 1 ? 'article' : 'articles'} in the last year
+          </button>
         ) : (
-          <p className="mt-2 text-muted">No dated funding, press, launches or layoffs in the last year.</p>
+          <p className="mt-2 text-muted">No funding, launches, layoffs or press dated in the last year</p>
         )}
-      </Tile>
+      </Tile>}
     </div>
   )
 }
@@ -451,8 +442,7 @@ const tabOf = () => {
 // a company in full at #companies/<key>: overview, its open roles, who you know there, and the background check (Vet's
 // dossier)
 function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
-  const [edited, setNote] = useState(null)
-  const note = edited ?? company.note
+  const note = useDraft(`company:${company.key}`, company.note)
   const [all, setAll] = useState(false)
   const [expanded, setExpanded] = useState(null)
   const [tab, setTab] = useState(tabOf)
@@ -494,9 +484,6 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <a href="#companies" className={`w-fit text-meta ${link}`}>
-        All companies
-      </a>
       <Tile tone="decide" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start gap-3">
           <Initial name={company.name} size={44} radius={12} />
@@ -504,7 +491,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
             <Label>Company</Label>
             <h1 className="mt-1 text-heading leading-[1.1] font-black tracking-[-0.03em] text-balance sm:text-[length:var(--text-page)]">{company.name}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-1.5">
-              {sponsored && <Chip tone="inverse">{tiers[company.tier]?.[0] ?? 'No filing data'}</Chip>}
+              {sponsored && <Chip tone="inverse">{tierLabel(company.tier)}</Chip>}
               {vetted && (
                 <Chip tone={vetted.level === 'green' ? 'progress' : vetted.level ? 'urgent' : 'inverse'}>
                   Trust: {trust[vetted.level] ?? 'not enough to check'}
@@ -531,10 +518,10 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
         <>
           {vetted ? (
             <Loaded key={vetted.key} path={`/vet/${vetted.key}`}>
-              {(dossier) => <Headlines company={company} dossier={dossier} onBackground={() => pick('background', true)} />}
+              {(dossier) => <Headlines company={company} dossier={dossier} loading={!dossier} onBackground={() => pick('background', true)} />}
             </Loaded>
           ) : (
-            <Headlines company={company} onBackground={() => pick('background', true)} />
+            <Headlines company={company} loading={vet.loading} onBackground={() => pick('background', true)} />
           )}
           <div className="grid items-start gap-3 lg:grid-cols-2">
             {sponsored && (
@@ -561,7 +548,9 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                   </>
                 ) : approvals ? (
                   <>
-                    <p className="font-medium">{count(approvals.total)} approved H-1B petitions in {approvals.period}</p>
+                    <p className="font-medium">{count(approvals.total)} approved H-1B petitions in {approvals.period}
+                      <Info label="these petitions">From U.S. immigration (USCIS). The Department of Labor data has no filings under these names, which is a gap in the data. How many were for AI roles isn’t known.</Info>
+                    </p>
                     <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-meta">
                       {Object.entries(approvals.entities).map(([entity, total]) => (
                         <div key={entity} className="contents">
@@ -570,12 +559,15 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                         </div>
                       ))}
                     </dl>
-                    <p className="mt-3 text-meta text-muted">The LCA filing data has no rows for these entities: that is a gap in the data, not a sign they do not file. There is no AI-role count.</p>
                   </>
                 ) : (
                   <>
-                    <p className="font-medium">{company.policy ?? 'No filing data'}</p>
-                    {!company.policy && <p className="mt-1 text-meta text-muted">This employer is not in the filings on record. That is a gap in the data, not a sign that they do not sponsor.</p>}
+                    <p className="font-medium">{company.policy ?? tierLabel(company.tier)}</p>
+                    {!company.policy && (
+                      <p className="mt-1 text-meta text-muted">
+                        {company.dol ? `From its ${lcas(company.dol)} in ${company.dol.year}` : 'Not in the filings on record. A gap in the data, not a no.'}
+                      </p>
+                    )}
                   </>
                 )}
               </Section>
@@ -607,27 +599,34 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
               <form
                 onSubmit={(event) => {
                   event.preventDefault()
-                  onSave(company, { note })
+                  onSave(company, { note: note.value.trim() }).then((saved) => saved && note.discard())
                 }}
               >
                 <textarea
                   aria-label={`Notes on ${company.name}`}
                   rows={4}
                   maxLength={4000}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
+                  value={note.value}
+                  onChange={(event) => note.set(event.target.value)}
                   placeholder="A contact’s advice, a stated policy, when to reapply…"
                   className={`${input} resize-y leading-[1.5]`}
                 />
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-meta text-muted">{note !== company.note && 'Unsaved changes'}</span>
-                  <Button type="submit" variant="quiet" disabled={note === company.note}>
+                  <span role="status" className="text-meta text-muted">
+                    {note.restored ? 'Unsaved draft restored' : note.dirty && 'Unsaved, kept in this browser'}
+                  </span>
+                  {note.dirty && (
+                    <button type="button" onClick={note.discard} className="ml-auto text-meta font-medium text-muted hover:text-ink">
+                      Discard
+                    </button>
+                  )}
+                  <Button type="submit" variant="quiet" disabled={!note.dirty}>
                     Save notes
                   </Button>
                 </div>
               </form>
             </Section>
-            <Section title="Links" className="lg:col-span-2">
+            {links.length > 0 && <Section title="Links" className="lg:col-span-2">
               <div className="flex flex-wrap gap-2">
                 {links.map(([url, label]) => (
                   <Button key={label} as="a" variant="quiet" href={url} target="_blank" rel="noopener">
@@ -635,11 +634,8 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                     <Arrow />
                   </Button>
                 ))}
-                <Button id="company-add" variant="quiet" onClick={() => onAdd(company)}>
-                  Add a role manually
-                </Button>
               </div>
-            </Section>
+            </Section>}
           </div>
         </>
       )}
@@ -684,8 +680,8 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
           ) : (
             <p className="text-muted">{company.careersUrl ? 'Their careers site is not scanned, so roles here are added by hand.' : 'No matching roles in the feed right now.'}</p>
           )}
-          <Button variant="quiet" onClick={() => onAdd(company)} className="mt-3">
-            Add a role manually
+          <Button id="company-add" variant="quiet" onClick={() => onAdd(company)} className="mt-3">
+            Add a role
           </Button>
         </Section>
       )}
@@ -762,21 +758,21 @@ const listed = (rows, today) => ({ rows, today, queue: new Set(today.jobs.map((j
 export default function Companies() {
   const [state, setState] = useState(() => (kept('/companies') && kept('/today') ? listed(kept('/companies'), kept('/today')) : { loading: true }))
   const [open, setOpen] = useState(opened)
-  const [query, setQuery] = useState('')
-  const [view, setView] = useState('targets')
-  const [tier, setTier] = useState(null)
-  const [on, setOn] = useState({})
+  const [query, setQuery] = useKept('company.query', '')
+  const [view, setView] = useKept('company.view', 'targets')
+  const [tier, setTier] = useKept('company.tier', null)
+  const [on, setOn] = useKept('company.flags', {})
   const sponsored = useSponsored()
   const [, home] = useRegions()
   const filters = { ...flags, ...(sponsored && home && { home: [`Sponsors in ${home.name}`, (company) => company.regions?.[home.region] > 0] }) }
-  const [sort, setSort] = useState('score')
+  const [sort, setSort] = useKept('company.sort', 'score')
   const [adding, setAdding] = useState(null)
   const [notice, setNotice] = useState(null)
   const [filtering, setFiltering] = useState(false)
   const busy = useRef(false)
 
-  const load = () =>
-    Promise.all([renew('/companies'), renew('/today').catch(() => ({ jobs: [] }))]).then(
+  const load = (age) =>
+    Promise.all([renew('/companies', age), renew('/today', age).catch(() => ({ jobs: [] }))]).then(
       ([rows, today]) => {
         setState((previous) => (previous.rows === rows && previous.today === today ? previous : listed(rows, today)))
         return rows
@@ -784,7 +780,7 @@ export default function Companies() {
       (error) => setState((previous) => (previous.rows ? previous : { error })),
     )
   useEffect(() => {
-    load()
+    load(recent)
     const sync = () => setOpen(opened())
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
@@ -860,6 +856,14 @@ export default function Companies() {
         />
       ) : (
         <>
+          {open && (
+            <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-3.5 py-2.5 text-amber-900 ring-1 ring-amber-200">
+              <span className="font-semibold">No company at “{open}”</span>
+              <Button as="a" href={`#vet?company=${encodeURIComponent(open)}`}>
+                Check “{open}”
+              </Button>
+            </div>
+          )}
           <Tile className="mb-3">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -881,15 +885,12 @@ export default function Companies() {
                   label="View"
                   value={view}
                   onChange={setView}
-                  className="flex-1 sm:flex-none"
+                  className="max-sm:basis-full"
                   options={[
                     { value: 'targets', label: `Shortlist ${count(targets.length)}` },
                     { value: 'all', label: `All ${count(rows.length)}` },
                   ]}
                 />
-                <Button as="a" variant="decide" href="#vet">
-                  Vet a company
-                </Button>
               </div>
             </div>
 
@@ -991,7 +992,7 @@ export default function Companies() {
           onSubmit={(fields) => run(() => addRole(fields)).then((saved) => saved && setAdding(null))}
         />
       )}
-      {!current && !adding && notice && <Toasts toasts={[notice]} kits={{}} undoWindow={6000} onClose={() => setNotice(null)} />}
+      {!current && !adding && notice && <Toasts toasts={[notice]} undoWindow={undoWindow} onClose={() => setNotice(null)} />}
     </>
   )
 }

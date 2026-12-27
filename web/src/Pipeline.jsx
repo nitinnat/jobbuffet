@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { kept, post, reasonOf, renew, useResource, useSponsored } from './api'
-import { verbs } from './actions'
+import { kept, post, reasonOf, recent, renew, useResource } from './api'
+import { undoWindow, verbs } from './actions'
 import { AddRole, addRole, useCapture } from './Capture'
 import Confirm from './Confirm'
 import LeadDrawer, { Due } from './LeadDrawer'
@@ -8,6 +8,7 @@ import { moment, upcoming } from './Interviews'
 import { ReferralChip, warm } from './Referrals'
 import { dueNow } from './FollowUps'
 import Funnel from './Funnel'
+import Menu from './Menu'
 import Modal, { Notice, input, primary, quiet } from './Modal'
 import Toasts from './Toast'
 import useSentResume from './SentResume'
@@ -15,10 +16,10 @@ import Tailor from './Tailor'
 import Unpublished from './editor/Unpublished'
 import Triage from './Triage'
 import { Failure, Initial } from './ui'
-import { BigNumber, Button, Label, Segmented, Tile } from './ui/bento'
+import { BigNumber, Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import { useCommands } from './voice/commands'
 import { openPalette } from './voice/Talk'
-import { ago, daysSince, direct, entered, eventOf, short, stages, tiers, today, zone } from './stages'
+import { ago, daysSince, direct, entered, eventOf, short, stages, today, zone } from './stages'
 
 const messages = {
   409: 'This role changed elsewhere. The latest version is loaded, so check it and try again.',
@@ -43,30 +44,31 @@ const deferred = {
   done: (lead) => `Marked the next step for ${lead.company} done`,
 }
 
-const postings = {
-  live: ['Posting live', 'bg-lime'],
-  closed: ['Posting closed', 'bg-red-500'],
-  unchecked: ['Posting not checked', 'ring-1 ring-[#b6bbc6] ring-inset'],
-  none: ['No posting link', 'ring-1 ring-[#b6bbc6] ring-inset'],
-}
-
-function meta(lead, later) {
+// the one thing about a card that matters now: what needs attention, else what comes next, else how long it has been there
+function Status({ lead, due, later }) {
   const since = entered(lead)
-  if (lead.stage === 'Interview' && upcoming([lead])[0]) return `Next: ${moment(upcoming([lead])[0].round.at)}`
+  const next = lead.stage === 'Interview' && upcoming([lead])[0]
+  const closed = lead.stage === 'Saved' && lead.posting === 'closed'
+  if (due || closed)
+    return (
+      <>
+        {due && <Due row={due} brief />}
+        {closed && <Chip tone="urgent">Posting closed</Chip>}
+      </>
+    )
+  if (next) return moment(next.round.at)
   if (lead.stage === 'Interview' && later) return `Follow up ${short(later.due)}`
+  if (warm(lead.referral)) return <ReferralChip referral={lead.referral} />
   if (lead.stage === 'Saved') {
     const saved = lead.events?.find((event) => event.type === 'saved')?.at
     return saved ? `Saved ${ago(daysSince(saved))}` : lead.location
   }
-  if (lead.stage === 'Applied')
-    return lead.appliedAt ? `Applied ${short(lead.appliedAt)} · ${ago(daysSince(lead.appliedAt))}` : 'Applied, date not recorded'
-  if (since) return `In ${lead.stage} since ${daysSince(since) ? short(since) : 'today'}`
+  if (lead.stage === 'Applied') return lead.appliedAt ? `Applied ${ago(daysSince(lead.appliedAt))}` : 'Date not recorded'
+  if (since) return daysSince(since) ? `Since ${short(since)}` : 'Since today'
   return lead.appliedAt ? `Applied ${short(lead.appliedAt)}` : lead.location
 }
 
-function LeadCard({ lead, due, later, onOpen, onDetails, onMove, onDrag, picked, onPick, onTailor }) {
-  const tier = useSponsored() && tiers[lead.sponsor?.tier]
-  const [posting, dot] = postings[lead.posting ?? 'none']
+function LeadCard({ lead, due, later, onOpen, onMove, onDrag, onRemove, picking, picked, onPick, onTailor }) {
   return (
     <li
       draggable
@@ -80,11 +82,13 @@ function LeadCard({ lead, due, later, onOpen, onDetails, onMove, onDrag, picked,
     >
       <button
         id={`lead-${lead.id}`}
-        onClick={() => onOpen(lead)}
+        onClick={() => onOpen(lead.id)}
         className="block w-full text-left after:absolute after:inset-0 after:rounded-[12px] focus-visible:outline-none"
       >
         <span className="flex items-center gap-2.5">
-          <Initial name={lead.company} />
+          <span className={`flex flex-none ${picking ? 'invisible' : ''}`}>
+            <Initial name={lead.company} />
+          </span>
           <b className="min-w-0 flex-1 truncate font-bold">{lead.company}</b>
           <span className="relative z-[1] flex-none rounded-[7px] bg-decide px-1.5 py-0.5 text-meta font-black text-progress tabular-nums" title="Match score">
             <span className="sr-only">Match score </span>
@@ -93,67 +97,28 @@ function LeadCard({ lead, due, later, onOpen, onDetails, onMove, onDrag, picked,
         </span>
         <span className="mt-2 line-clamp-2 text-[12.5px] leading-[1.35] text-ink/80">{lead.title}</span>
       </button>
-      {(tier || due || warm(lead.referral)) && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {due && <Due row={due} />}
-          {warm(lead.referral) && <ReferralChip referral={lead.referral} />}
-          {tier && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted">
-              <i className={`size-1.5 rounded-full ${tier[1]}`} />
-              {tier[0]}
-            </span>
-          )}
-        </div>
-      )}
-      <p className="mt-2 text-[11.5px] text-muted">{meta(lead, later)}</p>
-      <div className="mt-1 -mr-1.5 flex items-center justify-end gap-1">
-        <button
-          onClick={() => onDetails(lead.id)}
-          aria-label={`Details and log for ${lead.company}, ${lead.title}`}
-          className="relative flex-none rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-page hover:text-ink pointer-coarse:min-h-11"
-        >
-          Details
-        </button>
-        <label className="relative flex flex-none items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-page hover:text-ink has-[:focus-visible]:bg-page has-[:focus-visible]:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
-          Move
-          <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m1 2.5 3 3 3-3" />
-          </svg>
-          <select
-            id={`move-${lead.id}`}
-            aria-label={`Move ${lead.company}, ${lead.title} to`}
-            value={lead.stage}
-            onChange={(event) => onMove(lead, event.target.value)}
-            className="absolute inset-0 cursor-pointer text-[16px] opacity-0"
-          >
-            {stages.map((stage) => (
-              <option key={stage}>{stage}</option>
-            ))}
-          </select>
+      {picking && (
+        <label className="absolute top-1 left-1 z-[1] flex size-11 cursor-pointer items-center justify-center">
+          <input type="checkbox" checked={picked} onChange={() => onPick(lead.id)} aria-label={`Select ${lead.company}, ${lead.title}`} className="size-4 cursor-pointer accent-ink" />
         </label>
-      </div>
-      {onTailor && (
-        <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-muted">
-          <label className="relative flex min-w-0 items-center gap-1.5 rounded-full px-1.5 py-0.5 leading-tight transition-colors hover:bg-page hover:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
-            <input
-              type="checkbox"
-              checked={picked}
-              onChange={() => onPick(lead.id)}
-              aria-label={`Select ${lead.company}, ${lead.title}`}
-              className="size-3.5 flex-none cursor-pointer accent-ink"
-            />
-            <i className={`size-1.5 flex-none rounded-full ${dot}`} />
-            {posting}
-          </label>
-          <button
-            onClick={() => onTailor(lead.id)}
-            aria-label={`Tailor résumé for ${lead.company}, ${lead.title}`}
-            className="relative flex-none rounded-full bg-page px-3 py-1 font-semibold text-ink transition-colors hover:bg-pill active:scale-[0.97]"
-          >
-            Tailor
-          </button>
-        </div>
       )}
+      <div className="mt-1.5 -mr-1.5 -mb-1 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+          <Status lead={lead} due={due} later={later} />
+        </div>
+        <Menu
+          id={`menu-${lead.id}`}
+          label={`Options for ${lead.company}, ${lead.title}`}
+          items={[
+            onPick && { text: 'Select', checked: picked, onSelect: () => onPick(lead.id) },
+            onTailor && { text: 'Tailor résumé', onSelect: () => onTailor(lead.id) },
+            { text: 'Role page', href: `#role/${encodeURIComponent(lead.link?.live ? lead.link.id : lead.id)}` },
+            lead.url && { text: 'Open posting', href: lead.url, external: true },
+            { heading: 'Move to', items: stages.map((stage) => ({ text: stage, checked: stage === lead.stage, radio: true, onSelect: () => onMove(lead, stage) })) },
+            { items: [{ text: 'Remove role', action: 'Remove', confirm: 'Remove this role and its history?', danger: true, onSelect: () => onRemove(lead) }] },
+          ]}
+        />
+      </div>
     </li>
   )
 }
@@ -333,13 +298,13 @@ export default function Pipeline() {
     location.hash = id ? `#applications?lead=${encodeURIComponent(id)}` : '#applications'
   }
 
-  const load = () =>
-    Promise.all(parts.map(renew)).then(
+  const load = (age) =>
+    Promise.all(parts.map((path) => renew(path, age))).then(
       (found) => setState((previous) => (found.every((part) => Object.values(previous).includes(part)) ? previous : board(found))),
       (error) => setState((previous) => (previous.leads ? previous : { error })),
     )
   useEffect(() => {
-    load()
+    load(recent)
   }, [])
   useEffect(() => {
     if (document.activeElement === document.body) document.getElementById(refocus.current)?.focus()
@@ -367,6 +332,7 @@ export default function Pipeline() {
   const edit = (lead, fields) => run(() => post('/leads', { id: lead.id, version: lead.version ?? 0, ...fields }))
   const defer = (lead, action, kind) => run(() => post(address(lead, 'followup'), { action, kind, version: lead.version ?? 0 }), deferred[action](lead))
   const withdraw = (lead, body) => run(() => post(address(lead, 'withdraw'), { ...body, version: lead.version ?? 0 }), 'Deleted the entry')
+  const remove = (lead) => run(() => post('/leads', { id: lead.id, version: lead.version ?? 0, deleted: true }))
   const interview = (lead, body) => run(() => post(address(lead, 'interview'), { ...body, version: lead.version ?? 0 }))
 
   useCommands(
@@ -451,7 +417,6 @@ export default function Pipeline() {
   const closedCollapsed = !closedOpen && !(filtered && shown.some((lead) => lead.stage === 'Closed'))
   const modal = find(open) || find(applying) || find(tailoring) || adding || triaging
   const tab = mobileStage ?? active.find((stage) => summary.stages[stage]) ?? 'Saved'
-  const openRole = (lead) => (lead.link?.live ? (location.hash = `#role/${encodeURIComponent(lead.link.id)}`) : setOpen(lead.id))
   const goal = preferences.data?.extras?.includes('goal')
   const weekGoal = (preferences.data?.goal ?? 5) * 5
   const stats = metrics.data
@@ -539,8 +504,8 @@ export default function Pipeline() {
                   </a>
                 ) : stage === 'Saved' &&
                 selected.length > 0 && (
-                  <Confirm question={`Move ${selected.length} saved ${roles} to Closed?`} action="Archive" onConfirm={archive} className={`${quiet} whitespace-nowrap`}>
-                    Archive {selected.length} selected
+                  <Confirm question={`Move ${selected.length} saved ${roles} to Closed?`} action="Archive" label={`Archive ${selected.length} selected`} onConfirm={archive} className={`${quiet} whitespace-nowrap`}>
+                    Archive {selected.length}
                   </Confirm>
                 )
               }
@@ -556,11 +521,11 @@ export default function Pipeline() {
                   lead={lead}
                   due={dueRows.get(lead.id)}
                   later={followups.upcoming.find((row) => row.lead.id === lead.id && row.kind === 'planned')}
-                  onOpen={openRole}
-                  onDetails={setOpen}
+                  onOpen={setOpen}
+                  onRemove={remove}
                   onMove={move}
                   onDrag={setDragging}
-                  {...(stage === 'Saved' && { picked: picked.includes(lead.id), onPick: toggle, onTailor: setTailoring })}
+                  {...(stage === 'Saved' && { picking: selected.length > 0, picked: picked.includes(lead.id), onPick: toggle, onTailor: setTailoring })}
                 />
               ))}
             </Column>
@@ -601,7 +566,7 @@ export default function Pipeline() {
           onDefer={defer}
           onRound={interview}
           onWithdraw={withdraw}
-          onRemove={(lead) => run(() => post('/leads', { id: lead.id, version: lead.version ?? 0, deleted: true }))}
+          onRemove={remove}
           onUnlink={(lead) => run(() => post(address(lead, 'unlink'), { version: lead.version ?? 0 }))}
           onRelink={(lead) => run(() => post(address(lead, 'link'), { version: lead.version ?? 0 }))}
         />
@@ -661,7 +626,7 @@ export default function Pipeline() {
           }
         />
       )}
-      {!modal && notice && <Toasts toasts={[notice]} undoWindow={6000} onUndo={(toast) => run(toast.undo, 'Undone')} onClose={() => setNotice(null)} />}
+      {!modal && notice && <Toasts toasts={[notice]} undoWindow={undoWindow} onUndo={(toast) => run(toast.undo, 'Undone')} onClose={() => setNotice(null)} />}
     </>
   )
 }

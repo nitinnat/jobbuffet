@@ -11,15 +11,20 @@ let writes = 0
 export const written = () => writes
 
 // The last answers, so a view opened again shows its data at once and a fresh copy replaces it. `epoch` moves when a write starts
-// and when it ends: an answer asked for before then is never shown, and the ones in `ahead` are fetched again once writing pauses
-const ahead = new Set()
+// and when it ends: an answer asked for before then is never shown
+const atOnce = new Set()
 const answers = new Map()
 const asking = new Map()
 const saving = new Set()
-let epoch = 0
-let pause
+const epoch = { any: 0, own: 0 }
+let pause, refill
 
-export const kept = (path) => (answers.get(path)?.epoch === epoch ? answers.get(path).data : undefined)
+// a decision, an application or a company says nothing about the person or their master résumé, so these outlive it
+const own = /^\/(document|preferences|visa|health)$/
+const work = /^\/(decision|leads|searches|offers|companies|people|prep|vet)\b/
+const now = (path) => (own.test(path) ? epoch.own : epoch.any)
+
+export const kept = (path) => (answers.get(path)?.epoch === now(path) ? answers.get(path).data : undefined)
 
 async function ask(path, from) {
   const response = await fetch(path)
@@ -32,36 +37,45 @@ async function ask(path, from) {
   const data = same ? last.data : await response.json()
   const newer = answers.get(path)
   if (newer?.epoch > from) return newer.data
-  answers.set(path, { data, tag, epoch: from })
+  answers.set(path, { data, tag, epoch: from, at: Date.now() })
   return data
 }
 
 // keeps an answer that was not a plain GET
-export const keep = (key, data) => void answers.set(key, { data, epoch })
+export const keep = (key, data) => void answers.set(key, { data, epoch: now(key) })
 
-// a fresh copy; views that ask for the same one together share the request
-export function renew(path) {
+// a fresh copy, or one at most `age` ms old; views that ask for the same one together share the request
+export function renew(path, age = 0) {
+  const at = now(path)
+  if (kept(path) !== undefined && Date.now() - answers.get(path).at < age) return Promise.resolve(kept(path))
   const running = asking.get(path)
-  if (running?.epoch === epoch) return running.request
-  const request = ask(path, epoch).finally(() => asking.get(path)?.request === request && asking.delete(path))
-  asking.set(path, { request, epoch })
+  if (running?.epoch === at) return running.request
+  const request = ask(path, at).finally(() => asking.get(path)?.request === request && asking.delete(path))
+  asking.set(path, { request, epoch: at })
   return request
 }
 
 // one at a time, so a view opened meanwhile does not wait behind them
 export async function prepare(paths) {
-  for (const path of paths) ahead.add(path)
   for (const path of paths) if (kept(path) === undefined) await renew(path).catch(() => {})
 }
 
-function change(request) {
+// the addresses a view shows from their last answer unless it says otherwise, and what to do once writing pauses
+export const instant = (paths) => paths.forEach((path) => atOnce.add(path))
+export const afterSaving = (run) => (refill = run)
+
+function change(path, request) {
+  const move = () => {
+    epoch.any++
+    if (!work.test(path)) epoch.own++
+  }
   const done = () => {
     saving.delete(request)
-    epoch++
+    move()
     clearTimeout(pause)
-    pause = setTimeout(() => saving.size || prepare([...ahead]), 300)
+    pause = setTimeout(() => saving.size || refill?.(), 300)
   }
-  epoch++
+  move()
   saving.add(request)
   request.then(done, done)
   return request
@@ -70,7 +84,7 @@ function change(request) {
 const failure = async (path, response) => Object.assign(Error(`${path} ${response.status}`), { status: response.status, body: await response.json().catch(() => null) })
 
 // these draw or check a document and change nothing a view shows; the editor sends some at each pause in typing
-export const post = (path, body) => (/^\/(answers|kit|studio\/(layout|target)|document\/(copy\/)?draft)$/.test(path) ? send(path, body) : change(send(path, body)))
+export const post = (path, body) => (/^\/(answers|kit|studio\/(layout|target)|document\/(copy\/)?draft)$/.test(path) ? send(path, body) : change(path, send(path, body)))
 
 async function send(path, body) {
   const response = await fetch(path, {
@@ -88,17 +102,21 @@ async function send(path, body) {
   return response.status === 204 ? null : response.json()
 }
 
+// a view opened by a link uses the copy asked for when the pointer came to it
+export const recent = 1000
+
 // `again` shows the kept answer while the fresh one loads. A form that starts from the answer must not: it would keep the old one
-export function useResource(path, again = ahead.has(path)) {
+export function useResource(path, again = atOnce.has(path)) {
   const [state, setState] = useState(() => (again && kept(path) !== undefined ? { data: kept(path) } : { loading: true }))
-  const reload = useCallback(
-    () =>
-      renew(path).then(
+  const fill = useCallback(
+    (age) =>
+      renew(path, age).then(
         (data) => setState((previous) => (previous.data === data ? previous : { data })),
         (error) => setState((previous) => (previous.data ? previous : { error })),
       ),
     [path],
   )
+  const reload = useCallback(() => fill(), [fill])
   const retry = useCallback(() => {
     setState({ loading: true })
     reload()
@@ -107,7 +125,7 @@ export function useResource(path, again = ahead.has(path)) {
   useEffect(() => {
     // a view opened while a change is being saved asks again once it is
     const changing = [...saving]
-    reload()
+    fill(recent)
     if (changing.length) Promise.allSettled(changing).then(reload)
     addEventListener('refresh', reload)
     return () => removeEventListener('refresh', reload)
@@ -171,7 +189,7 @@ export const [reloadVoice, useVoice] = shared('/voice/status')
 export async function importNetwork(files) {
   let summary
   for (const file of files)
-    summary = await change(fetch(`/people/import?name=${encodeURIComponent(file.name)}`, {
+    summary = await change('/people/import', fetch(`/people/import?name=${encodeURIComponent(file.name)}`, {
       method: 'POST',
       headers: { 'Content-Type': file.name.toLowerCase().endsWith('.zip') ? 'application/zip' : 'text/csv' },
       body: file,

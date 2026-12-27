@@ -514,9 +514,9 @@ def run(pool, feed=None):
     while True:
         state['again'] = False
         try:
-            judge(pool, feed=feed)
+            if judge(pool, feed=feed):
+                state['last'] = datetime.now(timezone.utc).isoformat()
         finally:
-            state['last'] = datetime.now(timezone.utc).isoformat()
             running.release()
         if not state['again'] or not running.acquire(blocking=False):
             return

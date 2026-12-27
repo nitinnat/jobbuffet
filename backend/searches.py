@@ -12,8 +12,8 @@ config = dict(most=20, name=60, text=200, pay=2000)
 text = lambda value: isinstance(value, str) and 0 < len(value.strip()) <= config['text']
 one = lambda *values: lambda value: isinstance(value, str) and value in values
 # the filters as Find's address holds them, without the ones left at their default; pay is in thousands
-filters = dict(q=text, market=text, family=text, tier=one('strong', 'some', 'thin', 'none', 'unknown'), fit=one('strong', 'good', 'stretch', 'poor', 'unread'),
-               pay=lambda value: type(value) is int and 1 <= value <= config['pay'], sort=one('age', 'fit'), view=one('lead'),
+filters = dict(q=text, market=text, family=text, company=text, tier=one('strong', 'some', 'thin', 'none', 'unknown'), fit=one('strong', 'good', 'stretch', 'poor', 'unread'), pay=lambda value: type(value) is int and 1 <= value <= config['pay'],
+               sort=one('age', 'fit'), view=one('lead'),
                research=lambda value: type(value) is int and value == 1)
 
 

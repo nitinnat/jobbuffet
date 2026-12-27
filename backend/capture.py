@@ -92,7 +92,7 @@ def extract(posting, url='', page=''):
         result['title'] = found(head, head)
     if 'pay' not in result and (match := pay_range.search(posting)):
         result['pay'] = found(pay(match), line_of(posting, match.start()))
-    known = [pattern for name, pattern in user.markets().items() if name != 'Remote']
+    known = [pattern for pattern in user.named_places() if pattern != user.markets().get('Remote')]
     for head in heads:
         first, *rest = [part.strip() for part in divided.split(head)]
         where = next((part for part in rest if spot.fullmatch(part) or any(re.fullmatch(pattern, part, re.I) for pattern in known)), None)
@@ -104,9 +104,9 @@ def extract(posting, url='', page=''):
                 result.setdefault('company', found(first, head))
     if 'location' not in result:
         lines = (line for line in posting.splitlines() if len(line) <= 120)
-        if place := next((line for line in lines if any(re.search(pattern, line, re.I) for pattern in user.markets().values())), None):
+        if place := next((line for line in lines if any(re.search(pattern, line, re.I) for pattern in user.named_places())), None):
             result['location'] = found(place if len(place) <= 60 else next(
-                re.search(pattern, place, re.I)[0] for pattern in user.markets().values() if re.search(pattern, place, re.I)), place)
+                re.search(pattern, place, re.I)[0] for pattern in user.named_places() if re.search(pattern, place, re.I)), place)
     return result
 
 

@@ -101,7 +101,7 @@ export default function VoiceSettings() {
             Voice
           </h2>
           <p className="mt-1 max-w-[62ch] text-muted">
-            Dictate into any text field. Audio never leaves this computer.
+            Audio never leaves this computer.
           </p>
         </div>
         <Segmented

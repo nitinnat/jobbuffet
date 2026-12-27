@@ -58,6 +58,6 @@ export function redirect(event) {
 redirect()
 addEventListener('hashchange', redirect)
 
-export const viewOf = () => heads[location.hash.slice(1).split(/[?/]/)[0]] ?? 'Today'
+export const viewOf = (hash = location.hash) => heads[hash.slice(1).split(/[?/]/)[0]] ?? 'Today'
 export const destinationOf = (view) => destinations.find(({ views }) => views.some(([name]) => name === view))
 export const hrefOf = (view) => destinationOf(view)?.views.find(([name]) => name === view)[1] ?? '#' + slug(view)

@@ -35,7 +35,7 @@
   --animate-deal: deal 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-rise: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-shimmer: shimmer 1.4s linear infinite;
-  --animate-countdown: countdown 5s linear forwards;
+  --animate-countdown: countdown 10s linear forwards;
 }
 
 @theme static {
@@ -65,6 +65,7 @@
   html { background: var(--color-page); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
   /* what is typed runs from the right when its first letter does */
   input, textarea { unicode-bidi: plaintext; }
+  [data-mic] { padding-inline-end: 36px !important; }
   body { font-size: var(--text-body); line-height: 1.45; font-feature-settings: 'cv11', 'ss01'; }
   button, a { -webkit-tap-highlight-color: transparent; }
   button { cursor: pointer; }

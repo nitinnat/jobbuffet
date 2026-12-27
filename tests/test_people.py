@@ -60,7 +60,7 @@ class Ranking(test_prep.Server):
         self.assertEqual(theo['reasons'], ['Headline names Agent Platform: likely on the team', 'Engineer',
                                            'Messaged before: 3 messages, last Jun 2, 2026', '1st-degree connection',
                                            'In touch within the last year, Jun 2, 2026'])
-        self.assertIn('Former colleague at Globex', order[1]['reasons'])
+        self.assertEqual((order[1]['ties'], order[1]['reasons'][2]), (['employer'], 'Also worked at Globex'))
         self.assertEqual(order[3]['reasons'][:3], ['Team not named in their headline', 'Engineer', 'No known tie yet'])
         self.assertEqual(order[-1]['reasons'][1], 'Recruiter, asked last')
 
@@ -171,7 +171,7 @@ class Routes(test_prep.Server):
                                  dict(name='Jun Abe', headline='Engineer, ex-Globex', url='https://www.linkedin.com/in/jun-abe', degree='3rd')])
         self.assertEqual(status, 200)
         self.assertEqual([(row['name'], row['relationship'], row['via']) for row in page['people']],
-                         [('Theo Marsh', 'second', ''), ('Jun Abe', 'colleague', 'Globex'), ('Morgan Vale', 'recruiter', '')])
+                         [('Theo Marsh', 'none', ''), ('Jun Abe', 'none', ''), ('Morgan Vale', 'none', '')])
         status, page = self.add([dict(name='T. Marsh', headline='Tech Lead, Agent Platform', url='https://linkedin.com/in/Theo-Marsh/', degree='1st')], 'paste')
         theo = page['people'][0]
         self.assertEqual((len(page['people']), theo['name'], theo['headline'], theo['degree']), (3, 'Theo Marsh', 'Tech Lead, Agent Platform', '1st'))
@@ -186,6 +186,24 @@ class Routes(test_prep.Server):
         self.assertEqual(status, 200)
         self.assertEqual([(row['name'], row['headline'], row['degree']) for row in found['people']],
                          [('Theo Marsh', 'Staff Engineer at Initech', ''), ('Ana Kim', '', ''), ('Ro Chen', 'Recruiter', '2nd'), ('Just A Name', '', '')])
+
+    def test_what_is_no_person_is_left_out_and_said(self):
+        text = 'hello there nothing\nfoo\n李小龙\nMadonna, Engineer\nMadonna\nLudwig van Beethoven\n- buy milk at 5\njane doe\thttps://www.linkedin.com/in/jane-doe'
+        found = self.request('/people/parse', dict(text=text))[1]
+        self.assertEqual([row['name'] for row in found['people']], ['李小龙', 'Madonna', 'Ludwig van Beethoven', 'jane doe'])
+        self.assertEqual(found['left'], ['hello there nothing', 'foo', 'Madonna', '- buy milk at 5'])
+
+    def test_an_ask_counts_for_its_role_alone_and_goes_when_taken_back(self):
+        page = self.add([dict(name='Theo Marsh', headline='Staff Engineer')])[1]
+        theo = page['people'][0]['id']
+        page = self.request('/people/outcome/i1', dict(contact=theo, action='status', status='asked', version=page['version']))[1]
+        saved = companies.load()['initech']['contacts']
+        self.assertEqual((people.state_of(saved, 'i1')['asked'], people.state_of(saved, 'another')['asked']), (1, 0))
+        kinds = lambda: [row['kind'] for row in self.request(f'/people/drafts/i1?contact={theo}')[1]['drafts']]
+        self.assertEqual(kinds(), ['weak', 'followup'])
+        page = self.request('/people/outcome/i1', dict(contact=theo, action='status', status='to_ask', version=page['version']))[1]
+        self.assertEqual((kinds(), page['people'][0]['outcome']['on'], companies.load()['initech']['contacts'][0]['contactedOn']), (['weak'], '', ''))
+        self.assertEqual(people.followups(datetime.now(timezone.utc) + timedelta(days=30)), dict(due=[], upcoming=[]))
 
     def test_outcomes_per_person_and_role_feed_todays_follow_ups(self):
         page = self.add([dict(name='Theo Marsh', headline='Staff Engineer, Agent Platform', url='https://www.linkedin.com/in/theo-marsh')])[1]

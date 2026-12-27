@@ -131,7 +131,7 @@ def view():
     rows = [figured(row) for row in (*(of_lead(lead) for lead in pipeline.load() if lead.get('stage') == 'Offer'), *by_hand())]
     rows.sort(key=lambda row: row['due'] or '9999')
     return dict(offers=rows, highest=highest(rows), pay=profile['pay'], currencies=currencies, units=units,
-                places={key: place['label'] for key, place in places.items()}, baseline=places[profile['baseline']]['label'])
+                places={key: place['label'] for key, place in places.items()}, baseline=places[profile['baseline']]['label'] if profile['baseline'] in sum(user.places().values(), []) else None)
 
 
 def clean(item):

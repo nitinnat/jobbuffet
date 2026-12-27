@@ -25,7 +25,7 @@ export const rounds = {
   hiring_manager: 'Hiring manager',
 }
 export const outcomes = { pending: 'Pending', passed: 'Passed', rejected: 'Rejected', cancelled: 'Cancelled' }
-export { disclosed, tierChips, tiers } from './Sponsor'
+export { disclosed, lcas, tierChips, tierLabel, tiers, unknown } from './Sponsor'
 
 const iso = (date) => date.toLocaleDateString('en-CA')
 // the server dates events in the timezone from Settings, so "today" is read there rather than from this browser's clock

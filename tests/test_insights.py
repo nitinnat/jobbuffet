@@ -10,8 +10,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import db
+import discover
 import fixtures
 import insights
+import pipeline
 import server
 
 
@@ -112,6 +114,23 @@ class Overview(unittest.TestCase):
         self.assertIsNone(markets['Remote']['pay'])
         self.assertIsNone(markets['Remote']['regionFilings'])
         self.assertEqual(markets['NYC']['places'][0]['net'], round(insights.net(290_000, 'nyc')))
+
+    def test_a_number_counts_what_its_list_in_find_holds(self):
+        twin = dict(company='Initech', title='Senior Software Engineer, Agents Core')
+        jobs = JOBS + [job('a5', location='New York, NY', cities=['NYC'], pay='', **twin), job('a6', 'Umbrella', 'Engineering Manager, Agents', 'Seattle, WA', ['Seattle'], ''),
+                       job('a7', 'Vandelay', 'Senior Evals Engineer, Agents', 'Seattle, WA', ['Seattle'], ''), job('a8', 'Hooli', 'Agent Engineer', 'Seattle, WA', ['Seattle'], '')]
+        discover.save(dict(checked=NOW.isoformat(), jobs=jobs))
+        db.put('decisions', dict(action='pass', at=NOW.isoformat()), _id='example.com/jobs/a8')
+        pipeline.save([dict(id='a7', company='Vandelay', title='Senior Evals Engineer, Agents', url='https://example.com/jobs/a7', stage='Saved')])
+        view = insights.overview(NOW)
+        markets = {market['name']: market['roles'] for market in view['markets']}
+        # a manager's role and a saved one are listed, a passed one is not, and a twin counts in the market the other isn't in
+        self.assertEqual((view['roles'], markets['Seattle'], markets['NYC']), (5, 4, 2))
+        self.assertEqual({row['name']: row['roles'] for row in view['families']}['Evals'], 1)
+
+    def test_remote_pay_without_a_place_is_counted_from_the_baseline(self):
+        self.assertEqual([place['place'] for place in insights.market('Remote', [], {})['places']], ['nyc'])
+        self.assertEqual(insights.market('Boston', [], {})['places'], [])
 
     @fixtures.profile(pay=dict(target=300_000, floor=220_000))
     def test_pay_reads_the_floor_from_the_profile(self):

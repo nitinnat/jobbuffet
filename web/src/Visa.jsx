@@ -1,79 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { post, useImmigration, useResource } from './api'
+import { useImmigration, useResource } from './api'
 import { shortDate } from './FollowUps'
 import { Card, Tile } from './ui'
 import content from './visaFacts.json'
 
-const field = 'mt-1.5 block w-full rounded-xl border border-pill bg-white px-3 py-2 text-[14px]'
-
-function Settings({ visa, onClose, i140 = true }) {
-  const dialog = useRef(null)
-  const [approved, setApproved] = useState(visa.data.approvedOn ?? '')
-  const [last, setLast] = useState(visa.data.lastDayEmployed ?? '')
-  const [state, setState] = useState(null)
-  useEffect(() => dialog.current.showModal(), [])
-
-  function save(event) {
-    event.preventDefault()
-    setState('saving')
-    post('/preferences', { version: visa.data.version, ...(i140 && { i140ApprovedOn: approved }), lastDayEmployed: last })
-      .then(visa.reload)
-      .then(onClose, () => setState('failed'))
-  }
-
-  return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      aria-labelledby="visa-dates"
-      className="m-auto w-[min(380px,calc(100vw-32px))] rounded-[20px] bg-white p-[22px] text-ink shadow-deck backdrop:bg-ink/40"
-    >
-      <form onSubmit={save}>
-        <h2 id="visa-dates" className="text-[14px] font-semibold">
-          Visa dates
-        </h2>
-        {i140 && (
-          <label className="mt-4 block font-medium">
-            I-140 approval date
-            <input type="date" value={approved} max={visa.data.today} onChange={(event) => setApproved(event.target.value)} className={field} />
-          </label>
-        )}
-        <label className="mt-3.5 block font-medium">
-          Last day employed <span className="font-normal text-muted">(optional)</span>
-          <input type="date" value={last} onChange={(event) => setLast(event.target.value)} className={field} />
-        </label>
-        {state === 'failed' && (
-          <p role="alert" className="mt-3 text-[12px] text-[#b45309]">
-            Couldn’t save. Check the dates, or reload if this page has been open a while.
-          </p>
-        )}
-        <div className="mt-5 flex items-center gap-2">
-          <button
-            disabled={state === 'saving'}
-            className="rounded-full bg-ink px-4 py-2 font-semibold text-white transition-colors hover:bg-ink/85 disabled:opacity-50"
-          >
-            Save
-          </button>
-          <button type="button" onClick={onClose} className="rounded-full bg-page px-4 py-2 font-semibold transition-colors hover:bg-pill">
-            Cancel
-          </button>
-          {(approved || last) && (
-            <button
-              type="button"
-              onClick={() => {
-                setApproved('')
-                setLast('')
-              }}
-              className="ml-auto rounded-full px-3 py-2 font-medium text-muted transition-colors hover:text-ink"
-            >
-              Clear dates
-            </button>
-          )}
-        </div>
-      </form>
-    </dialog>
-  )
-}
+const work = '#settings/work'
+const pill = 'mt-2.5 rounded-full bg-ink px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-ink/85'
 
 const graceLine = ({ state, day, of, ends }, last) =>
   ({
@@ -83,7 +14,6 @@ const graceLine = ({ state, day, of, ends }, last) =>
   })[state]
 
 function StatusTile({ className, visa, status }) {
-  const [editing, setEditing] = useState(false)
   const { grace, lastDayEmployed } = visa.data ?? {}
   return (
     <Tile
@@ -93,7 +23,7 @@ function StatusTile({ className, visa, status }) {
       className={className}
       title={<span className="font-medium text-muted">Work authorization</span>}
       note={
-        <a href="#settings" className="rounded-md font-medium transition-colors hover:text-ink">
+        <a href={work} className="tap rounded-md font-medium transition-colors hover:text-ink">
           Change
         </a>
       }
@@ -101,13 +31,7 @@ function StatusTile({ className, visa, status }) {
       <b className="mt-2 block text-[22px] leading-[1.25] font-bold tracking-[-0.02em]">{status.label}</b>
       <p className="mt-2 text-[12px] text-[#2f4c5c]">What an employer must do: {status.employer}</p>
       {status.optEndDate && <p className="mt-1.5 text-[12px] text-[#2f4c5c]">OPT ends {shortDate(status.optEndDate, true)}</p>}
-      {status.bound && (
-        <button onClick={() => setEditing(true)} className="mt-2.5 self-start rounded-md text-[12px] font-medium text-muted transition-colors hover:text-ink">
-          {lastDayEmployed ? 'Edit last day employed' : 'Set last day employed'}
-        </button>
-      )}
       {grace && <p className="mt-2.5 border-t border-black/10 pt-2.5 text-[12px] text-[#2f4c5c]">{graceLine(grace, lastDayEmployed)}</p>}
-      {editing && <Settings visa={visa} i140={false} onClose={() => setEditing(false)} />}
     </Tile>
   )
 }
@@ -118,7 +42,7 @@ export function AskTile({ className, onDone }) {
       <h2 className="text-[14px] font-medium text-muted">Work authorization</h2>
       <b className="mt-2 block text-[22px] leading-[1.25] font-bold tracking-[-0.02em]">Not set</b>
       <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-medium text-muted">
-        <a href="#settings" className="rounded-md transition-colors hover:text-ink">
+        <a href={work} className="tap rounded-md transition-colors hover:text-ink">
           Choose in Settings
         </a>
         <button onClick={onDone} className="rounded-md transition-colors hover:text-ink">
@@ -137,7 +61,6 @@ export function VisaTile({ className, status }) {
 }
 
 function I140Tile({ className, visa, status }) {
-  const [editing, setEditing] = useState(false)
   const { protection, grace, lastDayEmployed } = visa.data ?? {}
   const date = protection && shortDate(protection.date, true)
 
@@ -149,11 +72,9 @@ function I140Tile({ className, visa, status }) {
       className={className}
       title={<span className="font-medium text-muted">I-140 protection</span>}
       note={
-        (protection || grace) && (
-          <button onClick={() => setEditing(true)} className="tap rounded-md font-medium transition-colors hover:text-ink">
-            Edit dates
-          </button>
-        )
+        <a href={work} className="tap rounded-md font-medium transition-colors hover:text-ink">
+          Change
+        </a>
       }
     >
       {protection ? (
@@ -187,17 +108,13 @@ function I140Tile({ className, visa, status }) {
       ) : (
         <div className="flex flex-1 flex-col items-start justify-center pt-2">
           <p className="text-[12px] text-[#2f4c5c]">Add your approval date to count the days to day 180.</p>
-          <button
-            onClick={() => setEditing(true)}
-            className="mt-2.5 rounded-full bg-ink px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-ink/85"
-          >
+          <a href={work} className={pill}>
             Set approval date
-          </button>
+          </a>
         </div>
       )}
       {status?.priorityDate && <p className="mt-1.5 text-[12px] text-[#2f4c5c]">Priority date {shortDate(status.priorityDate, true)}</p>}
       {grace && <p className="mt-2.5 border-t border-black/10 pt-2.5 text-[12px] text-[#2f4c5c]">{graceLine(grace, lastDayEmployed)}</p>}
-      {editing && <Settings visa={visa} onClose={() => setEditing(false)} />}
     </Tile>
   )
 }
@@ -209,7 +126,7 @@ export function VisaFacts({ className = '' }) {
       <details className="group">
       <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
         <h2>
-          Visa facts <span className="font-normal text-muted group-open:hidden">· the rules for an H-1B transfer, for reference</span>
+          Visa facts <span className="font-normal text-muted group-open:hidden">· H-1B transfer</span>
         </h2>
         <span className="text-[12px] font-medium text-muted">Last reviewed {shortDate(content.reviewed, true)}</span>
       </summary>

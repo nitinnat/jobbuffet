@@ -440,6 +440,14 @@ class Stored(Fixture):
 
 
 class Restart(unittest.TestCase):
+    def test_a_run_that_read_nothing_is_not_the_last_run(self):
+        inline = lambda target, args, **options: mock.Mock(start=lambda: target(*args))
+        with mock.patch.dict(judge.state, last=None), mock.patch.object(judge, 'Thread', inline):
+            for calls, ran in ((0, False), (2, True)):
+                with mock.patch.object(judge, 'judge', return_value=calls):
+                    judge.start('pool')
+                self.assertEqual(bool(judge.status()['lastRun']), ran)
+
     def runs(self, during):
         found = []
 

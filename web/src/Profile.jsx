@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { post, reloadProfile, useProfile } from './api'
+import Info from './Info'
 import { input, Notice } from './Modal'
 import { useLeaveGuard } from './Saved'
 import { Tile, button } from './ui/bento'
@@ -39,40 +40,40 @@ export default function Profile() {
   return (
     <Tile aria-labelledby="profile-title">
       <h2 id="profile-title" className="text-heading font-black tracking-[-0.03em]">
-        Raw profile file
+        Settings file
+        <Info label="the settings file">Your answers from Profile &amp; targets, with the word patterns that sort job titles and places. A wrong pattern can hide roles.</Info>
       </h2>
-      <p className="mt-1 max-w-[62ch] text-muted">
-        Every field, including ones Profile &amp; targets doesn’t show.
-        {!found.saved && ' You are on the shipped generic profile until you save your own.'}
-      </p>
-      <form onSubmit={save} className="mt-3">
-        <textarea
-          value={text}
-          onChange={(event) => {
-            setNotice(null)
-            setText(event.target.value)
-          }}
-          aria-label="Profile JSON"
-          spellCheck={false}
-          rows={18}
-          className={`${input} w-full font-mono text-[12px] leading-relaxed`}
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-          {notice?.text && (
-            <p role="status" className="mr-auto text-[12px] font-medium">
-              {notice.text}
-            </p>
-          )}
-          <button disabled={saving || text === shown(found.profile)} className={`${button('primary')} disabled:opacity-40`}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-        {notice?.error && (
-          <div className="mt-3">
-            <Notice>{notice.error}</Notice>
+      <details className="mt-3">
+        <summary className="cursor-pointer font-medium">Edit as text (JSON)</summary>
+        <form onSubmit={save} className="mt-3">
+          <textarea
+            value={text}
+            onChange={(event) => {
+              setNotice(null)
+              setText(event.target.value)
+            }}
+            aria-label="Settings file, as JSON"
+            spellCheck={false}
+            rows={18}
+            className={`${input} w-full font-mono text-[12px] leading-relaxed`}
+          />
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+            {notice?.text && (
+              <p role="status" className="mr-auto text-[12px] font-medium">
+                {notice.text}
+              </p>
+            )}
+            <button disabled={saving || text === shown(found.profile)} className={`${button('primary')} disabled:opacity-40`}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
           </div>
-        )}
-      </form>
+          {notice?.error && (
+            <div className="mt-3">
+              <Notice>{notice.error}</Notice>
+            </div>
+          )}
+        </form>
+      </details>
     </Tile>
   )
 }

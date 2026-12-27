@@ -1,15 +1,16 @@
-import { useState } from 'react'
 import Info from '../Info'
 import { useSponsored } from '../api'
+import { useKept } from '../place'
+import { number, plural } from '../terms'
 import { chip } from '../ui'
 import { Axis, Mix, MixLegend, PayLegend, Range, domain, label, rolesIn, short } from './shared'
 import { Label, Tile } from '../ui/bento'
 
 const names = { Remote: 'Remote US', NYC: 'New York' }
-const tiers = { strong: 'Strong sponsor', some: 'Some filings', thin: 'Thin filings', none: 'No transfers' }
+const tiers = { strong: 'Likely sponsor', some: 'Sometimes sponsors', thin: 'Rarely sponsors', none: 'Doesn’t sponsor' }
 const shown = (name) => names[name] ?? name
 const baseline = (reference) => reference.places[reference.baseline].label
-const filed = (row) => (row.filings ? `${row.filings.toLocaleString('en-US')} filings here` : (tiers[row.tier] ?? 'Not in filing data'))
+const filed = (row) => (row.filings ? `${plural(row.filings, 'filing')} here` : (tiers[row.tier] ?? 'No sponsor record'))
 
 function Adjusted({ places }) {
   return places.map((place) => (
@@ -20,7 +21,7 @@ function Adjusted({ places }) {
   ))
 }
 
-function Recommendation({ data }) {
+function Recommendation({ data, count }) {
   const pick = data.recommendation
   const reference = data.reference
   const remote = reference.places[reference.markets.Remote?.[0]]
@@ -40,7 +41,7 @@ function Recommendation({ data }) {
             <span className="score-text">{shown(pick.depth.name)}</span> has the most strong matches{sponsored && ' at established sponsors'}, {pick.depth.count}.
           </p>
           <a href={rolesIn({ market: pick.depth.name })} className="-mt-2 self-start rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold text-deck-text hover:bg-white/15">
-            See {shown(pick.depth.name)} roles
+            See all {plural(count({ market: pick.depth.name }), 'role')} in {shown(pick.depth.name)}
           </a>
           {pick.pay && (
             <p className="text-[15px] leading-[1.4] text-deck-body">
@@ -56,7 +57,7 @@ function Recommendation({ data }) {
   )
 }
 
-function Comparison({ data }) {
+function Comparison({ data, count }) {
   const sponsored = useSponsored()
   const strong = sponsored ? 'Strong at sponsors' : 'Strong matches'
   const adjusted = `After tax, ${baseline(data.reference)} prices`
@@ -81,10 +82,10 @@ function Comparison({ data }) {
               <a href={rolesIn({ market: market.name })} className="underline decoration-pill underline-offset-2 hover:decoration-ink">
                 {shown(market.name)}
               </a>
-              <span className="text-[12px] font-medium text-muted tabular-nums lg:hidden">{market.roles} roles</span>
+              <span className="text-[12px] font-medium text-muted tabular-nums lg:hidden">{plural(count({ market: market.name }), 'role')}</span>
             </span>
             {[
-              ['Roles', <b className="font-semibold tabular-nums">{market.roles}</b>, 'hidden lg:flex'],
+              ['Roles', <b className="font-semibold tabular-nums">{number(count({ market: market.name }))}</b>, 'hidden lg:flex'],
               ['Score mix', <Mix parts={market.scores} name={shown(market.name)} />, 'flex col-span-2 lg:col-span-1'],
               [
                 strong,
@@ -98,7 +99,7 @@ function Comparison({ data }) {
               ],
               ['Employers', <span className="tabular-nums">{market.employers}</span>],
               ['Median base', <span className="tabular-nums">{market.pay ? `${short(market.pay.low)}–${short(market.pay.high)}` : '—'}</span>],
-              [adjusted, market.pay ? <Adjusted places={market.places} /> : '—'],
+              [adjusted, market.pay && market.places.length ? <Adjusted places={market.places} /> : '—'],
             ].map(([name, value, span = '']) => (
               <span role="cell" key={name} className={`flex-col gap-0.5 ${span || 'flex'}`}>
                 <span className={`${label} text-[11px] lg:sr-only`}>{name}</span>
@@ -123,13 +124,13 @@ function PayByMarket({ data }) {
       </div>
       <ul className="mt-4 flex flex-1 flex-col justify-center gap-1.5">
         {markets.map((market) => (
-          <li key={market.name} className="grid grid-cols-[5.5rem_1fr_3.5rem] items-center gap-3 sm:grid-cols-[7rem_1fr_4.5rem]">
+          <li key={market.name} className="grid grid-cols-[5.5rem_1fr_3.5rem] items-center gap-3 sm:grid-cols-[7rem_1fr_5.5rem]">
             <span className="truncate">{shown(market.name)}</span>
             <Range range={market.pay} scale={scale} line={data.pay.floor} name={shown(market.name)} />
-            <span className="text-right text-[12px] text-muted tabular-nums">{market.pay.n}<span className="hidden sm:inline"> posted</span></span>
+            <span className="text-right text-[12px] whitespace-nowrap text-muted tabular-nums">{market.pay.n}<span className="hidden sm:inline"> posted</span></span>
           </li>
         ))}
-        <li className="grid grid-cols-[5.5rem_1fr_3.5rem] gap-3 sm:grid-cols-[7rem_1fr_4.5rem]">
+        <li className="grid grid-cols-[5.5rem_1fr_3.5rem] gap-3 sm:grid-cols-[7rem_1fr_5.5rem]">
           <span />
           <Axis scale={scale} />
         </li>
@@ -138,9 +139,9 @@ function PayByMarket({ data }) {
   )
 }
 
-function Detail({ data }) {
-  const [name, setName] = useState(data.recommendation?.depth.name ?? data.markets[0].name)
-  const market = data.markets.find((row) => row.name === name)
+function Detail({ data, count }) {
+  const [name, setName] = useKept('market', data.recommendation?.depth.name ?? data.markets[0].name)
+  const market = data.markets.find((row) => row.name === name) ?? data.markets[0]
   const most = Math.max(1, ...market.top.map((row) => row.roles))
   const sponsored = useSponsored()
   return (
@@ -150,13 +151,13 @@ function Detail({ data }) {
         {data.markets.map((row) => (
           <button key={row.name} type="button" aria-pressed={row.name === name} onClick={() => setName(row.name)} className={chip(row.name === name)}>
             {shown(row.name)}
-            <span className={`text-[11px] tabular-nums ${row.name === name ? 'text-white/70' : ''}`}>{row.roles}</span>
+            <span className={`text-[11px] tabular-nums ${row.name === name ? 'text-white/70' : ''}`}>{number(count({ market: row.name }))}</span>
           </button>
         ))}
       </div>
       <p className="mt-2 text-[12px] text-muted">
         <a href={rolesIn({ market: market.name })} className="font-semibold text-ink underline underline-offset-2">
-          {market.roles} roles
+          {plural(count({ market: market.name }), 'role')}
         </a>{' '}
         at {market.employers} employers
         {sponsored && ` · ${market.sponsoredShare ?? 0}% at strong or some sponsors`}
@@ -176,7 +177,9 @@ function Detail({ data }) {
                 <span className="h-2 flex-1 rounded-full bg-line">
                   <i className="block h-2 min-w-1 rounded-full bg-ink" style={{ width: `${(100 * row.roles) / most}%` }} />
                 </span>
-                <span className="w-5 text-right tabular-nums">{row.roles}</span>
+                <a href={rolesIn({ market: market.name, company: row.name })} aria-label={`${plural(count({ market: market.name, company: row.name }), 'role')} at ${row.name} in ${shown(market.name)}`} className="tap w-6 text-right tabular-nums underline decoration-pill underline-offset-2 hover:decoration-ink">
+                  {number(count({ market: market.name, company: row.name }))}
+                </a>
               </span>
               <span className="hidden text-right text-[11.5px] whitespace-nowrap text-muted sm:block">{sponsored && filed(row)}</span>
             </li>
@@ -189,13 +192,13 @@ function Detail({ data }) {
   )
 }
 
-export default function Locations({ data }) {
+export default function Locations({ data, count }) {
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-      <Recommendation data={data} />
-      <Comparison data={data} />
+      <Recommendation data={data} count={count} />
+      <Comparison data={data} count={count} />
       <PayByMarket data={data} />
-      <Detail data={data} />
+      <Detail data={data} count={count} />
     </div>
   )
 }

@@ -97,7 +97,7 @@ class Schema(unittest.TestCase):
         markets = [dict(PERSONA['markets'][1], linkedin='Puget Sound'), PERSONA['markets'][3],
                    dict(name='Lakeview Heights', pattern='lakeview heights', weight=5, places=[])]
         with fixtures.profile(markets=markets):
-            self.assertEqual(user.linkedin(), {'Seattle': 'Puget Sound', 'Boston': 'Greater Boston'})
+            self.assertEqual(user.linkedin(), {'Seattle': 'Puget Sound', 'Boston': 'Greater Boston', 'Lakeview Heights': 'Lakeview Heights'})
 
     def test_no_remote_means_no_remote_market(self):
         with fixtures.profile(remote=None):
@@ -134,7 +134,7 @@ class DataDirectory(unittest.TestCase):
     def test_the_profile_in_the_data_directory_is_the_one_read(self):
         self.assertEqual(self.request('/profile'), dict(profile=PERSONA, linkedin={
             'NYC': 'New York City Metropolitan Area', 'Seattle': 'Seattle, Washington, United States',
-            'Bay Area': 'San Francisco Bay Area', 'Boston': 'Greater Boston'}, saved=True))
+            'Bay Area': 'San Francisco Bay Area', 'Boston': 'Greater Boston'}, searches=[target['name'] for target in db.document('resume-targets').values()], saved=True))
         with db.transaction() as connection:
             connection.execute("DELETE FROM documents WHERE name = 'profile'")
         self.assertEqual(self.request('/profile')['saved'], False)
@@ -149,7 +149,8 @@ class DataDirectory(unittest.TestCase):
 
     def test_the_feed_adapts_to_a_different_user(self):
         persona = self.feed()
-        self.assertEqual(self.request('/profile', OTHER), dict(profile=OTHER, linkedin={'Chicago': 'Greater Chicago Area'}, saved=True))
+        self.assertEqual(self.request('/profile', OTHER), dict(profile=OTHER, linkedin={'Chicago': 'Greater Chicago Area'},
+                                                                      searches=[target['name'] for target in db.document('resume-targets').values()], saved=True))
         other = self.feed()
         self.assertEqual([job['id'] for job in self.request('/feed')['jobs']][0], 'data-chicago')
         self.assertLess(persona['data-chicago']['score'], min(persona['agents-nyc']['score'], persona['agents-remote']['score']))

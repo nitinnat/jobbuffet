@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 
 import capture
 import db
+import fixtures
 import pipeline
 import score
 import server
@@ -112,6 +113,7 @@ class Save(Store):
         self.assertEqual(refused['reasons'], ['No visa sponsorship'])
         self.assertEqual(pipeline.load(), before)
 
+    @fixtures.profile()
     def test_save_stores_the_posting_like_a_scanned_one(self):
         lead, status = capture.save(ROLE, NOW)
         self.assertEqual((status, lead['stage'], lead['version'], lead['cities'], lead['source']), (200, 'Saved', 1, ['Seattle'], 'jobs.example.com'))

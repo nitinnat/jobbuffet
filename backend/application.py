@@ -123,7 +123,7 @@ def panel(item):
         choose(item['id'], item.get('target'), item.get('length') or 'short')
         return item
     found = last(item['id'])
-    return dict(item, target=found.get('target') if found.get('target') in kit.profiles else None, length=found.get('length', 'short'))
+    return dict(item, target=found.get('target') if kit.usable(found.get('target'), item['id']) else None, length=found.get('length', 'short'))
 
 
 def offer(job, seen=False):
@@ -193,7 +193,7 @@ def built(lead, choice):
         raise ValueError('unknown master version')
     if kind == 'master':
         return resume.pdf(version), resume.master_pdf().name, dict(version=version, target='master', targetName='Master résumé'), held(resume.read(version)['document'])
-    if not kit.profiles or target not in kit.profiles and (target is not None or kind == 'target'):
+    if not kit.profiles or not kit.usable(target, lead.get('id') if kind == 'tailored' else None) and (target is not None or kind == 'target'):
         raise ValueError('unknown résumé target')
     pdf, info = kit.tailor(dict(lead, target=target, length=length) if kind == 'tailored' else
                            dict(title=kit.profiles[target]['name'], target=target, length=length), version)

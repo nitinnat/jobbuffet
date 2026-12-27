@@ -10,7 +10,7 @@ statuses = ('referred', 'agreed', 'asked', 'to_ask', 'no_reply', 'declined')  # 
 limits = dict(name=120, via=120, url=500, notes=1000)
 most = 100
 people = 'https://www.linkedin.com/search/results/people/?'
-labels = dict(colleague='Former colleague', weak='Weak tie or alumni', recruiter='Recruiter', followup='Follow-up')
+labels = dict(colleague='Former colleague', weak='Referral request', recruiter='Recruiter', followup='Follow-up')
 bidi = re.compile('[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]')
 
 
@@ -74,6 +74,8 @@ def drafts(contact, role, company, document, team=None):
     posting = f'the {role["title"]} role at {company}:\n{role["url"]}'
     opener = {'alumni': f'We both went to {via}. ', 'second': f'We are both connected to {via}. '}.get(relationship, '') if via else ''
     opener += f'I saw you work on {team}, the team this role is on. ' if team else ''
+    # what they are to the person is only said when the person said it
+    apart = relationship in ('alumni', 'second')
     recruiting = 'Are you recruiting for it? If not, could you tell me who is?'
     earlier = f'my note from {(sent := date.fromisoformat(contact["contactedOn"])):%b} {sent.day}' if contact['contactedOn'] else 'my earlier note'
     first_ask = dict(
@@ -93,10 +95,10 @@ If you'd rather not, that's fine. Just let me know.
 
 {opener}I'm applying for {posting}
 
-Would you be open to referring me? We haven't worked together, so here is what I do:
+Would you be open to referring me? {"We haven't worked together, so here is what I do:" if apart else "Here is what I do:"}
 {about}
 
-If you'd rather not refer someone you haven't worked with, I understand. Pointing me to the recruiter or the hiring manager would help as much.
+If you'd rather not{" refer someone you haven't worked with" if apart else ""}, I understand. Pointing me to the recruiter or the hiring manager would help as much.
 
 {me}''',
         recruiter=f'''Hi {first},
@@ -109,8 +111,9 @@ Two lines on me:
 {about}
 
 {me}''')
-    kind = relationship if relationship in ('colleague', 'recruiter') else 'weak'
-    texts = {kind: first_ask[kind], 'followup': f'''Hi {first},
+    kind = 'colleague' if relationship == 'colleague' else 'recruiter' if 'recruiter' in (relationship, contact.get('kind')) else 'weak'
+    asked = contact['status'] in ('asked', 'no_reply')
+    texts = {kind: first_ask[kind]} | ({'followup': f'''Hi {first},
 
 Following up on {earlier} about {posting}
 
@@ -119,8 +122,8 @@ Following up on {earlier} about {posting}
 In case it saves you time, two lines on me:
 {about}
 
-{me}'''}
-    return dict(blurb=about, suggested='followup' if contact['status'] in ('asked', 'no_reply') else kind,
+{me}'''} if asked else {})
+    return dict(blurb=about, suggested='followup' if asked else kind,
                 drafts=[dict(kind=kind, label=labels[kind], text=text, gate=gate(text)) for kind, text in texts.items()])
 
 

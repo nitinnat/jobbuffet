@@ -148,13 +148,12 @@ export default function Today() {
       if (event.target.closest('input, textarea, select, [contenteditable]')) return
       const key = event.key === '?' ? '?' : event.key.toLowerCase()
       if ((event.shiftKey && key !== '?') || (key === 'enter' && event.target.closest('button, a'))) return
-      if (panel ? !['x', 's', 'u', 'a', 'j', 'k'].includes(key) : event.target.closest('dialog')) return
+      if (panel ? !['x', 's', 'a', 'j', 'k'].includes(key) : event.target.closest('dialog')) return
       const run = {
         // after a key, focus waits on Open so Enter opens the next role
         x: () => (verdict('pass'), setFocus('apply')),
         s: () => (verdict('save'), setFocus('apply')),
         enter: () => open(),
-        u: () => undo(),
         j: () => (setPanel(null), move(1)),
         k: () => (setPanel(null), move(-1)),
         o: () => current?.url && window.open(current.url, '_blank', 'noopener'),

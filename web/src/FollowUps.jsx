@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { post } from './api'
 import { moment, unlogged, upcoming } from './Interviews'
+import Menu from './Menu'
 import { kinds } from './MessageStep'
 import { input } from './Modal'
 import { daysSince, rounds, short } from './stages'
@@ -28,6 +29,7 @@ function Note({ item }) {
     <div className="basis-full rounded-xl bg-page p-3">
       <textarea
         ref={area}
+        autoFocus
         aria-label={`Follow-up note for ${item.lead.company}`}
         rows={6}
         value={text}
@@ -134,7 +136,7 @@ function Move({ id, dot, href, onOpen, title, note, more, children, below }) {
           </a>
         )}
         <span className="flex gap-1.5 text-meta text-muted">
-          <span className="truncate">{note}</span>
+          <span className="line-clamp-2 sm:line-clamp-1">{note}</span>
           {more?.count > 0 && (
             <button type="button" onClick={more.toggle} aria-expanded={more.open} className="tap flex-none font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink">
               {more.open ? 'Show less' : `+${more.count} more`}
@@ -234,6 +236,7 @@ export default function FollowUps({ followups, leads, mail, className = '', noti
     const reminder = !planned && !referral
     const late = until(item.due)
     const deadline = planned && !item.reply && item.lead.next === assessment
+    const snooze = () => send(item, key, 'followup', referral ? { action: 'snooze' } : { action: 'snooze', kind: item.kind }, 'snooze', 'Snoozed for 3 days:')
     return (
       <Move
         key={key}
@@ -258,11 +261,6 @@ export default function FollowUps({ followups, leads, mail, className = '', noti
         }
         below={noted === key && <Note item={item} />}
       >
-        {reminder && (
-          <button onClick={() => setNoted(noted === key ? null : key)} aria-expanded={noted === key} className={quiet}>
-            Follow-up note
-          </button>
-        )}
         <button
           disabled={busy[item.lead.id]}
           onClick={() =>
@@ -276,34 +274,26 @@ export default function FollowUps({ followups, leads, mail, className = '', noti
         >
           {planned ? 'Done' : reminder ? 'Mark followed up' : 'Mark sent'}
         </button>
-        {!deadline && (
-          <button
-            disabled={busy[item.lead.id]}
-            onClick={() => send(item, key, 'followup', referral ? { action: 'snooze' } : { action: 'snooze', kind: item.kind }, 'snooze', 'Snoozed for 3 days:')}
-            className={quiet}
-          >
-            Snooze 3 days
-          </button>
-        )}
-        {reminder && (
-          <button
-            disabled={busy[item.lead.id]}
-            onClick={() => send(item, key, 'event', { type: 'ghosted', note: `No reply ${daysSince(item.applied)} days after applying` }, 'mark ghosted', 'Moved to Closed as ghosted:')}
-            className={quiet}
-          >
-            Mark ghosted
-          </button>
-        )}
-        {reminder && (
-          <button
-            disabled={busy[item.lead.id]}
-            onClick={() => send(item, key, 'followup', { action: 'dismiss' }, 'dismiss the reminder for', 'Dismissed the reminder for')}
-            aria-label={`Dismiss the reminder for ${item.lead.company}`}
-            title="Dismiss"
-            className={cross}
-          >
-            <Cross />
-          </button>
+        {reminder ? (
+          <Menu
+            label={`Options for the ${item.lead.company} follow-up`}
+            items={[
+              { text: noted === key ? 'Hide the follow-up note' : 'Follow-up note', onSelect: () => setNoted(noted === key ? null : key) },
+              { text: 'Snooze 3 days', disabled: busy[item.lead.id], onSelect: snooze },
+              {
+                text: 'Mark ghosted',
+                disabled: busy[item.lead.id],
+                onSelect: () => send(item, key, 'event', { type: 'ghosted', note: `No reply ${daysSince(item.applied)} days after applying` }, 'mark ghosted', 'Moved to Closed as ghosted:'),
+              },
+              { text: 'Dismiss', disabled: busy[item.lead.id], onSelect: () => send(item, key, 'followup', { action: 'dismiss' }, 'dismiss the reminder for', 'Dismissed the reminder for') },
+            ]}
+          />
+        ) : (
+          !deadline && (
+            <button disabled={busy[item.lead.id]} onClick={snooze} aria-label={`Snooze ${item.lead.company} for 3 days`} title="3 days" className={quiet}>
+              Snooze
+            </button>
+          )
         )}
       </Move>
     )

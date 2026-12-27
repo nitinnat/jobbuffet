@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { addressOf, arrange, countNew, defaults, find, newSince, pack, same, unpack } from './search.js'
+import { amountOf } from './amount.js'
+import { githubName, limit, money } from './typed.js'
+import { addressOf, arrange, count as rowsOf, countNew, defaults, find, newSince, pack, same, unpack } from './search.js'
 
 const day = (n) => `2026-12-${String(n).padStart(2, '0')}T09:00:00+00:00`
 const markets = ['Remote', 'Austin']
@@ -81,6 +83,10 @@ test('filters survive the address and are the same in any order', () => {
   for (const pay of ['-5', 'x', '0']) assert.equal(unpack(new URLSearchParams({ pay })).pay, null)
 })
 
+test('money is read as it is typed', () => {
+  for (const [text, amount] of [['200k', 200000], ['$200,000', 200000], ['1.2m', 1200000], ['187.5K', 187500], ['200', 200], ['', null], ['k', null], ['.', null]]) assert.equal(amountOf(text), amount, text)
+})
+
 const feeds = process.env.FEEDS && JSON.parse(readFileSync(process.env.FEEDS))
 test('the count agrees with the list over the demo and fixture feeds', { skip: !feeds && 'FEEDS names the output of tests/feeds.py' }, () => {
   let some = 0
@@ -107,4 +113,35 @@ test('the count agrees with the list over the demo and fixture feeds', { skip: !
   }
   assert.ok(some)
   assert.deepEqual(feeds.demo.searches.map((search) => countNew(feeds.demo.feed, search, feeds.demo.markets) > 0), [true, true])
+})
+
+test('a pay amount is read the same way however it is typed', () => {
+  for (const text of ['185k', '185K', '$185,000', '185000', '185', '185 000 USD', '185.000']) assert.equal(money(text), 185000, text)
+  assert.equal(money(' '), null)
+  assert.throws(() => money('a lot'), /yearly amount/)
+})
+
+test('a GitHub address and a user name are the same answer', () => {
+  for (const text of ['sample-dev', '@sample-dev', 'github.com/sample-dev', 'https://github.com/sample-dev/', 'http://www.github.com/sample-dev/tool?tab=readme']) assert.equal(githubName(text), 'sample-dev', text)
+  assert.equal(githubName(''), '')
+  for (const text of ['not a user', 'https://gitlab.com/sample-dev']) assert.throws(() => githubName(text), /GitHub user name/, text)
+})
+
+test('a limit that is not a number is refused', () => {
+  assert.equal(limit('0.25'), 0.25)
+  assert.equal(limit('$2'), 2)
+  assert.equal(limit('200', true), 200)
+  for (const [text, whole] of [['abc'], ['-5'], [''], ['101'], ['1.5', true], ['-5', true]]) assert.throws(() => limit(text, whole), undefined, text)
+})
+
+test('every number in Market is the length of the list it opens', { skip: !feeds && 'FEEDS names the output of tests/feeds.py' }, () => {
+  for (const [name, { feed, insights, markets }] of Object.entries(feeds)) {
+    const count = (filters) => rowsOf(feed.jobs, filters, markets)
+    assert.equal(insights.roles, count({}), name)
+    for (const market of insights.markets) {
+      assert.equal(market.roles, count({ market: market.name }), `${name} ${market.name}`)
+      for (const row of market.top) assert.equal(row.roles, count({ market: market.name, company: row.name }), `${name} ${market.name} ${row.name}`)
+    }
+    for (const family of insights.families.filter((row) => row.name !== 'Other')) assert.equal(family.roles, count({ family: family.name }), `${name} ${family.name}`)
+  }
 })

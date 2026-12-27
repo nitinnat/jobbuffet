@@ -3,6 +3,7 @@ import { get, post, reloadExtras, reloadImmigration, useImmigration, useResource
 import { input } from './Modal'
 import { AutoInput, FieldError, Status, useQueue } from './Saved'
 import { Row } from './Targets'
+import { today } from './stages'
 import { Failure, Segmented } from './ui'
 import { Tile } from './ui/bento'
 
@@ -14,11 +15,11 @@ const messages = {
   secContact: 'Write a name and an email address, such as Jane Doe jane@example.com.',
   immigration: 'Choose a status from the list.',
   priorityDate: 'Use a real date.',
+  i140ApprovedOn: 'Use a date up to today.',
+  lastDayEmployed: 'Use a real date.',
   optEndDate: 'Use a real date.',
 }
 const examples = { start: 'e.g. Two weeks after an offer', notice: 'e.g. Two weeks', location: 'e.g. City, State', relocation: 'e.g. Yes, anywhere in the US', salary: 'e.g. $X base' }
-const immigrationFields = { h1b_transfer: ['i140Approved', 'priorityDate'], opt: ['optEndDate'] }
-const chosen = ({ status, ...rest }) => ({ status, ...Object.fromEntries((immigrationFields[status] ?? []).map((name) => [name, rest[name]])) })
 const whole = (text) => {
   if (!/^\d+$/.test(text.trim())) throw Error('Use a whole number.')
   return Number(text)
@@ -50,14 +51,11 @@ function Loading({ what, retry, error }) {
   )
 }
 
-function Heading({ id, title, children }) {
+function Heading({ id, title }) {
   return (
-    <>
-      <h2 id={id} className="text-heading font-black tracking-[-0.03em]">
-        {title}
-      </h2>
-      {children && <p className="mt-1 max-w-[62ch] text-muted">{children}</p>}
-    </>
+    <h2 id={id} className="text-heading font-black tracking-[-0.03em]">
+      {title}
+    </h2>
   )
 }
 
@@ -71,25 +69,25 @@ export function WorkAuthorization() {
   const status = immigration.statuses.find((item) => item.key === value.status)
   const set = (patch) => {
     setState({ state: 'saving' })
-    return preferences.save({ immigration: chosen({ ...value, ...patch }) }).then(
+    return preferences.save(patch).then(
       () => {
         setState({ state: 'saved' })
         reloadImmigration()
       },
-      (error) => {
-        setState({ state: 'error', message: error.message })
-        throw error
-      },
+      (error) => setState({ state: 'error', message: error.message }),
     )
   }
-  const date = (name, label) => (
+  const detail = (patch) => set({ immigration: { status: value.status, ...patch } })
+  const date = (name, label, stored, save, max) => (
     <label className="block">
-      <span className="text-[12px] text-muted">{label}</span>
+      <span className="block text-[12px] text-muted">{label}</span>
       <input
         type="date"
-        defaultValue={value[name] ?? ''}
-        key={value[name]}
-        onBlur={(event) => event.target.value !== (value[name] ?? '') && set({ [name]: event.target.value }).catch(() => {})}
+        max={max}
+        defaultValue={stored ?? ''}
+        // a year being typed reads as one long ago; an emptied or half-typed date waits until the field is left
+        onChange={(event) => event.target.value >= '2000' && save({ [name]: event.target.value })}
+        onBlur={(event) => event.target.value !== (stored ?? '') && save({ [name]: event.target.value })}
         className={`${input} mt-1 max-w-48`}
       />
     </label>
@@ -97,18 +95,16 @@ export function WorkAuthorization() {
 
   return (
     <Tile aria-labelledby="work-title">
-      <Heading id="work-title" title="Work authorization">
-        {!value.status && 'Until you choose one, the app assumes you need no sponsorship.'}
-      </Heading>
+      <Heading id="work-title" title="Work authorization" />
       <div className="mt-3">
         <Row label={<>Status <Status state={state?.state} className="ml-2" /></>} name="status" hint={status && `What an employer must do: ${status.employer}`}>
           <select
             value={value.status}
-            onChange={(event) => set({ status: event.target.value }).catch(() => {})}
+            onChange={(event) => detail({ status: event.target.value })}
             aria-label="Work authorization"
             className={`${input} max-w-80 bg-white`}
           >
-            {!value.status && <option value="">Choose a status</option>}
+            {!value.status && <option value="">Not set: no sponsorship assumed</option>}
             {immigration.statuses.map((item) => (
               <option key={item.key} value={item.key}>
                 {item.label}
@@ -118,15 +114,16 @@ export function WorkAuthorization() {
           {value.status === 'h1b_transfer' && (
             <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
               <label className="flex min-h-9 items-center gap-2">
-                <input type="checkbox" className="size-4 accent-ink" checked={value.i140Approved} onChange={(event) => set({ i140Approved: event.target.checked }).catch(() => {})} />
+                <input type="checkbox" className="size-4 accent-ink" checked={value.i140Approved} onChange={(event) => detail({ i140Approved: event.target.checked })} />
                 I-140 approved
               </label>
-              {date('priorityDate', 'Priority date (optional)')}
+              {value.i140Approved && date('i140ApprovedOn', 'I-140 approval date', preferences.data.i140ApprovedOn, set, today())}
+              {date('priorityDate', 'Priority date', value.priorityDate, detail)}
             </div>
           )}
-          {value.status === 'opt' && <div className="mt-3">{date('optEndDate', 'OPT end date (optional)')}</div>}
+          {value.status === 'opt' && <div className="mt-3">{date('optEndDate', 'OPT end date', value.optEndDate, detail)}</div>}
+          {immigration.bound && <div className="mt-3">{date('lastDayEmployed', 'Last day employed', preferences.data.lastDayEmployed, set)}</div>}
           <FieldError>{state?.message}</FieldError>
-          {immigration.sponsored && <p className="mt-3 text-[12px] text-muted">The I-140 approval and last-day dates are set on Today’s work authorization tile.</p>}
         </Row>
       </div>
     </Tile>

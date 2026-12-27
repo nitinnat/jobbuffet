@@ -6,7 +6,14 @@
   "seattle": {"label": "Seattle", "state": "WA", "rpp": 111.934, "rppArea": "Seattle-Tacoma-Bellevue metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL42660"},
   "sanFrancisco": {"label": "San Francisco", "state": "CA", "rpp": 116.511, "rppArea": "San Francisco-Oakland metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL41860"},
   "sanJose": {"label": "San Jose", "state": "CA", "rpp": 113.133, "rppArea": "San Jose-Sunnyvale-Santa Clara metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL41940"},
-  "nyc": {"label": "New York City", "state": "NY", "city": "NYC", "rpp": 113.750, "rppArea": "New York-Newark-Jersey City metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL35620"}
+  "nyc": {"label": "New York City", "state": "NY", "city": "NYC", "rpp": 113.750, "rppArea": "New York-Newark-Jersey City metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL35620"},
+  "chicago": {"label": "Chicago", "state": "IL", "rpp": 103.644, "rppArea": "Chicago-Naperville-Elgin metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL16980"},
+  "austin": {"label": "Austin", "state": "TX", "rpp": 97.344, "rppArea": "Austin-Round Rock metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL12420"},
+  "boston": {"label": "Boston", "state": "MA", "rpp": 109.884, "rppArea": "Boston-Cambridge-Newton metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL14460"},
+  "losAngeles": {"label": "Los Angeles", "state": "CA", "rpp": 111.431, "rppArea": "Los Angeles-Long Beach-Anaheim metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL31080"},
+  "denver": {"label": "Denver", "state": "CO", "rpp": 105.158, "rppArea": "Denver-Aurora metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL19740"},
+  "atlanta": {"label": "Atlanta", "state": "GA", "rpp": 99.877, "rppArea": "Atlanta metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL12060"},
+  "washington": {"label": "Washington, DC", "state": "DC", "rpp": 107.680, "rppArea": "Washington-Arlington-Alexandria metro", "rppSource": "https://fred.stlouisfed.org/series/RPPALL47900"}
  },
  "rpp": {"name": "BEA Regional Price Parities, all items (US = 100)", "year": 2025, "source": "https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area"},
  "federal": {
@@ -19,6 +26,11 @@
   "socialSecurity": 0.062, "wageBase": 184500, "medicare": 0.0145, "additionalMedicare": 0.009, "additionalOver": 200000
  },
  "states": {
+  "IL": {"label": "Illinois", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "deduction": 2925, "brackets": [[0, 0.0495]]},
+  "MA": {"label": "Massachusetts", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "deduction": 4400, "brackets": [[0, 0.05], [1083150, 0.09]]},
+  "CO": {"label": "Colorado", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "deduction": 16100, "brackets": [[0, 0.044]]},
+  "GA": {"label": "Georgia", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "deduction": 12000, "brackets": [[0, 0.0519]]},
+  "DC": {"label": "District of Columbia", "year": 2026, "source": "https://otr.cfo.dc.gov/page/dc-individual-and-fiduciary-income-tax-rates", "deduction": 15000, "brackets": [[0, 0.04], [10000, 0.06], [40000, 0.065], [60000, 0.085], [250000, 0.0925], [500000, 0.0975], [1000000, 0.1075]]},
   "TX": {"label": "Texas", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "brackets": []},
   "WA": {"label": "Washington", "year": 2026, "source": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/", "brackets": [], "note": "Taxes capital gains only, not wages"},
   "CA": {

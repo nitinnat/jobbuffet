@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
-import { kept, post, renew, useParts, useProfile, useResource, useSponsored } from './api'
+import { kept, post, renew, useProfile, useResource, useSponsored } from './api'
 import Known from './Known'
 import { Notice, input } from './Modal'
 import { AddRole, addRole } from './Pipeline'
 import Toasts from './Toast'
 import Referrals, { Avatar, ReferralChip, warm } from './Referrals'
-import { Arrow, Card, Failure, Initial, chip, heading, link } from './ui'
+import { Arrow, Card, Failure, Initial, Parts, chip, heading, link } from './ui'
 import { Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import { compact } from './vet/charts'
 import Dossier from './vet/Dossier'
@@ -774,7 +774,6 @@ export default function Companies() {
   const [notice, setNotice] = useState(null)
   const [filtering, setFiltering] = useState(false)
   const busy = useRef(false)
-  const drawn = useParts(state.rows?.length ?? 0, 12)
 
   const load = () =>
     Promise.all([renew('/companies'), renew('/today').catch(() => ({ jobs: [] }))]).then(
@@ -969,9 +968,11 @@ export default function Companies() {
 
           {shown.length ? (
             <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {shown.slice(0, drawn).map((company) => (
-                <CompanyCard key={company.key} company={company} most={most} onToggle={toggle} onAdd={(item) => setAdding(item.name)} />
-              ))}
+              <Parts size={12}>
+                {shown.map((company) => (
+                  <CompanyCard key={company.key} company={company} most={most} onToggle={toggle} onAdd={(item) => setAdding(item.name)} />
+                ))}
+              </Parts>
             </ul>
           ) : (
             <Tile className="py-12 text-center">

@@ -418,6 +418,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const [failed, setFailed] = useState(false)
   const [check, setCheck] = useState(null)
   const [pages, setPages] = useState(null)
+  const [latest, setLatest] = useState(0)
   const [dragging, setDragging] = useState(null)
   const [publishing, setPublishing] = useState(false)
   // the first save of a first résumé, which asks nothing: whether it runs, and what stopped it for which document
@@ -511,11 +512,12 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       () => setFailed('error'),
     )
   }
-  // a kept copy opens in the first frame; the check below reloads it if a newer version was saved elsewhere
+  // a kept copy opens in the first frame, and gives way below if a newer version was saved elsewhere
   useLayoutEffect(() => {
     const found = kept(address)
-    if (found) open(found, true)
-    else load(true)
+    if (!found) return void load(true)
+    open(found, true)
+    renew(address).then(({ number }) => setLatest(number ?? 0), () => {})
   }, [])
 
   // a new résumé starts blank, or from an imported document, which is then the unsaved draft
@@ -551,7 +553,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     return () => clearTimeout(timer)
   }, [doc, stamp, round])
 
-  const newer = check && base && check.latest > base.number ? check.latest : null
+  const saved = Math.max(latest, check?.latest ?? 0)
+  const newer = base && saved > base.number ? saved : null
   useEffect(() => {
     if (newer && !dirty) load(false)
   }, [newer, dirty])

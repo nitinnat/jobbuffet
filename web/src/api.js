@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 export async function get(path) {
   const response = await fetch(path)
@@ -30,7 +30,9 @@ async function ask(path, from) {
   const same = tag && tag === last?.tag
   if (same) response.body.cancel()
   const data = same ? last.data : await response.json()
-  if (!(answers.get(path)?.epoch > from)) answers.set(path, { data, tag, epoch: from })
+  const newer = answers.get(path)
+  if (newer?.epoch > from) return newer.data
+  answers.set(path, { data, tag, epoch: from })
   return data
 }
 
@@ -111,13 +113,6 @@ export function useResource(path, again = ahead.has(path)) {
     return () => removeEventListener('refresh', reload)
   }, [reload])
   return { ...state, reload, retry, show }
-}
-
-// how many rows of a long list to draw: a screenful with the view, then more at a time, so nothing waits for all of them
-export function useParts(total, part) {
-  const [count, setCount] = useState(part)
-  useEffect(() => void (count < total && startTransition(() => setCount(count + part))), [count, total])
-  return count
 }
 
 // one resource every view shares, fetched once; Settings reloads it on save

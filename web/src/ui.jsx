@@ -1,5 +1,15 @@
+import { startTransition, useEffect, useState } from 'react'
+
 export const heading = 'text-[11px] font-medium tracking-[0.1em] text-muted uppercase'
 export const link = 'font-semibold underline decoration-pill underline-offset-2 hover:decoration-ink'
+
+// a long list: the first `size` rows are drawn with the view and the rest a part at a time, so nothing waits for all of them
+export function Parts({ size, children }) {
+  const [count, setCount] = useState(size)
+  const { length } = children
+  useEffect(() => void (count < length && startTransition(() => setCount(count + size))), [count, length])
+  return children.slice(0, count)
+}
 
 export async function copyText(text, area) {
   try {

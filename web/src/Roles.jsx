@@ -1,7 +1,7 @@
 import mascot from './brand/mascot.svg'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { undoWindow, useVerdicts } from './actions'
-import { reloadSearches, useMarkets, useParts, useProfile, useResource, useSearches, useSetup, useSponsored } from './api'
+import { reloadSearches, useMarkets, useProfile, useResource, useSearches, useSetup, useSponsored } from './api'
 import Connections from './Connections'
 import { ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import Info from './Info'
@@ -15,7 +15,7 @@ import { short } from './stages'
 import Tailor from './Tailor'
 import { number, plural } from './terms'
 import Toasts from './Toast'
-import { Arrow, Failure, Initial, JevPill, Researched } from './ui'
+import { Arrow, Failure, Initial, JevPill, Parts, Researched } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
@@ -249,7 +249,6 @@ export default function Roles() {
   const [notes, setNotes] = useState({})
   const [open, setOpen] = useState({})
   const [limit, setLimit] = useState(page)
-  const drawn = useParts(page, 15)
   const [panel, setPanel] = useState(null)
   const { done, toasts, act, undo, offer, notify, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
   useEffect(() => setLimit(page), [filters])
@@ -613,18 +612,20 @@ export default function Roles() {
           <Failure what="the roles" retry={feed.retry} />
         ) : rows.length ? (
           <ol>
-            {rows.slice(0, drawn < page ? drawn : limit).map(({ job, member }) => (
-              <Row
-                key={job.id}
-                job={job}
-                member={member}
-                status={statusOf(job)}
-                fresh={current ? isNew(job) : Boolean(newer) || fresh(job)}
-                reason={job.id in notes ? notes[job.id] : job.reason}
-                expanded={Boolean(open[job.id])}
-                on={on}
-              />
-            ))}
+            <Parts size={15}>
+              {rows.slice(0, limit).map(({ job, member }) => (
+                <Row
+                  key={job.id}
+                  job={job}
+                  member={member}
+                  status={statusOf(job)}
+                  fresh={current ? isNew(job) : Boolean(newer) || fresh(job)}
+                  reason={job.id in notes ? notes[job.id] : job.reason}
+                  expanded={Boolean(open[job.id])}
+                  on={on}
+                />
+              ))}
+            </Parts>
           </ol>
         ) : first.running ? (
           <div role="status" className="mx-auto max-w-80 py-12 text-center">

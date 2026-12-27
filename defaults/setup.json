@@ -289,7 +289,7 @@
         },
         "data-science": {
           "name": "Data Science",
-          "detail": "Experiments, statistics and models",
+          "detail": "Experiments, statistics and machine learning",
           "focus": "experiments statistics models python sql a/b testing causal",
           "question": "How would you tell whether an experiment's lift is real?",
           "families": ["Data science", "ML"]

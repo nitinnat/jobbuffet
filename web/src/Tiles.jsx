@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useImmigration } from './api'
+import Info from './Info'
 import { number } from './terms'
 import { Failure } from './ui'
 import { Label, Tile } from './ui/bento'
@@ -31,8 +32,11 @@ export default function Tiles({ today }) {
       {visa && (
         <Tile className="flex flex-col lg:col-span-8">
           <div className="flex items-baseline justify-between gap-3">
-            <Label as="h2">H-1B filings at today’s companies</Label>
-            {year && <span className="text-meta text-muted">{year}, log scale</span>}
+            <Label as="h2">
+              H-1B filings at today’s companies
+              <Info label="these filings">From the US Labor Department’s public data. The bars are compressed: twice as long is far more than twice as many.</Info>
+            </Label>
+            {year && <span className="text-meta text-muted">{year}</span>}
           </div>
           {today.loading ? (
             <div aria-busy="true" aria-label="Loading sponsor filings" className="skeleton mt-3 h-40" />

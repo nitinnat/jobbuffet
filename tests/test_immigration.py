@@ -82,11 +82,11 @@ class Rules(unittest.TestCase):
             if found['sponsorship'] == 'ignore':
                 continue
             points, reason = score.sponsor(job, found)
-            self.assertEqual(('FY2026' in reason, points), (True, 9) if found['h1b'] else (False, 6), key)
+            self.assertEqual(('240 H-1B filings' in reason, points), (True, 9) if found['h1b'] else (False, 6), key)
 
     def test_cap_exempt_employers_help_cap_subject_statuses(self):
         job = dict(company='State University', description='Build retrieval systems for research groups.')
-        self.assertEqual(score.sponsor(job, status('h1b_cap')), (11, 'Not in the H-1B filing data, sponsorship unknown; cap-exempt employer, no lottery'))
+        self.assertEqual(score.sponsor(job, status('h1b_cap')), (11, 'Not in the H-1B filing data, sponsorship unknown; this employer needs no lottery'))
         self.assertEqual(score.sponsor(job, status('h1b_transfer'))[0], 6)
 
 
@@ -117,10 +117,15 @@ class Stored(unittest.TestCase):
         os.chdir(self.cwd)
         self.folder.cleanup()
 
-    def test_clean_keeps_only_the_fields_of_the_status(self):
-        self.assertEqual(immigration.clean(dict(status='h1b_transfer', i140Approved=True, priorityDate='2020-03-01', optEndDate='2027-06-01'), NOW),
-                         dict(status='h1b_transfer', i140Approved=True, priorityDate='2020-03-01'))
-        self.assertEqual(immigration.clean(dict(status='opt', i140Approved=True, optEndDate=''), NOW), dict(status='opt', optEndDate=None))
+    def test_trying_another_status_keeps_the_details_of_the_first(self):
+        held = immigration.clean(dict(status='h1b_transfer', i140Approved=True, priorityDate='2020-03-01'), NOW)
+        tried = immigration.clean(dict(status='opt', optEndDate='2027-06-01'), NOW, held)
+        self.assertEqual({name: value for name, value in immigration.resolve(dict(immigration=tried)).items() if name in ('i140Approved', 'priorityDate', 'optEndDate')},
+                         dict(i140Approved=False, optEndDate='2027-06-01'))
+        self.assertNotIn('I-140', immigration.resolve(dict(immigration=tried))['standing'])
+        self.assertEqual(immigration.clean(dict(status='h1b_transfer'), NOW, tried), dict(held, optEndDate='2027-06-01'))
+        self.assertEqual(immigration.clean(dict(status='h1b_transfer', i140Approved=False, priorityDate=''), NOW, held),
+                         dict(status='h1b_transfer', i140Approved=False, priorityDate=None))
         self.assertEqual(immigration.clean(dict(status='citizen'), NOW), dict(status='citizen'))
         for bad in ['citizen', dict(status='alien'), dict(status='citizen', note='x'), dict(status='h1b_transfer', i140Approved='yes'),
                     dict(status='h1b_transfer', priorityDate='03/01/2020')]:

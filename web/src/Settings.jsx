@@ -7,10 +7,11 @@ import Modal, { Close, input, Notice } from './Modal'
 import { Answers, Routine, SecContact, WorkAuthorization } from './Preferences'
 import Profile from './Profile'
 import { closeSettings } from './routes'
-import { mayLeave } from './Saved'
+import { FieldError, mayLeave } from './Saved'
 import Sources from './Sources'
 import Targets from './Targets'
 import { short } from './stages'
+import { limit } from './typed'
 import { Failure, Segmented } from './ui'
 import VoiceSettings from './voice/VoiceSettings'
 import { Tile, button } from './ui/bento'
@@ -296,31 +297,39 @@ function Provider({ provider, role, signIn, desktop, test, save }) {
 
 function Limit({ label, used, value, step, limited, onSave }) {
   const [text, setText] = useState(String(value))
+  const [problem, setProblem] = useState(null)
   useEffect(() => setText(String(value)), [value])
   return (
     <form
       className="rounded-[14px] bg-page px-4 py-3"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave(Number(text))
+        try {
+          onSave(limit(text, step === '1'))
+        } catch ({ message }) {
+          setProblem(message)
+        }
       }}
     >
       <label className="block text-[11.5px] text-muted">
         {label}
-        <span className="mt-1 flex items-baseline gap-2 text-ink">
+        <span className="mt-1 flex flex-wrap items-baseline gap-2 text-ink">
           <b className="text-[18px] font-semibold tabular-nums">{used}</b>
           <span className="text-muted">of</span>
           <input
-            type="number"
-            min="0"
-            step={step}
+            inputMode="decimal"
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setProblem(null)
+              setText(event.target.value)
+            }}
+            aria-invalid={Boolean(problem)}
             className="w-20 rounded-lg bg-white px-2 py-1 text-[13px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_#0000000f] focus:shadow-[inset_0_0_0_1.5px_#111318] focus:outline-none"
           />
-          {Number(text) !== value && <button className="rounded-full bg-ink px-3 py-1 text-[12px] font-semibold text-white">Save</button>}
+          {text !== String(value) && <button className="rounded-full bg-ink px-3 py-1 text-[12px] font-semibold text-white">Save</button>}
         </span>
       </label>
+      <FieldError>{problem}</FieldError>
       {limited && (
         <p role="status" className="mt-1.5 text-[12px] font-medium text-[#b45309]">
           Daily limit reached. Reads resume tomorrow, or raise the limit.
@@ -623,11 +632,14 @@ function Privacy() {
     <>
       <Outbound />
       <Tile>
-        <h2 className="text-heading font-black tracking-[-0.03em]">Your LinkedIn network</h2>
-        <p className="mt-1 max-w-[62ch] text-muted">
-          Marks the people you already know at each company, from a file LinkedIn sends you. The file stays on this computer. A newer one replaces the list and
-          keeps the companies already known.
-        </p>
+        <h2 className="text-heading font-black tracking-[-0.03em]">
+          People you know on LinkedIn
+          <Info label="your LinkedIn file">
+            Marks the people you already know at each company. A newer file replaces the list and keeps the companies already known. Files made since December 20, 2026
+            don’t say where people work; an older one does.
+          </Info>
+        </h2>
+        <p className="mt-1 text-muted">The file stays on this computer.</p>
         <LinkedInImport />
       </Tile>
       <Tile>
@@ -664,7 +676,11 @@ const views = {
 export default function Settings({ section }) {
   const current = sectionOf(section)
   const body = useRef(null)
-  useEffect(() => void body.current.scrollTo({ top: 0 }), [current])
+  const tabs = useRef(null)
+  useEffect(() => {
+    body.current.scrollTo({ top: 0 })
+    tabs.current.querySelector('[aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [current])
   const View = views[current]
   return (
     <Modal
@@ -680,6 +696,7 @@ export default function Settings({ section }) {
         </header>
         <div className="flex min-h-0 flex-1 max-md:flex-col">
           <nav
+            ref={tabs}
             aria-label="Settings sections"
             className="flex flex-none gap-1 overflow-x-auto border-tile-line p-2 max-md:border-b md:w-[220px] md:flex-col md:overflow-y-auto md:border-r md:p-3"
           >

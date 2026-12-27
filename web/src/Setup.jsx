@@ -1,23 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
+import Info from './Info'
 import { input, Notice, primary, quiet } from './Modal'
+import { FieldError } from './Saved'
 import { keepDraft, stored } from './editor/unpublished'
 import { short } from './stages'
+import { dollars, githubName, money } from './typed'
 import { Card, chip, Segmented } from './ui'
 
 const steps = ['Welcome', 'You', 'Work authorization', 'Roles', 'AI', 'Résumé', 'Done']
-const heading = 'text-[22px] font-semibold tracking-[-0.015em]'
+const heading = 'outline-none text-[22px] font-semibold tracking-[-0.015em]'
 const largest = 1_500_000
 const kept = () => JSON.parse(localStorage.getItem(stored) ?? 'null')
 const tile = 'rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill'
 
-function Field({ label, hint, children }) {
+const attempt = (read) => {
+  try {
+    return [read()]
+  } catch ({ message }) {
+    return [undefined, message]
+  }
+}
+
+function Field({ label, hint, error, children }) {
   return (
     <label className="mt-5 block font-medium">
       {label}
       {hint && <span className="ml-1.5 font-normal text-muted">{hint}</span>}
       <span className="mt-1.5 block">{children}</span>
+      <FieldError>{error}</FieldError>
     </label>
   )
 }
@@ -37,7 +49,7 @@ function Footer({ back, next, label = 'Continue', busy, disabled, skip }) {
         </button>
       )}
       {next && (
-        <button type="button" onClick={next} disabled={busy || disabled} className={`${primary} disabled:opacity-40`}>
+        <button type="button" data-next onClick={next} disabled={busy || disabled} className={`${primary} disabled:opacity-40`}>
           {busy ? 'Saving…' : label}
         </button>
       )}
@@ -50,18 +62,14 @@ function Welcome({ setup, next, close }) {
   return (
     <>
       <h1 className={heading}>{setup.profile.saved ? 'Run setup again' : 'Set up Jobbuffet'}</h1>
-      <p className="mt-2 max-w-[58ch] text-muted">
-        A few questions decide which software, data and ML roles reach your queue and how your résumé is tailored: the roles and places you
-        want, your pay target, your work authorization and your résumé. It is kept on this computer, and you can change any of it later
-        in Settings.
-      </p>
+      <p className="mt-2 text-muted">Your answers stay on this computer.</p>
       {setup.profile.saved && (
         <p className="mt-3 max-w-[58ch] text-[12px] text-muted">
           Each step starts from your current answers. Only what you change is replaced.
         </p>
       )}
       <div className="mt-6 flex flex-wrap gap-3">
-        <button onClick={next} className={primary}>
+        <button data-next onClick={next} className={primary}>
           Start
         </button>
         {setup.needed && (
@@ -80,31 +88,39 @@ function Welcome({ setup, next, close }) {
           {setup.profile.saved ? 'Close' : 'Skip for now'}
         </button>
       </div>
-      {setup.needed && (
-        <p className="mt-4 text-[12px] text-muted">The demo shows a fictional person’s search, read-only. Leave it any time from its banner.</p>
-      )}
     </>
   )
 }
 
 function You({ values, set, back, next }) {
+  const [error, setError] = useState(null)
+  function save() {
+    const [github, problem] = attempt(() => githubName(values.github))
+    if (problem) return setError(problem)
+    set({ github })
+    next()
+  }
   return (
     <form onSubmit={(event) => event.preventDefault()}>
       <h1 className={heading}>About you</h1>
-      <p className="mt-2 text-muted">Your name goes on the résumé files Jobbuffet makes. Your GitHub user name links your projects.</p>
       <Field label="Full name">
         <input value={values.name} onChange={(event) => set({ name: event.target.value })} autoComplete="name" className={input} />
       </Field>
-      <Field label="GitHub user name" hint="optional">
+      <Field label="GitHub" hint="optional" error={error}>
         <input
           value={values.github}
-          onChange={(event) => set({ github: event.target.value.trim() })}
+          onChange={(event) => {
+            setError(null)
+            set({ github: event.target.value })
+          }}
+          aria-invalid={Boolean(error)}
+          autoCapitalize="none"
           spellCheck="false"
-          placeholder="your-user-name"
+          placeholder="your-name or github.com/your-name"
           className={input}
         />
       </Field>
-      <Footer back={back} next={next} disabled={!values.name.trim()} />
+      <Footer back={back} next={save} disabled={!values.name.trim()} />
     </form>
   )
 }
@@ -129,13 +145,9 @@ function Authorization({ values, set, back, next }) {
   return (
     <form onSubmit={save}>
       <h1 className={heading}>Work authorization</h1>
-      <p className="mt-2 max-w-[60ch] text-muted">
-        Decides whether sponsorship matters: which roles a no-sponsorship line rules out, whether sponsor evidence counts, and the wording in
-        answers. Leave it not set and the app assumes you need no sponsorship.
-      </p>
       <Field label="Status">
         <select value={chosen} onChange={(event) => set({ status: event.target.value })} className={`${input} max-w-80 bg-white`}>
-          <option value="">Not set</option>
+          <option value="">Not set: no sponsorship assumed</option>
           {immigration.data?.statuses.map((item) => (
             <option key={item.key} value={item.key}>
               {item.label}
@@ -155,11 +167,13 @@ function Authorization({ values, set, back, next }) {
 function Roles({ setup, values, set, back, next }) {
   const [state, setState] = useState(null)
   const [city, setCity] = useState('')
+  const [wrong, setWrong] = useState({})
   const { own, ...current } = setup.profile
   const names = (rows) => rows.map((target) => target.key)
   const tracks = current.track === null ? [{ key: null, label: 'Your own targets', detail: own.map((target) => target.name).join(', '), targets: [] }, ...setup.tracks] : setup.tracks
+  // none until a new person picks one
   const track = tracks.find((item) => item.key === values.track)
-  const listed = [...own.filter((target) => !names(track.targets).includes(target.key)), ...track.targets]
+  const listed = track ? [...own.filter((target) => !names(track.targets).includes(target.key)), ...track.targets] : []
   const levels = [...new Set([...setup.levels, ...(current.level ? [current.level] : [])])]
   // the current kind of work comes back with the targets it has; the person's own targets stay under any other
   const pick = ({ key, targets }) =>
@@ -169,15 +183,21 @@ function Roles({ setup, values, set, back, next }) {
   const [opening, setOpening] = useState(false)
   const toggle = (list, item) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item])
   const addCity = () => {
-    if (city.trim() && !values.markets.includes(city.trim())) set({ markets: [...values.markets, city.trim()] })
+    const same = (name) => name.toLowerCase() === city.trim().toLowerCase()
+    if (city.trim() && !values.markets.some(same)) set({ markets: [...values.markets, setup.markets.find(same) ?? city.trim()] })
     setCity('')
   }
   function save(event) {
     event.preventDefault()
+    const [target, targetError] = attempt(() => money(values.target))
+    const [floor, floorError] = attempt(() => money(values.floor))
+    const problems = { target: targetError, floor: floorError ?? (target && floor >= target ? 'The floor must be below the target.' : undefined) }
+    setWrong(problems)
+    if (problems.target || problems.floor) return
     setState({ busy: true })
     post('/setup/profile', {
       ...values,
-      pay: { target: values.target ? Number(values.target) : null, floor: values.floor ? Number(values.floor) : null },
+      pay: { target, floor },
       // a profile already saved keeps the time zone it has
       timezone: setup.profile.saved ? undefined : Intl.DateTimeFormat().resolvedOptions().timeZone,
     }).then(
@@ -191,7 +211,6 @@ function Roles({ setup, values, set, back, next }) {
   return (
     <form onSubmit={save}>
       <h1 className={heading}>The roles you want</h1>
-      <p className="mt-2 max-w-[60ch] text-muted">These decide which postings a scan keeps, how they rank and which résumé each one gets.</p>
       <p className="mt-5 font-medium">Kind of work</p>
       <div role="radiogroup" aria-label="Kind of work" className="mt-1.5 grid gap-2 sm:grid-cols-2">
         {tracks.map((item) => (
@@ -227,10 +246,10 @@ function Roles({ setup, values, set, back, next }) {
             </button>
           )}
         </div>
-      ) : (
+      ) : track && (
         <>
           <p className="mt-5 font-medium">
-            Role families <span className="font-normal text-muted">each one you pick gets its own tailored résumé</span>
+            Role families <span className="font-normal text-muted">one résumé each</span>
           </p>
           <div className="mt-1.5 flex flex-col gap-1.5">
             {listed.map((target) => (
@@ -280,7 +299,7 @@ function Roles({ setup, values, set, back, next }) {
         <input
           value={city}
           onChange={(event) => setCity(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), addCity())}
+          onKeyDown={(event) => event.key === 'Enter' && city.trim() && (event.preventDefault(), addCity())}
           placeholder="Another city"
           aria-label="Another city"
           className={input}
@@ -290,16 +309,35 @@ function Roles({ setup, values, set, back, next }) {
         </button>
       </div>
       <div className="grid gap-x-4 sm:grid-cols-2">
-        <Field label="Pay target" hint="optional, base USD a year">
-          <input inputMode="numeric" value={values.target} onChange={(event) => set({ target: event.target.value.replace(/\D/g, '') })} className={input} />
-        </Field>
-        <Field label="Pay floor" hint="optional, below this ranks lower">
-          <input inputMode="numeric" value={values.floor} onChange={(event) => set({ floor: event.target.value.replace(/\D/g, '') })} className={input} />
-        </Field>
+        {[
+          ['target', 'Pay target', 'optional, base USD a year'],
+          ['floor', 'Pay floor', 'optional, below this ranks lower'],
+        ].map(([name, label, hint]) => (
+          <Field key={name} label={label} hint={hint} error={wrong[name]}>
+            <input
+              inputMode="decimal"
+              value={values[name]}
+              onChange={(event) => {
+                setWrong({ ...wrong, [name]: undefined })
+                set({ [name]: event.target.value })
+              }}
+              onBlur={() => {
+                const [amount, problem] = attempt(() => money(values[name]))
+                problem ? setWrong({ ...wrong, [name]: problem }) : set({ [name]: dollars(amount) })
+              }}
+              aria-invalid={Boolean(wrong[name])}
+              placeholder={name === 'target' ? '185k' : '160k'}
+              className={`${input} tabular-nums`}
+            />
+          </Field>
+        ))}
       </div>
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
+      {values.targets.length > 0 && values.level && !values.remote && !values.markets.length && (
+        <p className="mt-3 text-meta text-muted">Choose Remote or a place to continue.</p>
+      )}
       <Footer
         back={back}
         next={save}
@@ -608,12 +646,26 @@ function Wizard({ setup, close }) {
   const [failed, setFailed] = useState(false)
   const [values, setValues] = useState(() => {
     const { own, saved, ...current } = setup.profile
-    return { track: setup.tracks[0].key, targets: setup.tracks[0].targets.map((target) => target.key), level: '', markets: [], ...current, ...setup.progress?.values }
+    const pay = Object.fromEntries(['target', 'floor'].map((name) => [name, dollars(money(current[name]))]))
+    return { targets: [], level: '', markets: [], ...current, ...pay, ...setup.progress?.values }
   })
   const set = (patch) => setValues((previous) => ({ ...previous, ...patch }))
   const go = (to) => () => {
     setStep(to)
     scrollTo(0, 0)
+  }
+  // each step starts at its heading, and Enter goes on from anywhere in it that has no Enter of its own
+  const card = useRef(null)
+  useEffect(() => {
+    const title = card.current?.querySelector('h1')
+    if (!title) return
+    title.tabIndex = -1
+    title.focus({ preventScroll: true })
+  }, [step])
+  function onward(event) {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.target.closest('button, a, summary, textarea')) return
+    event.preventDefault()
+    card.current.querySelector('[data-next]').click()
   }
   const props = { values, set, back: go(step - 1), next: go(step + 1) }
   // one write at a time, so finishing always lands after the last progress saved
@@ -664,7 +716,7 @@ function Wizard({ setup, close }) {
       {step === 5 ? (
         <Resume {...props} />
       ) : (
-        <Card className="mx-auto max-w-[640px]">
+        <Card ref={card} onKeyDown={onward} className="mx-auto max-w-[640px]">
           {step === 0 && <Welcome setup={setup} next={props.next} close={close} />}
           {step === 1 && <You {...props} />}
           {step === 2 && <Authorization {...props} />}
@@ -673,11 +725,8 @@ function Wizard({ setup, close }) {
           {step === 6 && (
             <>
               <h1 className={heading}>You’re set</h1>
-              <p className="mt-2 max-w-[58ch] text-muted">
-                Today fills in while the job boards are read. Everything here is in Settings, and this wizard opens again from there.
-              </p>
               <div className="mt-6 flex gap-3">
-                <button onClick={finish} className={primary}>
+                <button data-next onClick={finish} className={primary}>
                   Go to Today
                 </button>
               </div>

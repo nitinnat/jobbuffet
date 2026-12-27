@@ -101,7 +101,7 @@ def answers():
     if saved or targets:
         chosen |= dict(track=standing(), targets=list(targets))
     status = immigration.current()['key'] if 'immigration' in importer.document('preferences', {}) else ''
-    return dict(name=found['name'], github=found['links']['github'], remote=bool(found['remote']), status=status,
+    return dict(name=found['name'], github=found['links']['github'], remote=saved and bool(found['remote']), status=status,
                 **{name: '' if amount is None else str(amount) for name, amount in found['pay'].items()}, **chosen)
 
 
@@ -135,10 +135,19 @@ def get(url):
 
 
 def market(name):
-    if not isinstance(name, str) or not 0 < len(name.strip()) <= limits['custom'] or name.strip() == 'Remote':
+    if not isinstance(name, str) or not 0 < len(name.strip()) <= limits['custom'] or name.strip().casefold() == 'remote':
         raise ValueError('markets must be city names')
-    known = next(({key: value for key, value in item.items() if key != 'cities'} for item in user.catalogue if item['name'] == name), None)
+    known = next(({key: value for key, value in item.items() if key != 'cities'} for item in user.catalogue
+                  if item['name'].casefold() == name.strip().casefold()), None)
     return dict(known or dict(name=name.strip(), pattern=re.escape(name.strip().lower()), places=[]), weight=10)
+
+
+def distinct(markets):
+    """One of each place: names that differ only in capitals are the same one."""
+    rows = {}
+    for found in markets:
+        rows.setdefault(found['name'].casefold(), found)
+    return list(rows.values())
 
 
 def persona_of(track, chosen, base, families):
@@ -186,8 +195,8 @@ def build(item):
 
     roles = held['roles'] if held and same else roles
     families = [dict(family, tier=tier(family['name'])) for family in roles['families']]
-    places = {row['name']: row for row in held['markets']} if held else {}
-    markets = list({name: places.get(name) or market(name) for name in item['markets']}.values())
+    places = {row['name'].casefold(): row for row in held['markets']} if held else {}
+    markets = distinct(isinstance(name, str) and places.get(name.strip().casefold()) or market(name) for name in item['markets'])
     # the same answers keep the stored persona, and with it every AI read made under it
     picked = [key for key in chosen if key in track['targets']]
     persona = held['persona'] if held and same and (set(chosen) == set(kept) or not picked) else persona_of(track, picked, base['persona'], wanted)
@@ -236,9 +245,9 @@ def targets(item, found):
         rows = item['markets']
         if not isinstance(rows, list) or not all(isinstance(row, dict) and isinstance(row.get('name'), str) and weight(row.get('weight')) for row in rows):
             raise Invalid('markets', f'Give each market a weight from 0 to {user.most}.')
-        kept = {row['name']: row for row in found['markets']}
+        kept = {row['name'].casefold(): row for row in found['markets']}
         try:
-            profile['markets'] = list({row['name']: dict(kept.get(row['name']) or market(row['name']), weight=row['weight']) for row in rows}.values())
+            profile['markets'] = distinct(dict(kept.get(row['name'].strip().casefold()) or market(row['name']), weight=row['weight']) for row in rows)
         except ValueError:
             raise Invalid('markets', 'Name each market as a city.')
     if 'remote' in item:

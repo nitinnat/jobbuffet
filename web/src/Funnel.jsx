@@ -17,7 +17,7 @@ export default function Funnel({ metrics, onOpen, open, onToggle }) {
     plural(data.applied, 'application'),
     plural(data.responses, 'reply', 'replies'),
     plural(data.interviews.reached, 'interview'),
-    data.ghosted.length > 0 && `${data.ghosted.length} likely ghosted`,
+    data.ghosted.length > 0 && `${data.ghosted.length} with no reply`,
   ]
 
   return (
@@ -98,7 +98,7 @@ export default function Funnel({ metrics, onOpen, open, onToggle }) {
 
             <section>
               <h3 className="mb-2 text-[12px] font-medium text-muted">
-                Likely ghosted{data.markedGhosted > 0 && ` · ${data.markedGhosted} marked`}
+                No reply, likely closed{data.markedGhosted > 0 && ` · ${data.markedGhosted} marked`}
               </h3>
               {data.ghosted.length ? (
                 <ul className="flex max-h-44 flex-col gap-1.5 overflow-y-auto">

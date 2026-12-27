@@ -223,7 +223,7 @@ def sponsor(job, status=None):
         return 0, reason + '; sponsorship is ruled out'
     if status['cap'] and eligibility.exempt(job.get('company') or '', text):
         score += points['cap_exempt']
-        reason += '; cap-exempt employer, no lottery'
+        reason += '; this employer needs no lottery'
     for note in (job.get('caution') or '').split(' · '):
         if note and note not in eligibility.cautions.values():
             score += points['caution']

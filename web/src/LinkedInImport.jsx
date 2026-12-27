@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { importNetwork } from './api'
+import Info from './Info'
 import { Notice, quiet } from './Modal'
 
 // how to get LinkedIn's file of connections, and the import
@@ -15,22 +16,15 @@ export default function LinkedInImport() {
   }
   return (
     <>
-      <ol className="mt-4 max-w-[60ch] list-decimal space-y-2 pl-5">
+      <ol className="mt-4 list-decimal space-y-2 pl-5">
         <li>
-          Open{' '}
           <a href="https://www.linkedin.com/mypreferences/d/download-my-data" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
-            Get a copy of your data
-          </a>{' '}
-          on LinkedIn. It’s also under Settings &amp; Privacy, Data privacy.
+            Ask LinkedIn for your data
+          </a>
+          <Info label="asking LinkedIn">Pick Connections and Messages, then Request archive. It’s also under Settings &amp; Privacy, Data privacy.</Info>
         </li>
-        <li>Pick Connections and Messages, then choose Request archive.</li>
-        <li>LinkedIn emails you a download link. It can take from a few minutes to a day.</li>
-        <li>Download the zip and choose it here. You don’t need to unzip it.</li>
+        <li>Choose the zip from its email, up to a day later</li>
       </ol>
-      <p className="mt-4 max-w-[60ch] text-muted">
-        Files made since December 20, 2026 don’t say where people work. For each role, Who to ask has links that search LinkedIn for people you know
-        at that company. If you have an older file, it still has the companies.
-      </p>
       <label className={`${quiet} mt-5 inline-flex cursor-pointer items-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink`}>
         {state?.busy ? 'Importing…' : state?.done ? 'Import another file' : 'Choose the file'}
         <input

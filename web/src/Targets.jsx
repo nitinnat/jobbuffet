@@ -1,20 +1,15 @@
 import { useState } from 'react'
 import Info from './Info'
-import { post, reloadProfile, reloadSetup, useProfile, useSetup } from './api'
+import { currentProfile, post, reloadProfile, reloadSetup, useProfile, useSetup } from './api'
 import { input } from './Modal'
 import { AutoInput, FieldError, Status, useQueue } from './Saved'
 import { chip, Segmented } from './ui'
+import { dollars, money } from './typed'
 import { Tile, button } from './ui/bento'
 
 const most = 10
-
-export function money(text) {
-  if (!text.trim()) return null
-  const found = text.toLowerCase().replace(/[$,\s]|usd/g, '').match(/^(\d+(?:\.\d+)?)(k|m)?$/)
-  if (!found) throw Error('Write a yearly amount, such as 180000, 180k or $180,000.')
-  const amount = Math.round(Number(found[1]) * ({ k: 1e3, m: 1e6 }[found[2]] ?? 1))
-  return amount < 1000 ? amount * 1000 : amount
-}
+const alike = (name, other) => name.toLowerCase() === other.toLowerCase()
+const weighed = (profile) => profile.markets.map(({ name, weight }) => ({ name, weight }))
 
 export function Row({ label, name, hint, note, children }) {
   return (
@@ -33,9 +28,9 @@ export function Row({ label, name, hint, note, children }) {
 
 function Weight({ name, value, onSave, onRemove }) {
   const [weight, setWeight] = useState(value)
-  const commit = () => weight !== value && onSave(weight)
+  const commit = () => weight !== value && onSave(weight).catch(() => setWeight(value))
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl bg-page px-3 py-2 sm:grid-cols-[9rem_minmax(0,1fr)_2rem_auto]">
+    <li className="grid grid-cols-[minmax(0,1fr)_2rem_auto] items-center gap-x-3 gap-y-1 rounded-xl bg-page px-3 py-2 sm:grid-cols-[9rem_minmax(0,1fr)_2rem_auto]">
       <span className="truncate font-medium">{name}</span>
       <input
         type="range"
@@ -47,9 +42,9 @@ function Weight({ name, value, onSave, onRemove }) {
         onKeyUp={commit}
         aria-label={`${name} weight`}
         aria-valuetext={`${weight} of ${most}`}
-        className="order-last col-span-2 h-6 w-full accent-ink sm:order-none sm:col-span-1"
+        className="order-last col-span-3 h-6 w-full accent-ink sm:order-none sm:col-span-1"
       />
-      <span className="hidden text-right text-[12px] text-muted tabular-nums sm:block">{weight}</span>
+      <span className="text-right text-[12px] text-muted tabular-nums">{weight}</span>
       <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="rounded-full px-2 py-1 text-[12px] font-semibold text-muted hover:bg-pill hover:text-ink">
         Remove
       </button>
@@ -94,12 +89,21 @@ export default function Targets() {
   const queue = useQueue()
   const [state, setState] = useState({})
   if (!found || !setup) return <div aria-busy="true" aria-label="Loading your targets" className="skeleton h-96 rounded-[20px]" />
+  if (!found.saved)
+    return (
+      <Tile className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-heading font-black tracking-[-0.03em]">What you’re looking for</h2>
+        <a href="#setup" className={button('primary')}>
+          Set it up
+        </a>
+      </Tile>
+    )
 
   const profile = found.profile
   const save = (field, patch) =>
     queue(() => {
       setState({ [field]: { state: 'saving' } })
-      return post('/setup/targets', patch).then(
+      return post('/setup/targets', typeof patch === 'function' ? patch(currentProfile().profile) : patch).then(
         () => {
           setState({ [field]: { state: 'saved' } })
           reloadSetup()
@@ -114,8 +118,9 @@ export default function Targets() {
     })
   const status = (field) => <Status state={state[field]?.state} className="ml-2" />
   const problem = (field) => state[field]?.message && <FieldError>{state[field].message}</FieldError>
-  const markets = profile.markets.map(({ name, weight }) => ({ name, weight }))
-  const saveMarkets = (rows) => save('markets', { markets: rows }).catch(() => {})
+  const markets = weighed(profile)
+  // over the latest places, so a change made while another is being saved keeps both
+  const saveMarkets = (change) => save('markets', (latest) => ({ markets: change(weighed(latest)) }))
   const core = profile.roles.families.filter((family) => family.tier === 'core').map((family) => family.name)
   const level = setup.levels.find((key) => key === profile.level.label)
   const missing = setup.markets.filter((name) => !markets.some((market) => market.name === name))
@@ -127,25 +132,25 @@ export default function Targets() {
           What you’re looking for
         </h2>
         <a href="#setup" className="text-[12px] font-semibold text-muted underline underline-offset-2 hover:text-ink">
-          Change the kind of work with the setup wizard
+          Run setup again
         </a>
       </div>
       <div className="mt-3">
         <Row label={<>Where {status('markets')}</>} name="where" hint="A higher number ranks that place’s roles higher. 0 keeps them, ranked lowest.">
           <ul className="flex flex-col gap-1.5">
-            {profile.remote && <Weight key={`Remote${profile.remote.weight}`} name="Remote (US)" value={profile.remote.weight} onSave={(weight) => save('markets', { remote: weight }).catch(() => {})} onRemove={() => save('markets', { remote: null }).catch(() => {})} />}
-            {markets.map((market, index) => (
+            {profile.remote && <Weight name="Remote (US)" value={profile.remote.weight} onSave={(weight) => save('markets', { remote: weight })} onRemove={() => save('markets', { remote: null }).catch(() => {})} />}
+            {markets.map((market) => (
               <Weight
-                key={market.name + market.weight}
+                key={market.name}
                 name={market.name}
                 value={market.weight}
-                onSave={(weight) => saveMarkets(markets.with(index, { ...market, weight }))}
-                onRemove={() => saveMarkets(markets.filter((other) => other !== market))}
+                onSave={(weight) => saveMarkets((rows) => rows.map((row) => (row.name === market.name ? { ...row, weight } : row)))}
+                onRemove={() => saveMarkets((rows) => rows.filter((row) => row.name !== market.name)).catch(() => {})}
               />
             ))}
           </ul>
           <div className="flex flex-wrap items-end gap-x-3">
-            <Adder label="Add a city" options={missing} onAdd={(name) => saveMarkets([...markets, { name, weight: 7 }])} />
+            <Adder label="Add a city" options={missing} onAdd={(name) => markets.some((market) => alike(market.name, name)) || saveMarkets((rows) => [...rows, { name, weight: 7 }]).catch(() => {})} />
             {!profile.remote && (
               <button type="button" onClick={() => save('markets', { remote: most }).catch(() => {})} className={`${button('quiet')} mt-2`}>
                 Add Remote (US)
@@ -181,7 +186,7 @@ export default function Targets() {
             options={setup.levels.map((key) => [key, key[0].toUpperCase() + key.slice(1)])}
             onChange={(key) => save('level', { level: key }).catch(() => {})}
           />
-          {!level && <p className="mt-1.5 text-[12px] text-muted">Now: {profile.level.label}, set in the raw profile.</p>}
+          {!level && <p className="mt-1.5 text-[12px] text-muted">Now: {profile.level.label}, from the settings file.</p>}
           {problem('level')}
         </Row>
         <Row label="Base pay, USD a year" name="pay" hint="Roles that pay below the floor rank lower, and recruiter messages under it are flagged.">
@@ -196,7 +201,7 @@ export default function Targets() {
                   <AutoInput
                     label={`Pay ${name}`}
                     value={profile.pay[name]}
-                    format={(amount) => (amount === null ? '' : `$${amount.toLocaleString('en-US')}`)}
+                    format={dollars}
                     placeholder="Not set"
                     parse={money}
                     save={(amount) => save(name, { pay: { [name]: amount } })}

@@ -6,6 +6,7 @@ import { combo, keyName, useRecorder, voiceKeys } from './recorder'
 const dictatable = (element) =>
   element instanceof HTMLElement &&
   !element.closest('[data-no-dictation]') &&
+  !['numeric', 'decimal'].includes(element.inputMode) &&
   (element.isContentEditable || (element.matches('textarea, input[type=text], input[type=search], input:not([type])') && !element.readOnly && !element.disabled))
 
 function insert({ element, start, end, range }, text) {
@@ -29,6 +30,22 @@ function Mic() {
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3.5" />
     </svg>
   )
+}
+
+// the part of a field that its scrolling parents and the window leave in view, without its own scrollbar; null once too little is
+function inView(field) {
+  const box = field.getBoundingClientRect()
+  let { top, bottom } = box
+  for (let parent = field.parentElement; parent; parent = parent.parentElement)
+    if (getComputedStyle(parent).overflowY !== 'visible') {
+      const edge = parent.getBoundingClientRect()
+      top = Math.max(top, edge.top)
+      bottom = Math.min(bottom, edge.bottom)
+    }
+  top = Math.max(top, 0)
+  bottom = Math.min(bottom, innerHeight)
+  const right = field.scrollHeight > field.clientHeight ? box.left + field.clientLeft + field.clientWidth : box.right
+  return bottom - top < Math.min(box.height, 28) ? null : { top, bottom, left: box.left, right, height: bottom - top }
 }
 
 // a mic on whichever text field has focus, plus hold-to-talk and a toggle shortcut; [data-no-dictation] opts a field out
@@ -112,12 +129,17 @@ export default function Dictation() {
     if (!shown) return setBox(null)
     // the field makes room for the button, so it never covers what is typed
     shown.dataset.mic = ''
-    const place = () => setBox((shown.isConnected && document.activeElement === shown) || busy ? shown.getBoundingClientRect() : null)
+    const place = () => setBox((shown.isConnected && document.activeElement === shown) || busy ? inView(shown) : null)
     place()
     const observer = new ResizeObserver(place)
     observer.observe(shown)
+    // a centred window moves its fields as it grows
+    const dialog = shown.closest('dialog')
+    if (dialog) observer.observe(dialog)
     addEventListener('scroll', place, true)
     addEventListener('resize', place)
+    // a window takes focus while it is still rising into view
+    addEventListener('animationend', place)
     document.addEventListener('focusout', place)
     document.addEventListener('focusin', place)
     return () => {
@@ -125,6 +147,7 @@ export default function Dictation() {
       observer.disconnect()
       removeEventListener('scroll', place, true)
       removeEventListener('resize', place)
+      removeEventListener('animationend', place)
       document.removeEventListener('focusout', place)
       document.removeEventListener('focusin', place)
     }
@@ -159,7 +182,13 @@ export default function Dictation() {
         : `Dictate into this field: ${shortcuts}`
 
   return createPortal(
-    <div data-no-dictation className="print:hidden">
+    // in the top layer: a window that rose into view is what position: fixed is measured from, and it would scroll to reach the mic
+    <div
+      popover="manual"
+      ref={(node) => node && !node.matches(':popover-open') && node.showPopover()}
+      data-no-dictation
+      className="inset-auto m-0 overflow-visible border-0 bg-transparent p-0 print:hidden"
+    >
       {status}
       <button
         type="button"

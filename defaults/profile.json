@@ -12,36 +12,7 @@
     "pattern": "remote.*(?:usa|united states|\\bus\\b|north america)|(?:us\\b|united states|usa|north america).*remote|^remote$",
     "places": []
   },
-  "markets": [
-    {
-      "name": "Bay Area",
-      "pattern": "bay area|san francisco|san jose|sunnyvale|mountain view|palo alto|fremont|san mateo|menlo park|redwood city|santa clara|berkeley",
-      "weight": 7,
-      "places": [
-        "sanFrancisco",
-        "sanJose"
-      ],
-      "region": "Bay"
-    },
-    {
-      "name": "Seattle",
-      "pattern": "seattle|bellevue|redmond|kirkland",
-      "weight": 7,
-      "places": [
-        "seattle"
-      ],
-      "region": "Sea"
-    },
-    {
-      "name": "NYC",
-      "pattern": "new york|nyc|brooklyn",
-      "weight": 7,
-      "places": [
-        "nyc"
-      ],
-      "region": "NYC"
-    }
-  ],
+  "markets": [],
   "elsewhere": 2,
   "pay": {
     "target": null,
@@ -171,14 +142,7 @@
       "thin": " by title, but the posting barely mentions agent or LLM work"
     }
   },
-  "blockedCompanies": [
-    "TCS",
-    "Tata Consultancy",
-    "Infosys",
-    "Cognizant",
-    "Wipro",
-    "HCL"
-  ],
+  "blockedCompanies": [],
   "persona": {
     "work": "LLM agents, agent runtimes and platforms, retrieval and RAG systems, evals, or LLM infrastructure",
     "field": "AI",

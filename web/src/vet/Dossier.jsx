@@ -109,8 +109,8 @@ function Scorecard({ dossier, evidence }) {
         <Stat
           label="H-1B sponsor"
           busy={waiting}
-          value={!local ? '—' : local.tier ? tierChips[local.tier] : local.dol ? `${count(local.dol.h1b)} LCAs` : 'No data'}
-          note={local?.dol ? `${count(local.dol.h1b)} H-1B · ${count(local.dol.perm)} PERM (${local.dol.year})` : local ? 'No DOL filings found' : 'No company name to match'}
+          value={!local ? '—' : local.tier ? tierChips[local.tier] : local.dol ? `${count(local.dol.h1b)} filings` : 'No data'}
+          note={local?.dol ? `${count(local.dol.h1b)} H-1B · ${count(local.dol.perm)} green card (${local.dol.year})` : local ? 'No filings found' : 'No company name to match'}
           href={local?.known ? `#companies/${encodeURIComponent(local.key)}` : undefined}
         />
       )}
@@ -559,17 +559,15 @@ function InApp({ local, done, embedded }) {
         <>
           <div className="mt-2">
             <Bars
-              label="DOL filings"
+              label="Labor Department filings"
               rows={[
-                { label: `H-1B LCAs ${dol.year}`, value: dol.h1b, title: dol.h1bCertified != null ? `${Math.round(dol.h1bCertified * 100)}% certified` : undefined },
-                { label: `PERM ${dol.year}`, value: dol.perm, title: dol.permCertified != null ? `${Math.round(dol.permCertified * 100)}% certified` : undefined },
+                { label: `H-1B filings ${dol.year}`, value: dol.h1b, title: dol.h1bCertified != null ? `${Math.round(dol.h1bCertified * 100)}% certified` : undefined },
+                { label: `Green card filings ${dol.year}`, value: dol.perm, title: dol.permCertified != null ? `${Math.round(dol.permCertified * 100)}% certified` : undefined },
                 ...(local.filings != null ? [{ label: `H-1B ${local.period}`, value: local.filings, title: 'Sponsor list filings' }] : []),
               ]}
             />
           </div>
-          <p className="mt-2 text-[11px] text-muted">
-            One fiscal year of DOL data is on file, so there is no multi-year trend yet. Entities: {dol.entities.join(', ')}.
-          </p>
+          <p className="mt-2 text-[11px] text-muted">Filed as {dol.entities.join(', ')}</p>
           {dol.roles.length > 0 && (
             <ul className="mt-2 flex flex-col gap-0.5 text-[12px]">
               {dol.roles.map((role) => (
@@ -584,7 +582,7 @@ function InApp({ local, done, embedded }) {
           )}
         </>
       ) : (
-        <p className="mt-1 text-[12.5px] text-muted">No DOL H-1B or PERM filings found under this name.</p>
+        <p className="mt-1 text-[12.5px] text-muted">No H-1B or green card filings found under this name.</p>
       )}
       {sponsored && local.policy && <p className="mt-2 text-[12px] font-medium text-rose-800">{local.policy}</p>}
       <h3 className={`${sponsored ? 'mt-4' : 'mt-3'} text-[12px] font-medium text-muted`}>Open roles in your feed</h3>

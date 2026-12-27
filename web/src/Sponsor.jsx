@@ -26,7 +26,7 @@ export default function Sponsor({ sponsor, dol, company, count, dark, place }) {
     : sponsor?.approvals
       ? `${company}: ${number(sponsor.approvals.total)} approved H-1B petitions in ${sponsor.approvals.period} (USCIS), with no filings in the data.`
       : sponsor?.tier && sponsor.tier !== 'none' && dol
-        ? `${company} is outside the sponsor table, so this comes from its ${filed(dol)} in ${dol.year}.`
+        ? `Counted from ${company}’s ${filed(dol)} in ${dol.year}. How many were for AI or ML roles is not known.`
         : null
   return (
     <Tip

@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import Info from './Info'
 import { undoWindow, useVerdicts } from './actions'
-import { post, useResource, useSponsored } from './api'
+import { post, renew, useResource, useSponsored } from './api'
 import { useForm } from './Apply'
 import Connections from './Connections'
 import { EventForm, TextForm, Timeline } from './LeadDrawer'
+import later from './later'
 import Modal, { Close, input } from './Modal'
 import { ReferralChip, warm } from './Referrals'
 import { Badge, Breakdown, explained } from './Score'
@@ -20,9 +21,9 @@ import { BigNumber, Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import useWide from './useWide'
 import { trust, vetOf } from './vet/match'
 
-const WhoToAsk = lazy(() => import('./People').then((module) => ({ default: module.WhoToAsk })))
-const Summary = lazy(() => import('./People').then((module) => ({ default: module.Summary })))
-const RolePrep = lazy(() => import('./prep/Roles'))
+const WhoToAsk = later(() => import('./People').then((module) => module.WhoToAsk))
+const Summary = later(() => import('./People').then((module) => module.Summary))
+const RolePrep = later(() => import('./prep/Roles').then((module) => module.default))
 
 const sections = { overview: 'Overview', tailor: 'Tailor', who: 'Who to ask', prep: 'Prep', notes: 'Notes and timeline' }
 const sectionOf = () => {
@@ -296,6 +297,11 @@ export default function Role({ id, onClose, onApply, recording = false }) {
   const [applying, setApplying] = useState(recording)
   const [downloaded, setDownloaded] = useState(false)
   const form = useForm(id)
+  // what the other sections show first
+  useEffect(() => {
+    for (const part of [WhoToAsk, Summary, RolePrep]) part.load()
+    for (const path of ['/people', `/prep/roles/${encodeURIComponent(id)}`]) renew(path).catch(() => {})
+  }, [id])
   const refresh = () => {
     role.reload()
     leads.reload()

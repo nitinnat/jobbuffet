@@ -27,8 +27,11 @@ def edit(page, check, failures):
 
     def expect(what, found):
         check(what)
-        if not found():
-            failures.append(f'editor: {what} did nothing')
+        for _ in range(50):
+            if found():
+                return
+            page.wait_for_timeout(100)
+        failures.append(f'editor: {what} did nothing')
 
     was = rows()
     handle = page.locator('section[aria-label=EXPERIENCE] li').first.get_by_role('button', name='Move')

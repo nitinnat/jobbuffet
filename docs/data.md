@@ -45,6 +45,8 @@ A row of `pdfs` names a file in `resumes/` and holds its SHA-256. `resume.keepin
 
 Versions of a target's or a role's own edits are rows of `resume_layers`; their PDFs are rendered when asked for.
 
+A section's `title` is what tailoring and the edits of targets find it by, so it never changes. A section renamed in the editor has a `name` as well, which is what the page and the exports show. `blank` marks one with nothing in it, which is not printed.
+
 A document may have a `layout`: `pages`, 1 or 2, and `tight`, a step of `resume.looks` from 0 to the tightest (9 pt text, 0.44 in side margins). Without one it is drawn on one page at step 0, exactly as before layouts existed; `tests/fakes/golden.json` holds the hashes that prove it, so never change step 0. A layer keeps a layout only once that copy was given its own.
 
 A document whose every character the PDF standard fonts have (`script.simple`) is drawn with those alone. In any other, `backend/script.py` draws the lines Helvetica lacks a letter for, with the fonts in `backend/fonts/` that it names in order. HarfBuzz joins the letters, `backend/bidi.py` orders right-to-left text, and the PDF carries each shape once with the letters it stands for, so that programs read the text back. A document with more right-to-left letters than others is mirrored. A character none of the fonts has stops a save.

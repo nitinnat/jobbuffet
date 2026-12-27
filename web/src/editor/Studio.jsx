@@ -55,6 +55,8 @@ export function useStudio(shown) {
   return {
     tool,
     layout: layout?.doc === shown ? layout : null,
+    // the page as last measured, until the next one is
+    last: layout,
     targets,
     drawn,
     history,
@@ -69,12 +71,20 @@ export function useStudio(shown) {
   }
 }
 
-export function Marked({ studio, images, stale, tools }) {
+// editing: the line being typed in, marked and kept in sight on the page
+export function Marked({ studio, images, stale, tools, editing, pane }) {
   const surface = useRef(null)
   const start = useRef(null)
   const { tool, layout, targets, drawn } = studio
   const all = height * (images?.length ?? 1)
-  if (!images || !tools) return <Pages images={images} label="Draft résumé" stale={stale} />
+  const typed = studio.last?.lines.find((line) => keyAt(line.line, studio.last.doc) === editing)?.box
+  useEffect(() => {
+    if (!typed || !surface.current) return
+    const [page, view] = [surface.current.getBoundingClientRect(), pane.current.getBoundingClientRect()]
+    const [top, bottom] = [typed[1], typed[3]].map((y) => page.top + (y * page.height) / all - view.top)
+    if (top < 24 || bottom > view.height - 24) pane.current.scrollBy({ top: top - view.height / 3, behavior: 'smooth' })
+  }, [editing, typed?.[1], all])
+  if (!images) return <Pages label="Draft résumé" />
 
   function point(x, y) {
     const box = surface.current.getBoundingClientRect()
@@ -113,18 +123,20 @@ export function Marked({ studio, images, stale, tools }) {
   const left = Math.min(...marked.map((line) => line.box[0]))
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 max-sm:hidden">
-        <Segmented label="Mark the page by" value={tool} options={modes} onChange={studio.choose} />
-        {!layout ? (
-          <span className="text-[12px] text-muted">Loading the page layout…</span>
-        ) : (
-          (targets.length > 0 || drawn) && (
-            <button onClick={studio.clear} className={button('quiet')}>
-              Clear selection
-            </button>
-          )
-        )}
-      </div>
+      {tools && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 max-sm:hidden">
+          <Segmented label="Mark the page by" value={tool} options={modes} onChange={studio.choose} />
+          {!layout ? (
+            <span className="text-[12px] text-muted">Loading the page layout…</span>
+          ) : (
+            (targets.length > 0 || drawn) && (
+              <button onClick={studio.clear} className={button('quiet')}>
+                Clear selection
+              </button>
+            )
+          )}
+        </div>
+      )}
       <div className="relative">
         <Pages images={images} label="Draft résumé" stale={stale} />
         {images.length > 1 && <i aria-hidden="true" className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 bg-page" />}
@@ -135,9 +147,23 @@ export function Marked({ studio, images, stale, tools }) {
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
-          onPointerCancel={() => (start.current = null)}
-          className={`absolute inset-0 size-full max-sm:pointer-events-none sm:touch-none ${tool === 'box' ? 'cursor-crosshair select-none' : 'cursor-text'} ${layout ? '' : 'pointer-events-none'}`}
+          onPointerCancel={() => {
+            start.current = null
+            studio.setDrawn(null)
+          }}
+          className={`absolute inset-0 size-full max-sm:pointer-events-none sm:touch-pan-y ${tool === 'box' ? 'cursor-crosshair select-none' : 'cursor-text'} ${layout && tools ? '' : 'pointer-events-none'}`}
         >
+          {typed && (
+            <rect
+              x={typed[0] - 5}
+              y={typed[1] - 1}
+              width={typed[2] - typed[0] + 10}
+              height={typed[3] - typed[1] + 2}
+              rx="3"
+              className="fill-[#006962]/10 stroke-[#006962]/50"
+              strokeWidth="0.8"
+            />
+          )}
           {marked.map((line) => (
             <rect
               key={line.line}

@@ -330,7 +330,7 @@ def library():
     latest = resume.latest()
     entry = resume.read(latest)
     items = [dict(key='master', name='Master résumé', detail=entry['label'], version=latest, created=entry['created'], fileName=user.file_stem('Resume') + '.pdf',
-                  pages=pages(resume.pdf(latest)), gate=gate([], lines=[], suggestions=quality.suggestions(entry['document'])))]
+                  pages=pages(resume.pdf(latest)), gate=gate([problem['text'] for problem in resume.missing(entry['document'])], lines=[], suggestions=quality.suggestions(entry['document'])))]
     for key, profile in profiles.items():
         suggestions = []
         item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], []

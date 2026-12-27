@@ -25,7 +25,7 @@ import store
 
 VERSION = 'team-v1'
 config = dict(people=50, headline=200, upload=64 << 20, unpacked=256 << 20, wait=7, nudges=2, keywords=6, recent=365, sequence=(2, 1, 2))
-route = re.compile(r'/people(?:/(role|read|drafts|people|outcome|claim|network)/([^/?]+)|/(parse))?')
+route = re.compile(r'/people(?:/(role|read|drafts|people|person|outcome|claim|network)/([^/?]+)|/(parse))?')
 upload = '/people/import'
 profile = re.compile(r'https?://(?:[a-z]{2,3}\.)?linkedin\.com/in/([^/?#\s]+)/?(?:[?#]\S*)?', re.I)
 degrees = ('1st', '2nd', '3rd')
@@ -439,13 +439,41 @@ def sequence(ranked):
     boss = [p for p in managers if p not in first_wave][:config['sequence'][1]]
     rest = [p for p in open_ if p not in first_wave + boss and p['kind'] != 'recruiter'][:config['sequence'][2]]
     last = [p for p in open_ if p['kind'] == 'recruiter'][:1]
-    steps = [
-        ('Now', first_wave, 'People who do the work on the team can refer you and speak to it. Ask them first.'),
-        (f"If no referral in {config['wait']} days", boss, 'The likely hiring manager: a short note naming the role, sent after the team has heard of you.'),
-        (f"After {2 * config['wait']} days", rest, 'The next strongest ties at the company, on a nearby team.'),
-        ('Last', last, 'A recruiter routes your application but rarely refers. Ask them to pass it to the hiring manager.'),
+    waves = [
+        (f"If no referral in {config['wait']} days", boss),
+        (f"After {2 * config['wait']} days", rest),
+        ('Last', last),
     ]
-    return dict(done=None, steps=[dict(when=when, people=[p['id'] for p in people], why=why) for when, people, why in steps if people])
+    if first_wave:
+        waves.insert(0, ('Now', first_wave))
+    waves = [wave for wave in waves if wave[1]]
+    # whoever comes first is asked now, whatever their job
+    return dict(done=None, steps=[dict(when='Now' if not n else when, people=[p['id'] for p in people], why=why(people)) for n, (when, people) in enumerate(waves)])
+
+
+def why(people):
+    """What is known of the people of one step, and no more."""
+    kind, team = people[0]['kind'], all(person['team'] for person in people)
+    many = len(people) > 1
+    if len({person['kind'] for person in people}) > 1:
+        return 'On this team.' if team else 'At the company. Not known to be on this team.'
+    if kind == 'recruiter':
+        return 'Can pass your application to the hiring manager, but rarely refers.'
+    if kind == 'manager':
+        return 'Likely the hiring manager.' if team else 'Manages at the company. Not known to be this role’s manager.'
+    if kind == 'engineer':
+        return f"{'Do' if many else 'Does'} this team’s work and can speak to it." if team else f"{'Engineers' if many else 'An engineer'} at the company. Team not known."
+    if any(not person['headline'] for person in people):
+        return f"{'Their jobs are' if many else 'Job is'} not known. Check the profile{'s' * many} first."
+    return 'On this team, in another job.' if team else 'At the company, in another job.'
+
+
+def placed(ranked):
+    """The people and the plan, with the people in the order the plan asks them."""
+    plan = sequence(ranked)
+    turn = {id_: n for n, step in enumerate(plan['steps']) for id_ in step['people']}
+    # those who said no or never answered stay at the end, and anyone the plan has no turn for before them
+    return sorted(ranked, key=lambda person: (person['id'] != plan['done'], turn.get(person['id'], len(turn) + (person['outcome']['status'] in closed)))), plan
 
 
 def searches(company, read, background_):
@@ -520,10 +548,11 @@ def page(job, now):
     ranked = rank(contacts, read, background_, net, job, pipeline.local(now))
     added = {canonical(contact.get('url')) for contact in contacts} | {named(contact['name']) for contact in contacts}
     nearby = [dict(person, added=bool({canonical(person['url']), named(person['name'])} & added)) for person in known(job['company'], found=colleagues(net))['people']]
+    ranked, plan = placed(ranked)
     print('[people.page]', job['id'], 'contacts', len(contacts), 'read', read['source'], 'nearby', len(nearby))
     return dict({field: job.get(field) for field in ('id', 'company', 'title', 'location', 'url', 'stage')}, company_key=key,
                 version=saved.get('version', 0), text=bool(job.get('description')), llm=drafts.ready(), auto=llm.automatic(), read=read,
-                searches=searches(job['company'], read, background_), people=ranked, plan=sequence(ranked),
+                searches=searches(job['company'], read, background_), people=ranked, plan=plan,
                 network=summary(net), nearby=nearby, state=state_of(contacts, job['id']))
 
 
@@ -614,6 +643,25 @@ def add(contacts, people, source, today):
         contacts[-1].update(headline=found['headline'], degree=found['degree'], source=source, roles={})
         added += 1
     return contacts, added, updated
+
+
+def person_edit(contacts, item):
+    """One person renamed, described or linked anew, or taken off the company's list."""
+    contact = next((row for row in contacts if row['id'] == item.get('contact')), None)
+    if not contact:
+        raise LookupError('unknown contact')
+    if item.get('action') == 'remove':
+        return [row for row in contacts if row is not contact]
+    if item.get('action') != 'edit':
+        raise ValueError('action must be edit or remove')
+    # an address that is not LinkedIn's was typed in Companies, and stays
+    kept = item.get('url', '') == contact['url']
+    found, background_ = person(dict(name=item.get('name'), headline=item.get('headline', ''), url='' if kept else item['url'])), background()
+    found['url'] = contact['url'] if kept else found['url']
+    # a relationship the app read from the old headline is read again from the new one
+    read = relation(dict(contact, headline=contact.get('headline', ''), degree=contact.get('degree', '')), background_)
+    again = dict(zip(('relationship', 'via'), relation(dict(found, degree=contact.get('degree', '')), background_))) if read == (contact['relationship'], contact['via']) else {}
+    return [row | again | {key: found[key] for key in ('name', 'headline', 'url')} if row is contact else row for row in contacts]
 
 
 def outcome_edit(contact, job, item, today):
@@ -728,7 +776,7 @@ def post(url, item, now=None):
     if not match or not (match[1] or match[3]) or not isinstance(item, dict):
         raise ValueError('unknown route or body')
     kind, key = match[1] or match[3], unquote(match[2] or '')
-    if kind not in ('parse', 'claim', 'read', 'people', 'outcome'):
+    if kind not in ('parse', 'claim', 'read', 'people', 'person', 'outcome'):
         raise ValueError('unknown route')
     if kind == 'parse':
         return dict(people=parse_paste(item.get('text', '') if isinstance(item.get('text'), str) else '')), 200
@@ -757,6 +805,8 @@ def post(url, item, now=None):
         return write(job, item, change, now)
 
     def change(contacts):
+        if kind == 'person':
+            return person_edit(contacts, item), f"person {item.get('action')}"
         contact = next((row for row in contacts if row['id'] == item.get('contact')), None)
         if not contact:
             raise LookupError('unknown contact')

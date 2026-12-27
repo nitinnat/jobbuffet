@@ -76,6 +76,18 @@ class Ranking(test_prep.Server):
         agreed = [dict(row, roles=dict(i1=dict(status='agreed', on='2026-12-10', followed=[]))) if row['id'] == 'mgr' else row for row in CONTACTS]
         self.assertEqual(people.sequence(ranked(agreed)), dict(done='mgr', steps=[]))
 
+    def test_people_are_listed_in_the_order_the_plan_asks_them_and_described_as_known(self):
+        rows = [contact('mgr', 'Priya Lund', 'Engineering Manager, Payments', degree='1st'), contact('adj', 'Sasha Ortiz', 'Software Engineer, Payments'),
+                contact('who', 'Lee Park'), contact('rec', 'Morgan Vale', 'Technical Recruiter'), contact('no', 'Jo Hill', 'Engineer', status='declined')]
+        listed, plan = people.placed(ranked(rows))
+        self.assertEqual([row['id'] for row in listed], ['adj', 'mgr', 'who', 'rec', 'no'])
+        self.assertEqual([row for step in plan['steps'] for row in step['people']], ['adj', 'mgr', 'who', 'rec'])
+        self.assertEqual([step['why'] for step in plan['steps']], [
+            'An engineer at the company. Team not known.', 'Manages at the company. Not known to be this role’s manager.', 'Job is not known. Check the profile first.',
+            'Can pass your application to the hiring manager, but rarely refers.'])
+        alone = people.placed(ranked(rows[3:4]))[1]['steps']
+        self.assertEqual([step['when'] for step in alone], ['Now'])
+
     def test_a_company_wide_status_from_before_roles_carries_over(self):
         legacy = [contact('eng', 'Theo Marsh', status='asked', contactedOn='2026-12-01', roles={})]
         self.assertEqual(ranked(legacy)[0]['outcome'], dict(status='asked', on='2026-12-01', followed=[], inherited=True))
@@ -186,6 +198,19 @@ class Routes(test_prep.Server):
         self.assertEqual(status, 200)
         self.assertEqual([(row['name'], row['headline'], row['degree']) for row in found['people']],
                          [('Theo Marsh', 'Staff Engineer at Initech', ''), ('Ana Kim', '', ''), ('Ro Chen', 'Recruiter', '2nd'), ('Just A Name', '', '')])
+
+    def test_a_person_is_corrected_or_taken_off_the_list(self):
+        page = self.add([dict(name='No Name Given', url='https://www.linkedin.com/in/theo-marsh'), dict(name='Ana Kim', headline='Engineer')])[1]
+        theo = next(row for row in page['people'] if row['name'] == 'No Name Given')
+        send = lambda **item: self.request('/people/person/i1', dict(contact=theo['id'], version=page['version']) | item)
+        fixed = dict(action='edit', name='Theo Marsh', headline='Technical Recruiter', url=theo['url'])
+        self.assertEqual([send(**fixed | wrong)[0] for wrong in (dict(name=''), dict(url='https://evil.example/in/x'), dict(action='rename'), dict(version=0))], [422, 422, 422, 409])
+        status, page = send(**fixed)
+        self.assertEqual((status, [(row['name'], row['kind'], row['relationship']) for row in page['people']]), (200, [('Ana Kim', 'engineer', 'none'), ('Theo Marsh', 'recruiter', 'recruiter')]))
+        self.assertEqual([row['name'] for row in send(action='remove')[1]['people']], ['Ana Kim'])
+        self.assertEqual(send(action='remove')[0], 409)
+        page = self.request('/people/role/i1')[1]
+        self.assertEqual(send(action='remove')[0], 404)
 
     def test_outcomes_per_person_and_role_feed_todays_follow_ups(self):
         page = self.add([dict(name='Theo Marsh', headline='Staff Engineer, Agent Platform', url='https://www.linkedin.com/in/theo-marsh')])[1]

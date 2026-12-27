@@ -17,8 +17,8 @@ route = re.compile(r'/document/(draft|edit|fit|dismiss|copy|copy/draft)')
 instruction_limit = 500
 shapes = {'draft': dict(document=dict), 'edit': dict(document=dict, instruction=str), 'fit': dict(document=dict),
           'dismiss': dict(text=str, gone=bool), 'copy/draft': dict(document=dict)}
-saves = (('base', 'restore'), ('base', 'reset'), ('base', 'label', 'document'))
-fields = dict(base=int, restore=int, reset=bool, label=str, document=dict, requestId=(str, type(None)))
+saves = (('base', 'restore'), ('base', 'reset'), ('base', 'put'), ('base', 'label', 'document'))
+fields = dict(base=int, restore=int, reset=bool, put=list, label=str, document=dict, requestId=(str, type(None)))
 word = re.compile(r"[^\W\d_][\w+#.&']*[\w+#]|[^\W\d_]")
 # a small part in the work, and the words that still say so
 minor = re.compile(r'\b(?:work(?:ed|ing) on|help(?:ed|ing)|assist(?:ed|ing)|participat(?:ed|ing)|contribut(?:ed|ing)|support(?:ed|ing)|involved in|part of|co-?\w+ed|'
@@ -122,7 +122,7 @@ def draft(item, copy=None):
     if copy:
         made = kit.compose(copy, edited=doc)[1]
         found = kit.flaws(doc, made)
-        result['violations'] += quality.facts(doc, made['sources']) + [flaw for flaw in found if 'quote' not in flaw]
+        result['violations'] += quality.facts(doc, made['sources']) + kit.employers(doc, made, copy) + [flaw for flaw in found if 'quote' not in flaw]
     refused = {(flaw['at'], flaw['text']) for flaw in result['violations']}
     result['suggestions'] = [found for found in quality.suggestions(doc) if (found['at'], found['text']) not in refused]
     if any(problem.get('stops') for problem in problems):
@@ -657,6 +657,16 @@ def get(path, stored):
     return (dict(found, images=page(doc)[0]) if number else found), 200
 
 
+def put_back(doc, lines):
+    """The document with bullets the generation left out as the last ones of their jobs, set as tight as that takes."""
+    blocks = next(section['blocks'] for section in doc['sections'] if section['title'] == 'EXPERIENCE')
+    for line in lines:
+        head = next((b for b, block in enumerate(blocks) if block.get('key') == line['head']), -1)
+        end = next((b for b in range(head + 1, len(blocks)) if not blocks[b].get('bullet')), len(blocks))
+        blocks.insert(end, dict(kind='paragraph', text=line['source'], date='', bullet=True, key=line['key']))
+    return resume.tightened(doc)
+
+
 @store.locked
 def save(item, stored):
     """A new version of a target's or a posting copy's edits: the owner's document as a layer over what it is generated
@@ -681,19 +691,27 @@ def save(item, stored):
     elif 'reset' in item:
         layer, label = {}, 'Reset to generated'
     else:
+        if 'put' in item:
+            doc, made = kit.compose(job)
+            back = [line for line in made['left'] if line['key'] in item['put']]
+            if not back or len(back) != len(item['put']):
+                raise ValueError('put')
+            item = dict(item, label='Put back a line' if len(back) == 1 else f'Put back {len(back)} lines', document=put_back(doc, back))
+            if resume.draw(item['document'])[1] < 0:
+                return dict(violations=[f'No room for {"this line" if len(back) == 1 else "all of them"}. Take another one out first.']), 422
         label = item['label'].strip()[:80]
         if not label:
             raise ValueError('label')
-        layer = kit.compose(job, edited=resume.clean(item['document']))[1]['edits']['layer']
-        doc, made = kit.compose(job, layer=layer)
-        violations = [problem['text'] for problem in resume.problems(doc)] + [flaw['text'] for flaw in kit.flaws(doc, made)]
+        doc, made = kit.compose(job, edited=resume.clean(item['document']))
+        layer = made['edits']['layer']
+        violations = [problem['text'] for problem in resume.problems(doc)] + [flaw['text'] for flaw in kit.flaws(doc, made) + kit.employers(doc, made, job)]
         if not violations and resume.draw(doc)[1] < 0:
             violations.append(resume.overflow(doc))
         if violations:
             return dict(violations=violations), 422
     was = kit.compose(job)[0] if job.get('id') else None
     entry = layers.record(folder, layer=layer, label=label, master=resume.latest(), target=job['target'],
-                          posting=job.get('id'), requestId=item.get('requestId'))
+                          posting=job.get('id'), requestId=item.get('requestId'), **(dict(rule=kit.rule) if 'EXPERIENCE' in layer.get('sections', {}) else {}))
     print('[editor] saved', job['target'], 'posting' if job.get('id') else 'target', 'v', entry['number'], label)
     return (dict(entry, coverage=kit.compared(job.get('description') or '', was, kit.compose(job)[0])) if was else entry), 200
 

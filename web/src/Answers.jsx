@@ -59,7 +59,7 @@ function Answer({ id, item, locked, onChange }) {
             setChecked({ text: item.text, gate: saved.gate })
             onChange({ edited: saved.edited })
           },
-          () => setUnsaved(true),
+          (error) => setUnsaved(error.body?.error === 'demo' ? 'demo' : 'failed'),
         ),
       400,
     )
@@ -97,7 +97,9 @@ function Answer({ id, item, locked, onChange }) {
       )}
       <div className="mt-2.5 flex items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
-          {unsaved ? (
+          {unsaved === 'demo' ? (
+            <span role="alert">Not saved, this is the demo</span>
+          ) : unsaved ? (
             <span role="alert" className="font-medium text-amber-800">
               Not saved.{' '}
               <button onClick={() => setAttempt(attempt + 1)} className="underline underline-offset-2">

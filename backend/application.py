@@ -136,7 +136,7 @@ def offer(job, seen=False):
         content, name, made, holds = built(job, {} if kit.profiles else dict(kind='master'))
     except (LookupError, ValueError) as error:
         print('[application.offer]', job['id'], found, type(error).__name__, error)
-        target = found.get('target') or kit.target_for(job['title'].lower())[0]
+        target = found.get('target') or kit.suggested(job)[0]
         return dict(target=target, targetName=kit.profiles.get(target, {}).get('name', ''), length=found.get('length', 'short'), problem=str(error))
     if seen:
         showed(job['id'], found.get('target'), found.get('length', 'short'), holds)
@@ -199,8 +199,8 @@ def built(lead, choice):
                            dict(title=kit.profiles[target]['name'], target=target, length=length), version)
     if not info['gate']['passed']:
         raise ValueError('this résumé fails the checks')
-    return (pdf, info['fileName'] if kind == 'tailored' else user.file_stem(target, 'one-page' if length == 'short' else 'with-projects') + '.pdf',
-            {key: info[key] for key in ('version', 'target', 'targetName', 'length')} | (
+    return (pdf, info['fileName'] if kind == 'tailored' else kit.target_file(target, info['length'], pdf),
+            {key: info[key] for key in ('version', 'target', 'targetName', 'length')} | dict(rule=kit.rule) | (
                 dict(pages=count) if length == 'short' and (count := kit.pages(pdf)) > 1 else {}), held(info['document']))
 
 
@@ -230,7 +230,7 @@ def uploaded(item):
     content = base64.b64decode(item['content'], validate=True)
     if not content.startswith(b'%PDF'):
         raise ValueError('resume must be a PDF')
-    kept = {name: item[name] for name in ('fileName', 'version', 'target', 'targetName', 'length', 'pages') if name in item}
+    kept = {name: item[name] for name in ('fileName', 'version', 'target', 'targetName', 'length', 'pages', 'rule') if name in item}
     return dict(kept, file=uuid4().hex[:24]), content
 
 

@@ -1,10 +1,8 @@
 import { useResource } from './api'
 import { targetLabel } from './SentResume'
 
-export const lengths = (pages) => [
-  ['short', pages > 1 ? 'Two pages' : 'One page'],
-  ['long', 'With projects'],
-]
+// a second length only where the target has projects of its own to add
+export const lengths = (pages, projects) => [['short', pages > 1 ? 'Two pages' : 'One page'], ...(projects ? [['long', 'With projects']] : [])]
 
 export function Targets({ value, onChange, master, className = '' }) {
   const profiles = useResource('/resume-targets.json')

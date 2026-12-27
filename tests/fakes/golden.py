@@ -1,5 +1,6 @@
 """The pages of the fixture résumés, drawn without a layout of their own. golden.json holds the hashes from before layouts
-existed: a stored résumé keeps drawing exactly these bytes. Run this file to print them."""
+existed: a stored résumé keeps drawing exactly these bytes, and a role whose résumé was sent under the first rule (kit.earlier)
+keeps its lines. Run this file to print them."""
 import copy
 import json
 import sys
@@ -34,7 +35,7 @@ def documents():
 
 def hashes():
     found = {}
-    with mock.patch.multiple(rl_config, invariant=1, pageCompression=0), fixtures.targets():
+    with mock.patch.multiple(rl_config, invariant=1, pageCompression=0), fixtures.targets(), mock.patch.object(kit, 'earlier', return_value=True):
         for name, doc in documents().items():
             content, room = resume.draw(copy.deepcopy(doc))
             found[name] = [sha256(content).hexdigest(), round(room, 4)]

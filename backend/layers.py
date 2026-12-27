@@ -86,8 +86,12 @@ def resolve(refs, blocks):
     return found
 
 
+def refs(stored):
+    return [entry for entry in stored['blocks'] if entry['was']] + stored['removed']
+
+
 def rebuild(blocks, stored, conflicts):
-    found = resolve([entry for entry in stored['blocks'] if entry['was']] + stored['removed'], blocks)
+    found = resolve(refs(stored), blocks)
     claimed = {id(block) for block in found.values()}
     result, placed = [], {}
     for entry in stored['blocks']:
@@ -128,9 +132,9 @@ def shape(blocks):
     return [(block.get('key'), block['kind'], block['bullet'], block['text'], block['date']) for block in blocks]
 
 
-def diff(base, edited):
+def diff(base, edited, left=()):
     """The layer that turns base into edited. Name and contact always come from the master, and so does the layout until the
-    copy has its own."""
+    copy has its own. `left` holds the lines the generation left out, which the edit may have put back."""
     layer = dict(fields={name: dict(was=base[name], now=edited[name]) for name in fields if edited[name] != base[name]}, sections={})
     if resume.layout(edited) != resume.layout(base):
         layer['layout'] = resume.layout(edited)
@@ -139,26 +143,59 @@ def diff(base, edited):
         if old is None or shape(old) == shape(section['blocks']):
             continue
         known, seen, blocks = {block['key']: block for block in old}, set(), []
+        spare = {block['key']: block for block in left} | known
         for block in section['blocks']:
             key = block.get('key') if block.get('key') and block.get('key') not in seen else fresh()
             seen.add(key)
             blocks.append(dict(key=key, kind=block['kind'], bullet=block['bullet'], now=pair(block),
-                               was=pair(known[key]) if key in known else None))
+                               was=pair(spare[key]) if key in spare else None))
         layer['sections'][section['title']] = dict(
             blocks=blocks, removed=[dict(key=key, was=pair(block)) for key, block in known.items() if key not in seen])
     return layer
 
 
-def over(doc, target, posting=None, edited=None, layer=None):
-    """The document with the target's edits and then the posting copy's, made for this target. The top layer is the
-    posting copy's when there is a posting, else the target's; `edited` or `layer` stand in for its stored one."""
-    entries = [latest(folder(target=target))]
-    if posting:
-        own = latest(folder(posting=posting))
-        entries.append(own if own and own['target'] == target else None)
-    for entry in entries[:-1]:
-        doc = apply(doc, entry['layer'] if entry else {})[0]
-    top = entries[-1]
-    layer = diff(doc, edited) if edited is not None else layer if layer is not None else top['layer'] if top else {}
-    merged, conflicts = apply(doc, layer)
-    return merged, dict(base=doc, conflicts=conflicts, entry=top, layer=layer)
+def stack(target, posting=None, layer=None, version=None):
+    """The edits over what is generated for a target, bottom first: the target's own and then the posting copy's, made for this
+    target. Each is its latest entry, its layer and the master version that layer was first made from. `layer` stands in for
+    the top one's."""
+    copies = [folder(target=target)] + ([folder(posting=posting)] if posting else [])
+    found = []
+    for copy in copies:
+        entries = history(copy)
+        entry = entries[0] if entries and entries[0]['target'] == target else None
+        held = layer if layer is not None and copy == copies[-1] else entry['layer'] if entry else {}
+        found.append(dict(entry=entry, layer=held, master=next((old['master'] for old in reversed(entries) if old['layer'] == held), version)))
+    return found
+
+
+def settled(stack, title, blocks, master=None):
+    """The keys of the generated lines of a section that a stored sequence holds or took out, and of the bullets that had been
+    left out when the last such sequence was made. A bullet the master gained since is in neither. `master` reads a version."""
+    held, cut, removed = set(), set(), set()
+    for item in stack:
+        if not (stored := item['layer'].get('sections', {}).get(title)):
+            continue
+        mine = {block['key'] for block in resolve(refs(stored), blocks).values()}
+        held |= mine
+        removed |= {block['key'] for block in resolve(stored['removed'], blocks).values()}
+        if master:
+            before = next((section['blocks'] for section in master(item['master'])['sections'] if section['title'] == title), [])
+            seen = {id(block) for block in resolve(refs(stored), before).values()}
+            missing = [dict(key=block['key'], was=pair(block)) for block in before if block.get('bullet') and id(block) not in seen]
+            cut = {block['key'] for block in resolve(missing, [block for block in blocks if block['key'] not in mine]).values()}
+    # a line taken out by hand further down was not left out
+    return held, cut - removed
+
+
+def stacked(doc, stack):
+    for item in stack:
+        doc = apply(doc, item['layer'])[0]
+    return doc
+
+
+def over(doc, stack):
+    """The document with the edits of a stack over it, and what the top layer was applied to."""
+    *lower, top = stack
+    base = stacked(doc, lower)
+    merged, conflicts = apply(base, top['layer'])
+    return merged, dict(base=base, conflicts=conflicts, entry=top['entry'], layer=top['layer'])

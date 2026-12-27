@@ -335,6 +335,9 @@ function Roles({ setup, values, set, back, next }) {
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
+      {values.targets.length > 0 && values.level && !values.remote && !values.markets.length && (
+        <p className="mt-3 text-meta text-muted">Choose Remote or a place to continue.</p>
+      )}
       <Footer
         back={back}
         next={save}

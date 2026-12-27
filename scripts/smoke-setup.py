@@ -52,6 +52,9 @@ with sync_playwright() as playwright:
     for family in ('Full-Stack', 'Mobile'):
         page.get_by_label(family).uncheck()
     page.get_by_label('Level').get_by_text('Entry', exact=True).click()
+    # nothing is chosen for a new person, and a place or Remote is needed
+    page.get_by_text('Choose Remote or a place to continue.').wait_for()
+    press('Remote (US)')
     press('Continue')
     title('AI provider')
     press('Continue')

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
 import { get, importNetwork, post, useResource } from './api'
 import { connections } from './Known'
+import Menu from './Menu'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { Avatar, Drafts, statuses } from './Referrals'
 import { poll } from './prep/shared'
@@ -272,32 +273,28 @@ function Person({ role, person, step, open, onToggle, onOutcome }) {
             </ul>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">
-            <button aria-expanded={open} onClick={onToggle} className="font-medium text-muted hover:text-ink">
-              {open ? 'Hide reasons' : 'Why here'}
-              <span className="sr-only"> for {person.name}</span>
-            </button>
             {role.url && (
               <button aria-expanded={drafting} onClick={() => setDrafting(!drafting)} className={link}>
                 {drafting ? 'Hide drafts' : outcome.status === 'asked' ? 'Draft a follow-up' : 'Draft a request'}
                 <span className="sr-only"> to {person.name}</span>
               </button>
             )}
-            {outcome.status === 'to_ask' && (
-              <button onClick={() => onOutcome({ action: 'status', status: 'asked' })} className="font-medium text-muted hover:text-ink">
-                Mark asked<span className="sr-only"> {person.name}</span>
-              </button>
-            )}
             {asked && !outcome.inherited && (
-              <span className="ml-auto flex flex-wrap items-center justify-end gap-2 text-muted">
+              <span className="text-muted">
                 Asked {short(outcome.on)}
                 {nudges > 0 && ` · ${plural(nudges, 'follow-up')}`}
-                {nudges < 2 && (
-                  <button onClick={() => onOutcome({ action: 'followed' })} className="rounded-full bg-page px-2.5 py-0.5 font-semibold text-ink transition-colors hover:bg-pill">
-                    Sent a follow-up
-                  </button>
-                )}
               </span>
             )}
+            <span className="ml-auto">
+              <Menu
+                label={`Options for ${person.name}`}
+                items={[
+                  outcome.status === 'to_ask' && { text: 'Mark asked', onSelect: () => onOutcome({ action: 'status', status: 'asked' }) },
+                  asked && !outcome.inherited && nudges < 2 && { text: 'Sent a follow-up', onSelect: () => onOutcome({ action: 'followed' }) },
+                  { text: open ? 'Hide reasons' : 'Why here', onSelect: onToggle },
+                ]}
+              />
+            </span>
           </div>
         </div>
       </div>

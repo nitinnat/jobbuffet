@@ -172,6 +172,8 @@ export default function Versions({ stamp, onRestored, copy }) {
     setTimeout(() => setConfirming(false), 4000)
   }
 
+  // nothing to go back to before the first save
+  if (!copy && !versions.loading && !versions.error && !history.length) return null
   return (
     <Tile id="versions" className="mt-4 scroll-mt-4" aria-labelledby="versions-title">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

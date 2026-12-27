@@ -730,7 +730,7 @@ def reach(contact):
     """The contact row as basics' fields."""
     found, profiles = {}, []
     for name, url in contact:
-        if url.startswith('mailto:') and 'email' not in found and email.fullmatch(mail := name if email.fullmatch(name) else url[7:]):
+        if (url.startswith('mailto:') or not url) and 'email' not in found and email.fullmatch(mail := name if email.fullmatch(name) else url[7:]):
             found['email'] = mail
         elif url.startswith('tel:') and 'phone' not in found:
             found['phone'] = name if re.search(r'\d', name) else url[4:]
@@ -753,11 +753,13 @@ def write(document):
     for section in document['sections']:
         found = [dict(kind=block['kind'], text=flat(block['text']), date=flat(block.get('date', '')) if block['kind'] != 'paragraph' else '', bullet=bool(block.get('bullet')))
                  for block in section['blocks']]
-        key = kind_of(dict(section, title=flat(section['title'])))
+        title = flat(section.get('name', section['title']))
+        # a section made as one of the usual kinds stays that kind under any name
+        key = kind_of(dict(section, title=flat(section['title']) if layout.heading(section['title']) else title))
         if key == 'skills':
             found = [dict(block, text=skill(old['text'])) for block, old in zip(found, section['blocks'])]
         if found := [block for block in found if block['text'] or block['date']]:
-            sections.append((flat(section['title']) or kinds[key].title, key, found))
+            sections.append((title or kinds[key].title, key, found))
     contact = [[flat(name), url] for name, url in document['contact'] if flat(name)]
     basics = dict(name=flat(document['name']), label=flat(document['headline']), summary=flat(document['summary']), **reach(contact))
     data = {'$schema': schema, 'basics': {name: value for name, value in basics.items() if value}}

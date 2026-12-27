@@ -249,6 +249,21 @@ class Own(Trips):
         self.assertEqual((first['position'], first['name'], first['startDate'], 'endDate' in first), ('Senior Software Engineer', 'Northwind Labs', '2023-03', False))
         self.assertEqual(written['skills'][0], dict(name='Languages', keywords=['Python', 'SQL', 'Go', 'TypeScript']))
 
+    def test_sections_added_and_renamed_in_the_editor(self):
+        role = lambda text, date='2024': dict(kind='role', text=text, date=date, bullet=False)
+        line = lambda text, bullet=False: dict(kind='paragraph', text=text, date='', bullet=bullet)
+        document = dict(name='A', headline='', contact=[['a@example.com', '']], summary='', sections=[
+            dict(title='EXPERIENCE', name='WHERE I WORKED', blocks=[role('Engineer, Contoso'), line('Built 4 reports.', True)]),
+            dict(title='PROJECTS 2', name='THINGS I MADE', blocks=[role('Bus map')]), dict(title='CERTIFICATIONS', blocks=[role('Cloud Developer, Contoso')]),
+            dict(title='LANGUAGES', blocks=[line('Spanish (fluent)')]), dict(title='PUBLICATIONS', blocks=[role('On Buses, Campus Press')]),
+            dict(title='CUSTOM', name='PATENTS', blocks=[role('A bus stop')]), dict(title='AWARDS', blocks=[], blank=True)])
+        written = resume_json.write(document)
+        self.assertEqual(faults(written), [])
+        self.assertEqual((written['basics']['email'], written['work'][0]['name'], written['certificates'][0]['issuer'], written['languages'][0]['fluency'], written['publications'][0]['publisher']),
+                         ('a@example.com', 'Contoso', 'Contoso', 'fluent', 'Campus Press'))
+        self.assertEqual([(section['title'], section['blocks']) for section in read(written)['document']['sections']],
+                         [(section.get('name', section['title']), section['blocks']) for section in document['sections'][:-1]])
+
     def test_a_role_line_becomes_fields(self):
         for key, text, said in [
                 ('work', 'Data Engineer, Tidewater, Inc., Portland, ME', dict(position='Data Engineer', name='Tidewater, Inc.', location='Portland, ME')),

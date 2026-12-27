@@ -47,7 +47,7 @@ export default function Copy({ id, kit, company, onSaved, start = false }) {
               </div>
               <Close onClick={() => setOpen(false)} />
             </header>
-            <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
+            <div className="flex-1 overflow-y-auto px-3 py-4 [--room:calc(100dvh-6.75rem)] sm:px-6 sm:py-5">
               <Editor copy={copy} stamp={stamp} onPublished={saved} />
               <Versions copy={copy} stamp={stamp} onRestored={saved} />
             </div>

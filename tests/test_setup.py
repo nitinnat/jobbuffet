@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import HTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -15,7 +15,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from PIL import Image
+from reportlab.pdfgen.canvas import Canvas
 
+import application
 import db
 import demo
 import discover
@@ -190,6 +192,109 @@ class Wizard(Folder):
         self.request('/setup/profile', dict(ANSWERS, targets=['analytics']))
         self.assertNotEqual(user.current()['persona']['work'], 'my own words')
 
+    def again(self, **changes):
+        """Setup run again: what its form starts with, sent back with these answers changed."""
+        form = dict(self.request('/setup')['profile'], **changes)
+        pay = {name: int(form[name]) if form[name] else None for name in ('target', 'floor')}
+        return self.request('/setup/profile', dict({key: form[key] for key in ('name', 'github', 'track', 'targets', 'level', 'markets', 'remote')}, pay=pay))
+
+    def test_running_it_again_starts_from_the_current_answers(self):
+        self.assertNotIn('track', self.request('/setup')['profile'])
+        for key, track in setup.catalog['tracks'].items():
+            chosen = list(track['targets'])[-1:]
+            self.request('/setup/profile', dict(ANSWERS, track=key, targets=chosen))
+            found = self.request('/setup')['profile']
+            self.assertEqual((found['track'], found['targets'], found['own']), (key, chosen, []))
+        db.put_document('preferences', dict(immigration=dict(status='h1b_transfer')))
+        self.assertEqual({name: found[name] for name in ('name', 'github', 'level', 'markets', 'remote', 'target', 'floor')},
+                         dict(name='Riley Example', github='riley-example', level='senior', markets=['Chicago', 'Lakeview Heights'], remote=True, target='190000', floor='140000'))
+        self.assertEqual(self.request('/setup')['profile']['status'], 'h1b_transfer')
+
+    def test_running_it_again_without_a_change_changes_nothing(self):
+        self.request('/setup/profile', ANSWERS)
+        self.request('/setup/targets', dict(markets=[dict(name='Chicago', weight=3), dict(name='Seattle', weight=0)], remote=4, core=['ML'], blockedCompanies=['Contoso']))
+        targets = db.document('resume-targets')
+        targets['analytics']['headline'] = 'Analytics for clinics'
+        targets['health-data'] = dict(targets['analytics'], name='Health Data')
+        db.put_document('resume-targets', targets)
+        db.put_document('profile', dict(user.current(), elsewhere=5, level=dict(user.current()['level'], label='senior or lead')))
+        kit.reload()
+        before = [db.document(name) for name in ('profile', 'resume-targets')]
+        copies = len(list(Path('backups').iterdir())) if Path('backups').exists() else 0
+        self.again()
+        self.assertEqual([db.document(name) for name in ('profile', 'resume-targets')], before)
+        self.assertEqual(len(list(Path('backups').iterdir())) if Path('backups').exists() else 0, copies)
+
+        self.again(level='staff or principal', targets=['data-engineering', 'analytics', 'health-data', 'data-science'])
+        profile, saved = (db.document(name) for name in ('profile', 'resume-targets'))
+        self.assertEqual({key: saved[key] for key in targets}, targets)
+        self.assertIn('data-science', saved)
+        self.assertEqual({key: profile[key] for key in ('markets', 'remote', 'elsewhere', 'blockedCompanies')}, {key: before[0][key] for key in ('markets', 'remote', 'elsewhere', 'blockedCompanies')})
+        tiers = {family['name']: family['tier'] for family in profile['roles']['families']}
+        self.assertEqual((tiers['ML'], tiers['Data science'], tiers['Analytics']), ('core', 'core', 'adjacent'))
+
+    def test_targets_from_no_track_are_kept_with_the_work_they_are_for(self):
+        fixtures.imported('profile', dict(fixtures.load('profile.json')))
+        roles = dict(user.current()['roles'], families=[dict(name='Weather', tier='core', pattern='weather')])
+        db.put_document('profile', dict(user.current(), roles=roles))
+        db.put_document('resume-targets', {'forecasting': dict(name='Forecasting', detail='Weather models', focus='weather', question='?', families=['Weather'], projects=[])})
+        kit.reload()
+        before, found = user.current(), self.request('/setup')['profile']
+        self.assertEqual((found['track'], [target['key'] for target in found['own']]), (None, ['forecasting']))
+        self.again(name='Riley B. Example')
+        self.assertEqual(user.current(), dict(before, name='Riley B. Example'))
+        self.again(track='data', targets=['forecasting', 'analytics'])
+        self.assertEqual((list(kit.profiles), self.request('/setup')['profile']['track']), (['forecasting', 'analytics'], 'data'))
+
+    def test_answers_typed_and_left_do_not_come_back_over_what_is_saved_since(self):
+        self.request('/setup/profile', ANSWERS)
+        self.request('/setup/progress', dict(step=3, values=dict(name='Riley B. Example', target='150000', pasted='My résumé')))
+        self.request('/setup/targets', dict(pay=dict(target=200_000)))
+        self.assertEqual(self.request('/setup')['progress'], dict(step=3, values=dict(name='Riley B. Example', pasted='My résumé')))
+        old = str(datetime.now(timezone.utc) - timedelta(hours=2))
+        db.put_document('setup', dict(db.document('setup'), at=old))
+        self.assertIsNone(self.request('/setup')['progress'])
+        db.put_document('setup', dict(db.document('setup'), first=True))
+        self.assertEqual(self.request('/setup')['progress']['step'], 3)
+
+    def test_files_are_named_for_the_resume_when_setup_was_skipped(self):
+        resume.record(1, dict(fixtures.load('original.json'), name='Riley A/B Example'), 'Original résumé', b'%PDF')
+        self.assertEqual(user.file_stem('Resume'), 'Riley-A-B-Example-Resume')
+        self.request('/setup/profile', dict(ANSWERS, name='Riley Example'))
+        self.assertEqual(user.file_stem('Resume'), 'Riley-Example-Resume')
+
+    def test_a_role_copy_opens_and_saves_after_its_target_is_gone(self):
+        self.request('/setup/profile', dict(ANSWERS, track='frontend', targets=['frontend', 'fullstack']))
+        doc = fixtures.load('original.json')
+        resume.record(1, doc, 'Original résumé', resume.render(doc))
+        lead = dict(id='posting', company='Contoso', title='Frontend Engineer', stage='Saved', description='React and TypeScript.')
+        pipeline.save([lead])
+        copy = '/document/copy?target=frontend&posting=posting'
+        edited = self.request(copy)['document']
+        edited['headline'] = 'Senior Engineer  /  Search'
+        self.request('/document/copy', dict(target='frontend', posting='posting', base=0, label='Mine', document=edited))
+        self.request('/kit', dict(id='posting', target='frontend', length='short', preview=True))
+        shown = self.request('/kit', dict(id='posting', preview=True))
+        self.request('/setup/profile', dict(ANSWERS, track='ai', targets=['genai']))
+        for retired in (True, False):
+            if not retired:
+                # taken away before the app kept such targets
+                db.connect().execute("DELETE FROM documents WHERE name = 'retired-targets'")
+                kit.reload()
+            with self.subTest(retired=retired):
+                found = self.request('/kit', dict(id='posting', preview=True))
+                self.assertEqual((found['target'], found['headline'], found['pages']), ('frontend', edited['headline'], shown['pages']))
+                self.assertEqual(self.request(copy)['document']['headline'], edited['headline'])
+                self.assertIn('Frontend', self.request('/document/copies')[0]['targetName'])
+        self.assertEqual(self.request('/document/copy', dict(target='frontend', posting='posting', base=1, label='Again', document=dict(edited, summary=doc['summary'])))['number'], 2)
+        self.assertNotIn('problem', application.offer(lead, seen=True))
+        self.assertEqual(application.built(lead, dict(kind='tailored', target='frontend'))[2]['target'], 'frontend')
+        for path, body in (('/kit', dict(id='posting', target='mobile')), ('/document/copy?target=frontend', None)):
+            with self.assertRaises(HTTPError):
+                self.request(path, body)
+        db.connect().execute("UPDATE resume_layers SET target = 'my-own-one'")
+        self.assertEqual(self.request('/kit', dict(id='posting', preview=True))['targetName'], 'My own one')
+
     def test_wrong_answers_are_refused_with_the_reason(self):
         for change, reason in [(dict(targets=[]), 'at least one'), (dict(track='astronaut'), 'track'), (dict(level='intern'), 'level'),
                                (dict(name=' '), 'name'), (dict(pay=dict(target=100_000, floor=150_000)), 'pay.target'),
@@ -264,6 +369,14 @@ class Import(Folder):
         self.assertEqual((found['document']['name'], found['check'], found['cut']), ('Jordan Sample', [], False))
         self.assertEqual(resume.clean(found['document']), found['document'])
 
+    def test_a_long_resume_arrives_allowed_the_pages_it_needs(self):
+        jobs = lambda count: ['Riley Example', 'Experience'] + [line for n in range(count) for line in (
+            f'Engineer, Contoso\tJan {2000 + n} – Dec {2000 + n}', *(f'• Built {n + 2} reports that {k + 3} teams read each week to plan their work.' for k in range(4)))]
+        for count, pages in ((2, 1), (13, 2)):
+            document = setup.ruled('text', '\n'.join(jobs(count)).encode())['document']
+            self.assertEqual((resume.layout(document)['pages'], resume.draw(document)[1] >= 0), (pages, True), count)
+        self.assertNotIn('layout', setup.ruled('text', '\n'.join(jobs(2)).encode())['document'])
+
     def test_a_json_resume_fills_the_same_form_and_other_json_is_refused(self):
         found = self.extract('Resume.JSON', json.dumps(dict(basics=dict(name='Riley Example'), work=[dict(name='Contoso', position='Engineer', startDate='2020', endDate='2021')])).encode())
         self.assertEqual(found['document']['sections'][0]['blocks'][0]['text'], 'Engineer, Contoso')
@@ -284,6 +397,23 @@ class Import(Folder):
         contact = setup.ruled('text', text.encode())['document']['contact']
         self.assertLessEqual(resume.contact_width(contact), 534)
         self.assertEqual(contact[3], ['LinkedIn', 'https://linkedin.com/in/riley-example-of-lakeview'])
+
+    def test_a_file_that_cannot_be_read_says_why(self):
+        pdf, old = resume.render(fixtures.load('original.json')), b'\xd0\xcf\x11\xe0' + b'0' * 600
+        locked = BytesIO()
+        canvas = Canvas(locked, encrypt='secret')
+        canvas.drawString(40, 700, 'Riley Example')
+        canvas.save()
+        for name, content, reason, paste in [('resume.pdf', b'this is not a pdf', 'That PDF is damaged', True), ('resume.pdf', pdf[:300], 'That PDF is damaged', True),
+                                             ('resume.docx', b'not a zip', 'That Word file is damaged', True), ('resume.docx', old, 'has a password or is in the old .doc format', True),
+                                             ('resume.pdf', locked.getvalue(), 'That PDF has a password', True), ('resume.pdf', b'', 'That file is empty', False),
+                                             ('Resume.PAGES', b'PK', 'That is a .pages file. Choose a PDF', False), ('resume', b'text', 'Choose a PDF', False),
+                                             ('resume.json', b'{not json', 'This file isn’t valid JSON', False), ('big.pdf', pdf + b'0' * 1_500_000, 'over 1.5 MB', False)]:
+            with self.subTest(name=name, reason=reason):
+                body = self.refused('/setup/extract', dict(name=name, data=base64.b64encode(content).decode()))[1]
+                self.assertIn(reason, body['error'])
+                self.assertEqual(body.get('paste', False), paste)
+        self.assertIn('Jordan Sample', self.extract('resume.pdf', b'\r\n' + pdf)['text'])
 
     def test_other_files_are_refused(self):
         for name, content, status in [('resume.docx', b'not a zip', 422), ('notes.txt', b'plain text', 422),

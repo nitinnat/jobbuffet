@@ -1,7 +1,7 @@
 import { useState } from 'react'
+import Menu from './Menu'
 import { input, primary, quiet } from './Modal'
 import { outcomes, rounds } from './stages'
-import { link } from './ui'
 
 export const moment = (at) =>
   new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -81,7 +81,6 @@ function RoundForm({ round, onSave, onCancel }) {
 
 export function RoundLog({ lead, onRound }) {
   const [editing, setEditing] = useState(null)
-  const [deleting, setDeleting] = useState(null)
   const save = (body) => onRound(lead, body).then((saved) => saved && setEditing(null))
   return (
     <div className="flex flex-col gap-3">
@@ -90,37 +89,22 @@ export function RoundLog({ lead, onRound }) {
           <RoundForm key={round.id} round={round} onCancel={() => setEditing(null)} onSave={(fields) => save({ action: 'edit', id: round.id, ...fields })} />
         ) : (
           <article key={round.id} className="border-t border-line pt-3 first:border-t-0 first:pt-0">
-            <div className="flex items-baseline justify-between gap-3">
-              <b className="font-semibold">{rounds[round.kind]}</b>
+            <div className="flex items-center gap-1">
+              <b className="min-w-0 flex-1 font-semibold">{rounds[round.kind]}</b>
               <span className="flex-none rounded-full bg-page px-2 py-0.5 text-[11px] font-medium">{outcomes[round.outcome]}</span>
+              <Menu
+                label={`Options for the ${rounds[round.kind].toLowerCase()} round`}
+                items={[
+                  { text: 'Edit', onSelect: () => setEditing(round.id) },
+                  { text: 'Delete', danger: true, confirm: 'Delete this round?', onSelect: () => onRound(lead, { action: 'delete', id: round.id }) },
+                ]}
+              />
             </div>
             <p className="mt-0.5 text-[12px] text-muted">
               {moment(round.at)}
               {round.interviewers.length > 0 && ` · ${round.interviewers.join(', ')}`}
             </p>
             {round.notes && <p className="mt-1 text-[12.5px] break-words whitespace-pre-wrap">{round.notes}</p>}
-            <div className="mt-1.5 flex gap-3 text-[12px]">
-              {deleting === round.id ? (
-                <>
-                  <span className="text-muted">Delete this round?</span>
-                  <button onClick={() => setDeleting(null)} className={link}>
-                    Keep
-                  </button>
-                  <button onClick={() => onRound(lead, { action: 'delete', id: round.id })} className={`${link} text-red-700`}>
-                    Delete
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button onClick={() => setEditing(round.id)} className={link}>
-                    Edit
-                  </button>
-                  <button onClick={() => setDeleting(round.id)} className={link}>
-                    Delete
-                  </button>
-                </>
-              )}
-            </div>
           </article>
         ),
       )}

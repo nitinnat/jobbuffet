@@ -118,6 +118,8 @@ def length(text):
 
 def wording(text, bullet=False):
     text = plain(text)
+    if not text.strip():
+        return []
     quote = text if len(text) < 60 else text[:57]+'...'
     found = [f'Banned phrase "{m.group(0)}" in "{quote}"' for m in pattern.finditer(text)]
     if bullet:
@@ -176,7 +178,7 @@ def place(doc, at):
         return at.capitalize()
     s, b = map(int, at.split('.')[:2])
     section = doc['sections'][s]
-    blocks, title = section['blocks'], section['title'].capitalize()
+    blocks, title = section['blocks'], section.get('name', section['title']).capitalize()
     if blocks[b]['kind'] != 'paragraph':
         return f'{title}, {"dates of " if at.endswith(".date") else ""}{plain(blocks[b]["text"])}'
     head = next((i for i in range(b, -1, -1) if blocks[i]['kind'] != 'paragraph'), -1)

@@ -1,12 +1,11 @@
 import mascot from './brand/mascot.svg'
 import Connections from './Connections'
+import Menu from './Menu'
 import { ReferralChip, warm } from './Referrals'
 import Score from './Score'
 import { counted, terms } from './terms'
-import { Failure, Researched } from './ui'
+import { Failure } from './ui'
 import { Chip, Label, Tile } from './ui/bento'
-
-const link = 'font-medium text-ink underline decoration-pill underline-offset-2 hover:decoration-ink'
 
 export default function Queue({ today, done, current, onSelect, onTailor, className = '' }) {
   const jobs = today.data?.jobs ?? []
@@ -60,26 +59,11 @@ export default function Queue({ today, done, current, onSelect, onTailor, classN
                 <span className="flex items-center gap-2">
                   <b className={`min-w-0 truncate font-bold ${status ? 'text-muted' : ''}`}>{job.company}</b>
                   {warm(job.referral) && <ReferralChip referral={job.referral} />}
-                  {job.researchId && <Researched />}
                 </span>
                 <span className="block truncate text-meta text-muted">
-                  {status === 'Applied' || status === 'Saved' ? (
-                    <>
-                      <a href={job.url} target="_blank" rel="noopener" className={link}>
-                        Posting
-                      </a>
-                      {' · '}
-                      <button onClick={() => onTailor(job)} className={link}>
-                        {status === 'Saved' ? 'Tailor résumé' : 'Résumé'}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      {job.similar > 0 && <span className="font-medium text-ink/70">+{job.similar} similar · </span>}
-                      {job.title}
-                      {job.requisition && ` · ${job.requisition}`}
-                    </>
-                  )}
+                  {job.similar > 0 && <span className="font-medium text-ink/70">+{job.similar} similar · </span>}
+                  {job.title}
+                  {job.requisition && ` · ${job.requisition}`}
                 </span>
               </span>
             )
@@ -91,6 +75,15 @@ export default function Queue({ today, done, current, onSelect, onTailor, classN
                     {text}
                     <Connections job={job} place="right-0" />
                     <span className="rounded-chip bg-page px-2 py-0.5 text-meta font-bold text-muted">{status}</span>
+                    {(status === 'Applied' || status === 'Saved') && (
+                      <Menu
+                        label={`Options for ${job.company}, ${job.title}`}
+                        items={[
+                          { text: status === 'Saved' ? 'Tailor résumé' : 'Résumé', onSelect: () => onTailor(job) },
+                          { text: 'Open posting', href: job.url, external: true },
+                        ]}
+                      />
+                    )}
                   </div>
                 ) : (
                   <div

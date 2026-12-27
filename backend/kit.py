@@ -22,13 +22,28 @@ import shelves
 import user
 
 
-profiles, portfolio = {}, {}
+profiles, portfolio, retired = {}, {}, {}
+# the targets setup makes, for one it took away before it kept them
+shipped = {key: target for track in json.loads(paths.config('setup.json').read_text())['tracks'].values() for key, target in track['targets'].items()}
 
 
 def reload():
-    """The user's own résumé targets and projects, from the database (examples/ has a template of each)."""
-    global profiles, portfolio
-    profiles, portfolio = importer.document('resume-targets', {}), importer.document('portfolio', {})
+    """The user's own résumé targets and projects, from the database (examples/ has a template of each), and the targets setup
+    took away."""
+    global profiles, portfolio, retired
+    profiles, portfolio, retired = (importer.document(name, {}) for name in ('resume-targets', 'portfolio', 'retired-targets'))
+
+
+def usable(target, posting=None):
+    """Whether a résumé can be made for a target: one of the user's, or the one the role's own copy was made for."""
+    own = posting and layers.latest(layers.folder(posting=posting))
+    return target in profiles or bool(own and own['target'] == target)
+
+
+def profile_of(target):
+    """A target by its key. One the user no longer has still serves the role copies made for it."""
+    unknown = dict(name=target.replace('-', ' ').capitalize(), focus='', projects=[], question='Which part of this work would you want to own first, and why?')
+    return unknown | (profiles.get(target) or retired.get(target) or shipped.get(target) or {})
 
 
 catalog = json.loads(paths.config('skills.json').read_text())
@@ -330,7 +345,7 @@ def library():
     latest = resume.latest()
     entry = resume.read(latest)
     items = [dict(key='master', name='Master résumé', detail=entry['label'], version=latest, created=entry['created'], fileName=user.file_stem('Resume') + '.pdf',
-                  pages=pages(resume.pdf(latest)), gate=gate([], lines=[], suggestions=quality.suggestions(entry['document'])))]
+                  pages=pages(resume.pdf(latest)), gate=gate([problem['text'] for problem in resume.missing(entry['document'])], lines=[], suggestions=quality.suggestions(entry['document'])))]
     for key, profile in profiles.items():
         suggestions = []
         item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], []
@@ -402,7 +417,9 @@ def compose(job, version=None, edited=None, layer=None):
     own = job.get('id') and layers.latest(layers.folder(posting=job['id']))
     target, reason = ((job['target'], 'Chosen in the request') if job.get('target') else
                       (own['target'], 'Your edited copy') if own else target_for(title))
-    profile = profiles[target]
+    if not usable(target, job.get('id')):
+        raise KeyError(target)
+    profile = profile_of(target)
     focus = terms(title+' '+profile['focus'])
     words = terms(text)
 

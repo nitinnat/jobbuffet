@@ -312,7 +312,7 @@ function Roles({ setup, values, set, back, next }) {
                 problem ? setWrong({ ...wrong, [name]: problem }) : set({ [name]: dollars(amount) })
               }}
               aria-invalid={Boolean(wrong[name])}
-              placeholder="185k"
+              placeholder={name === 'target' ? '185k' : '160k'}
               className={`${input} tabular-nums`}
             />
           </Field>

@@ -35,6 +35,11 @@ def markets():
     return ({'Remote': found['remote']['pattern']} if found['remote'] else {}) | {m['name']: m['pattern'] for m in found['markets']}
 
 
+def named_places():
+    """The patterns that find a place in a text: the user's own markets and the catalogue's."""
+    return list(dict.fromkeys([*markets().values(), *(m['pattern'] for m in catalogue)]))
+
+
 def weights():
     found = current()
     return ({'Remote': found['remote']['weight']} if found['remote'] else {}) | {m['name']: m['weight'] for m in found['markets']}

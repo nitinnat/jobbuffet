@@ -208,6 +208,15 @@ def contact_width(contact):
     return sum(stringWidth(label, 'Helvetica', 10.2) for label, _ in contact) + 16*(len(contact)-1)
 
 
+def heading(section):
+    """What a section is called on the page. `title` stays what it was made with, since targets and tailoring find it by that."""
+    return section.get('name', section['title'])
+
+
+def filled(block):
+    return bool(tag.sub('', block['text']).strip() or block['kind'] == 'role' and block.get('date', '').strip())
+
+
 # how the page is set, from the roomy default to the tightest: side margins, line height, the share of the default spacing
 # and the share of the default text size. Body text is 10.6 pt at first; nothing is ever set under `smallest`
 looks = tuple(dict(margin=margin, lead=lead, gap=gap, size=size) for margin, lead, gap, size in (
@@ -314,12 +323,12 @@ def draw(doc, boxes=None, loose=None):
         return dict(size=10 if skills else body,width=wide-14 if block.get('bullet') else wide,
                     show_logos=skills and section.get('logos')), gap if skills else 3*gap
 
-    def tall(section, b):
-        """The height of a block with what may not be parted from it: a heading keeps the first line under it."""
-        block = section['blocks'][b]
+    def tall(section, blocks):
+        """The height of the first of these blocks with what may not be parted from it: a heading keeps the first line under it."""
+        block = blocks[0]
         options, after = styled(section, block)
         height = made(block['text'],**options)[1]+after
-        return height+tall(section, b+1) if block['kind']!='paragraph' and b+1<len(section['blocks']) else height
+        return height+tall(section, blocks[1:]) if block['kind']!='paragraph' and blocks[1:] else height
 
     def turned(height):
         """Starts the next page when this height does not fit above the bottom margin and there is a page left."""
@@ -340,7 +349,11 @@ def draw(doc, boxes=None, loose=None):
     contact = pt(10.2)
     canvas.setFont('Helvetica',contact)
     for i,(name,url) in enumerate(doc['contact']):
+        if not name.strip():
+            continue
         width=measure(name,contact)
+        if x>left and x+width>right+2:
+            x,y=left,y-look['lead']
         at=side(x,width)
         place(f'contact.{i}', at, y+10, at+width, y-3)
         if x+width>right+2:
@@ -355,16 +368,20 @@ def draw(doc, boxes=None, loose=None):
     y-=look['lead']+7*gap
     text(doc['summary'],body,key='summary')
     for s,section in enumerate(doc['sections']):
-        blocks = section['blocks']
-        if not turned(22*gap+made(section['title'],10,True)[1]+(tall(section,0) if blocks else 0)):
+        if section.get('blank'):
+            continue
+        rows = [(b,block) for b,block in enumerate(section['blocks']) if filled(block)]
+        blocks = [block for _,block in rows]
+        title = heading(section)
+        if not turned(22*gap+made(title,10,True)[1]+(tall(section,blocks) if blocks else 0)):
             y-=14*gap
-        text(section['title'],10,True,teal)
+        text(title,10,True,teal)
         canvas.setStrokeColor('#AAC7C6')
         canvas.line(left,y+look['lead']-5,right,y+look['lead']-5)
         y-=8*gap
-        for b,block in enumerate(blocks):
-            if b:
-                turned(tall(section,b))
+        for n,(b,block) in enumerate(rows):
+            if n:
+                turned(tall(section,blocks[n:]))
             options, after = styled(section, block)
             key = f'{s}.{b}'
             if block['kind']=='role':
@@ -389,7 +406,7 @@ def shown(doc):
     """Every text the page shows, without its tags."""
     blocks = [block for section in doc['sections'] for block in section['blocks']]
     return [tag.sub('', value) for value in (
-        doc['name'], doc['headline'], doc['summary'], *(label for label, _ in doc['contact']), *(section['title'] for section in doc['sections']),
+        doc['name'], doc['headline'], doc['summary'], *(label for label, _ in doc['contact']), *(heading(section) for section in doc['sections'] if not section.get('blank')),
         *(block['text'] for block in blocks), *(block['date'] for block in blocks if block['kind']=='role'))]
 
 
@@ -408,7 +425,7 @@ def measured(doc):
     rows = {box['line']: box['rows'] for box in boxes}
     over = math.ceil(-room/max(look['lead'], max(smallest, body*look['size'])+2)) if room < 0 else 0
     return dict(room=round(room), over=over, pages=min(1+int(max(box['box'][1] for box in boxes)//792), layout(doc)['pages']), line=rows, loose=loose,
-                rows=2+len(doc['sections'])+sum(count for at, count in rows.items() if not at.startswith('contact') and not at.endswith('.date')))
+                rows=2+sum(not section.get('blank') for section in doc['sections'])+sum(count for at, count in rows.items() if not at.startswith('contact') and not at.endswith('.date')))
 
 
 def described(doc):
@@ -425,6 +442,16 @@ def tightened(doc):
         if draw(found)[1] >= 0:
             break
     return found
+
+
+def imported(doc):
+    """A document read from a file, allowed the pages it needs: one when it fits there with only its spacing tightened, else two."""
+    spacing = [tight for tight, look in enumerate(looks) if (look['margin'], look['size']) == (looks[0]['margin'], 1)]
+    try:
+        return next((found for pages, steps in ((1, spacing), (most_pages, range(len(looks)))) for tight in steps
+                     if draw(found := laid(doc, pages=pages, tight=tight))[1] >= 0), laid(doc, pages=most_pages))
+    except ValueError:
+        return doc
 
 
 def overflow(doc):
@@ -455,7 +482,7 @@ def fields(doc):
     for i, (label, url) in enumerate(doc['contact']):
         yield from [(f'contact.{i}', label, 'label'), (f'contact.{i}.url', url, 'url')]
     for s, section in enumerate(doc['sections']):
-        yield f'section.{s}', section['title'], 'title'
+        yield f'section.{s}', heading(section), 'title'
         for b, block in enumerate(section['blocks']):
             yield from [(f'{s}.{b}', block['text'], 'text'), (f'{s}.{b}.date', block['date'], 'date')]
 
@@ -469,11 +496,12 @@ def markup(text):
 def links(doc):
     """A contact label whose address or number no longer matches its mailto: or tel: link."""
     for i, (label, url) in enumerate(doc['contact']):
-        email = re.search(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', label)
-        digits, dialled = re.sub(r'\D', '', label), re.sub(r'\D', '', url)
+        email = re.search(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+", label)
+        # the (0) of "+44 (0)20" is dialled only inside the country
+        digits, dialled = re.sub(r'\D', '', label.replace('(0)', '') if '+' in label else label), re.sub(r'\D', '', url)
         if (url.startswith('mailto:') and email and email.group(0).lower() != url[7:].split('?')[0].lower()
                 or url.startswith('tel:') and len(digits) >= 7 and not (digits.endswith(dialled) or dialled.endswith(digits))):
-            yield dict(at=f'contact.{i}.url', text='The link still points to the old value. Edit the link too.')
+            yield dict(at=f'contact.{i}.url', text='The link goes to another address than the one shown')
 
 
 def unprintable(doc):
@@ -481,16 +509,26 @@ def unprintable(doc):
     return [dict(at=at, text=found) for at, value, kind in fields(doc) if kind != 'url' and (found := script.refused(value))]
 
 
+def missing(doc):
+    """What a document lacks to be a résumé at all."""
+    if not doc['name'].strip():
+        yield dict(at='name', text='Add your name')
+    if not any(filled(block) for section in doc['sections'] for block in section['blocks']):
+        yield dict(at='0.0' if doc['sections'] and doc['sections'][0]['blocks'] else 'summary', text='Add a job, a school or another entry')
+    yield from [dict(at=f'section.{s}', text='Name this section') for s, section in enumerate(doc['sections'])
+                if not heading(section).strip() and any(map(filled, section['blocks']))]
+
+
 def problems(doc):
     """What keeps a cleaned document from being published, whatever its wording. Those marked `stops` keep it from being
     drawn too."""
-    found = [dict(at=f'contact.{i}.url', text='A link must start with https://, mailto: or tel:', stops=True)
+    found = [dict(at=f'contact.{i}.url', text='A link must be a web address, an email or a phone number', stops=True)
              for i, (_, url) in enumerate(doc['contact']) if url and not url.startswith(schemes)]
     found += [dict(at=at, text=problem, stops=True) for at, value, kind in fields(doc) if kind != 'url' for problem in markup(value)]
     # a long paragraph still draws; the other fields share a row with something and have to be short
     long = [dict(at=at, text=f'Too long: {len(value)} of {limits[kind]} characters') for at, value, kind in fields(doc)
             if kind not in ('headline', 'summary', 'text') and len(value) > limits[kind]]
-    return long + found + unprintable(doc) + list(links(doc))
+    return [*missing(doc), *long, *found, *unprintable(doc), *links(doc)]
 
 
 def clean(doc):
@@ -521,7 +559,8 @@ def clean(doc):
             if 'key' in block:
                 kept['key'] = text_field(block['key'], 80)
             blocks.append(kept)
-        sections.append(dict(title=text_field(section.get('title')), blocks=blocks))
+        sections.append(dict(title=text_field(section.get('title')), blocks=blocks, **({'name': text_field(section['name'])} if 'name' in section else {}),
+                             **({} if any(map(filled, blocks)) else dict(blank=True))))
     chosen = doc.get('layout', {})
     if not isinstance(chosen, dict) or set(chosen) - {'pages', 'tight'} or not all(type(value) is int for value in chosen.values()):
         raise ValueError('layout')
@@ -542,6 +581,8 @@ def publish(item):
         label=f'Restored version {number}'
     else:
         document=clean(item['document'])
+        for section in document['sections']:
+            section['blocks']=[block for block in section['blocks'] if filled(block)]
         label=text_field(item['label'],80).strip()
         if not label:
             raise ValueError('label')

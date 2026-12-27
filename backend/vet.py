@@ -2,7 +2,7 @@ import json
 import re
 import statistics
 from base64 import b64encode
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timezone
 from html import unescape
 from threading import Lock, Thread
@@ -24,7 +24,7 @@ import sponsors
 import store
 import triage
 
-config = dict(workers=8, gdelt_gap=5.5, gdelt_waits=(15, 30, 60), articles=40, filings=8, forms=6, years=6, input=8000, hn=40,
+config = dict(workers=8, gdelt_gap=5.5, gdelt_waits=(15,), articles=40, filings=8, forms=6, years=6, input=8000, hn=40,
               posts=8, repos=3, young=90, new=365, sec_limit=40 << 20, icon=48 << 10, jev=dict(pick=0.8, news=(0.2, 0.65), sign=0.85, options=6))
 route = re.compile(r'/vet(?:/([a-z0-9-]{1,80})(?:/(refresh|read))?)?')
 # business, company and enterprise on Wikidata: an entity counts as a company when it is an instance of one or a subclass
@@ -1008,18 +1008,17 @@ def fill(dossier):
         case.update(domain=case['sender'], domainFrom='sender')
     retrying = lambda note: publish('news', dict(status='retrying', note=note))
     with ThreadPoolExecutor(config['workers']) as pool:
-        jobs = [pool.submit(run, name, work, *args) for name, work, *args in (
+        jobs = {pool.submit(run, name, work, *args) for name, work, *args in (
             ('trust', trust, case, ledger, now), ('sec', sec, case, ledger, contact()), ('news', gdelt, case, ledger, retrying),
-            ('gnews', google_news, case, ledger), ('hn', hacker_news, case, ledger))]
-        later = []
-        for job in as_completed(jobs):
-            name, result = job.result()
-            if name == 'trust':
-                result, page, base = result if isinstance(result, tuple) else (result, None, None)
-                later = [pool.submit(run, 'github', github, case, ledger, page), pool.submit(run, 'blog', blog, case, ledger, page, base)]
-            publish(name, result)
-        for job in as_completed(later):
-            publish(*job.result())
+            ('gnews', google_news, case, ledger), ('hn', hacker_news, case, ledger))}
+        while jobs:
+            done, jobs = wait(jobs, return_when=FIRST_COMPLETED)
+            for job in done:
+                name, result = job.result()
+                if name == 'trust':
+                    result, page, base = result if isinstance(result, tuple) else (result, None, None)
+                    jobs |= {pool.submit(run, 'github', github, case, ledger, page), pool.submit(run, 'blog', blog, case, ledger, page, base)}
+                publish(name, result)
     dossier.update(status='done', finished=datetime.now(timezone.utc).isoformat(), timeline=timeline(dossier), evidence=dict(ledger.rows))
     save(dossier)
     print('[vet.build] done', key, 'evidence', len(ledger.rows), 'events', len(dossier['timeline']))

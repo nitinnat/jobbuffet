@@ -14,7 +14,7 @@ cases = [
     ('#find', '#find', 'Find', 'Roles'),
     ('#companies', '#companies', 'Find', 'Companies'),
     ('#people', '#find', 'Find', 'Roles'),
-    ('#vet', '#vet', 'Find', 'Vet history'),
+    ('#vet', '#vet', 'Find', 'Vet a company'),
     ('#prep?view=companies', '#applications', 'Applications', None),
     ('#pipeline', '#applications', 'Applications', None),
     ('#pipeline?lead=missing', '#applications?lead=missing', 'Applications', None),

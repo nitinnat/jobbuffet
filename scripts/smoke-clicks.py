@@ -28,22 +28,25 @@ def visit(screen):
     a move to every other stage among it."""
     with sync_playwright() as playwright:
         page = playwright.chromium.launch().new_page(viewport=dict(width=1440, height=900))
-        page.set_default_timeout(120000)
+        page.set_default_timeout(60000)
         errors, failures, pressed = [], [], 0
         page.on('pageerror', lambda error: errors.append(str(error).splitlines()[0]))
         page.on('dialog', lambda dialog: dialog.dismiss())
         page.context.on('page', lambda other: other != page and other.close())
 
         def fresh(address):
-            page.goto('about:blank')
-            page.goto(f'{base}/{address}')
-            page.wait_for_load_state('networkidle')
-            # on a busy computer the network rests before the page is drawn
-            page.locator('main h1').first.wait_for(state='attached')
-            try:
-                page.locator('[aria-busy=true]').first.wait_for(state='detached', timeout=10000)
-            except Error:  # a part of it is still loading, which a person can press past
-                pass
+            # on a busy computer the network rests before the page is drawn, and a request can fail, which the page offers to repeat
+            for _ in range(3):
+                page.goto('about:blank')
+                page.goto(f'{base}/{address}')
+                page.wait_for_load_state('networkidle')
+                page.locator('main h1').first.wait_for(state='attached')
+                try:
+                    page.locator('[aria-busy=true]').first.wait_for(state='detached', timeout=10000)
+                except Error:  # a part of it is still loading, which a person can press past
+                    pass
+                if not page.get_by_role('button', name='Try again').count():
+                    return
 
         def check(what):
             nonlocal pressed
@@ -75,7 +78,10 @@ def visit(screen):
                     if lead['stage'] == 'Closed':
                         page.locator('[aria-label^="Closed,"] button').click()
                     return page.locator(f'[id="menu-{lead["id"]}"]')
-                menu('#applications', trigger, f'the menu of a card in {lead["stage"]}')
+                try:
+                    menu('#applications', trigger, f'the menu of a card in {lead["stage"]}')
+                except Error as error:
+                    failures.append(f'{screen}: the menu of a card in {lead["stage"]}: {str(error).splitlines()[0]} on {page.locator("main").inner_text()[:200]!r}')
             return screen, pressed, failures
         fresh(screen)
         check('opening it')

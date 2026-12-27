@@ -85,8 +85,9 @@ export function DeckFailure({ retry }) {
 const stale = 21
 const swipe = 90
 
-export default function FocusCard({ job, position, stacked, leaving, focus, onPass, onSave, onOpen, onHelp }) {
+export default function FocusCard({ job, position, stacked, leaving, still, focus, onPass, onSave, onOpen, onHelp }) {
   const [breakdown, setBreakdown] = useState(false)
+  const [dealt] = useState(!still)
   const [drag, setDrag] = useState(0)
   const start = useRef(null)
   const read = (name) => job.factors.find((item) => item.name === name)?.reason
@@ -118,7 +119,7 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
   return (
     <Deck
       stacked={stacked}
-      className={`touch-pan-y transition duration-200 ease-in ${leaving ? `${motion} opacity-0` : drag ? 'duration-0' : 'motion-safe:animate-deal'}`}
+      className={`touch-pan-y transition duration-200 ease-in ${leaving ? `${motion} opacity-0` : drag ? 'duration-0' : dealt ? 'motion-safe:animate-deal' : ''}`}
       style={drag ? { transform: `translateX(${drag}px) rotate(${drag / 20}deg)` } : undefined}
       {...touch}
     >
@@ -166,7 +167,7 @@ export default function FocusCard({ job, position, stacked, leaving, focus, onPa
         id="score-detail"
         key={breakdown}
         tabIndex={breakdown ? 0 : undefined}
-        className={`mt-4 rounded-[14px] p-3 motion-safe:animate-rise sm:max-h-[240px] sm:overflow-y-auto ${breakdown ? 'bg-white text-ink' : 'bg-white/[0.14]'}`}
+        className={`mt-4 rounded-[14px] p-3 sm:max-h-[240px] sm:overflow-y-auto ${dealt || breakdown ? 'motion-safe:animate-rise' : ''} ${breakdown ? 'bg-white text-ink' : 'bg-white/[0.14]'}`}
       >
         {breakdown ? (
           <Breakdown job={job} />

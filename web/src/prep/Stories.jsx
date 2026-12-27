@@ -65,7 +65,7 @@ function Editor({ story, prep, save, ai, setAi }) {
   }
 
   return (
-    <Tile className="animate-rise">
+    <Tile>
       <form
         onSubmit={(event) => {
           event.preventDefault()

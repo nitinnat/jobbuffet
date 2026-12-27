@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { get, post, useAi } from '../api'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { kept, post, renew, useAi } from '../api'
 import Modal, { Close, Notice, input } from '../Modal'
 import Info from '../Info'
 import { Failure, Segmented, heading } from '../ui'
@@ -321,7 +321,7 @@ function Unused({ left, onFill, projects, onRole }) {
   )
 }
 
-function Preview({ check, current, doc, number, studio, ai, editing, className, onApply, onLayout, onFit, unused }) {
+function Preview({ check, pages, current, doc, number, studio, ai, editing, className, onApply, onLayout, onFit, unused }) {
   const pane = useRef(null)
   const chosen = useRef(null)
   const room = check?.room
@@ -386,7 +386,7 @@ function Preview({ check, current, doc, number, studio, ai, editing, className, 
           ) : (
             <>
               <div className="relative">
-                <Marked studio={studio} images={check?.images} stale={!current} tools={ai !== false} editing={editing} pane={pane} />
+                <Marked studio={studio} images={check ? check.images : pages} stale={check && !current} tools={ai !== false} editing={editing} pane={pane} />
                 {room < 0 && (
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[8%] items-end justify-end bg-gradient-to-t from-rose-500/20 to-transparent p-2">
                     <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">Page ends here</span>
@@ -527,6 +527,10 @@ function Publish({ number, base, doc, kept, copy, name, onClose, onSave }) {
   )
 }
 
+// the pages last drawn of each document, shown when it is opened again until the first check draws them
+const drawn = new Map()
+const content = (doc) => JSON.stringify(doc, (name, value) => (name === 'id' ? undefined : value))
+
 // copy: { target } for a target, { target, posting } for a posting's copy; none for the master
 export default function Editor({ stamp, onPublished, copy, start, goTo, name, projects }) {
   const query = copy && new URLSearchParams(copy).toString()
@@ -538,6 +542,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name, pr
   const [doc, setDoc] = useState(null)
   const [failed, setFailed] = useState(false)
   const [check, setCheck] = useState(null)
+  const [pages, setPages] = useState(null)
+  const [seen, setSeen] = useState(0)
   const [publishing, setPublishing] = useState(false)
   // the first save of a first résumé, which asks nothing: whether it runs, and what stopped it for which document
   const [first, setFirst] = useState(null)
@@ -605,37 +611,49 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name, pr
   }, [goTo, doc])
 
   latest.current.doc = doc
+  const address = copy ? `/document/copy?${query}` : '/document'
   // follow: only a version newer than the one shown, and only while nothing is typed
   function load(keep, follow) {
     if (!follow) setFailed(false)
-    return get(copy ? `/document/copy?${query}` : '/document').then(
+    return renew(address).then(
       (found) => {
         if (follow && (found.latest === null || found.number <= base.number || latest.current.doc !== doc)) return
-        const saved = keep && JSON.parse(localStorage.getItem(saving) ?? 'null')
-        if (found.latest === null && !saved && !start) return setFailed('empty')
-        const fresh = found.latest === null ? { number: 0, doc: saved?.original ?? blank(name) } : { number: found.number, doc: withIds(found.document) }
-        const conflicts = found.conflicts ?? []
-        setSource(copy && { name: found.name, generated: found.generated })
-        setSettled(saved?.settled ?? [])
-        setUndo(null)
-        if (saved && saved.base <= fresh.number) {
-          // drafts of older versions have sections without ids
-          const ids = {}
-          const known = (kept) => ({ ...kept, sections: kept.sections.map((section) => ({ ...section, id: section.id ?? (ids[section.title] ??= newId('t')) })) })
-          setBase({ number: saved.base, doc: known(saved.original), conflicts })
-          setDoc(known(saved.doc))
-          setUnsure(saved.unsure ?? [])
-          setImported(saved.imported ?? null)
-          setNotice({ text: saved.imported ? 'Restored the résumé you added. It is not saved yet.' : saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
-        } else {
-          setNotice(null)
-          open({ ...fresh, conflicts }, keep && start?.document)
-        }
+        take(found, keep)
       },
       () => follow || setFailed('error'),
     )
   }
-  useEffect(() => void load(true), [])
+  function take(found, keep) {
+    const saved = keep && JSON.parse(localStorage.getItem(saving) ?? 'null')
+    if (found.latest === null && !saved && !start) return setFailed('empty')
+    const fresh = found.latest === null ? { number: 0, doc: saved?.original ?? blank(name) } : { number: found.number, doc: withIds(found.document) }
+    const conflicts = found.conflicts ?? []
+    setSource(copy && { name: found.name, generated: found.generated })
+    setSettled(saved?.settled ?? [])
+    setUndo(null)
+    if (saved && saved.base <= fresh.number) {
+      // drafts of older versions have sections without ids
+      const ids = {}
+      const known = (kept) => ({ ...kept, sections: kept.sections.map((section) => ({ ...section, id: section.id ?? (ids[section.title] ??= newId('t')) })) })
+      setBase({ number: saved.base, doc: known(saved.original), conflicts })
+      setDoc(known(saved.doc))
+      setUnsure(saved.unsure ?? [])
+      setImported(saved.imported ?? null)
+      setNotice({ text: saved.imported ? 'Restored the résumé you added. It is not saved yet.' : saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
+    } else {
+      setNotice(null)
+      open({ ...fresh, conflicts }, keep && start?.document)
+      const last = drawn.get(saving)
+      setPages(last?.content === content(fresh.doc) ? last.images : found.images)
+    }
+  }
+  // a kept copy opens in the first frame, and gives way below if a newer version was saved elsewhere
+  useLayoutEffect(() => {
+    const found = kept(address)
+    if (!found) return void load(true)
+    take(found, true)
+    renew(address).then(({ number }) => setSeen(number ?? 0), () => {})
+  }, [])
 
   // an imported document is an unsaved draft over the saved version, whose number of pages it keeps
   function open(fresh, file) {
@@ -655,7 +673,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name, pr
 
   // the edits go over the newest version, so discarding them shows that one
   function keepEdits() {
-    get(copy ? `/document/copy?${query}` : '/document').then(
+    renew(address).then(
       (found) => {
         setSource(copy && { name: found.name, generated: found.generated })
         setBase({ number: found.number, doc: withIds(found.document, doc, base.doc), conflicts: found.conflicts ?? [] })
@@ -679,15 +697,17 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name, pr
       post(copy ? '/document/copy/draft' : '/document/draft', { ...copy, document: doc }).then(
         (found) => {
           if (sent !== sequence.current) return
+          if (found.images) drawn.set(saving, { content: content(doc), images: found.images })
           setCheck({ ...found, doc, issues: keyed(found.violations, doc), hints: keyed(found.suggestions, doc) })
         },
         () => sent === sequence.current && setCheck((previous) => ({ ...previous, doc, failed: true, room: null, issues: {}, hints: {} })),
       )
-    }, 400)
+    }, sequence.current ? 400 : 0)
     return () => clearTimeout(timer)
   }, [doc, stamp, round])
 
-  const newer = check && base && check.latest > base.number ? check.latest : null
+  const saved = Math.max(seen, check?.latest ?? 0)
+  const newer = base && saved > base.number ? saved : null
   useEffect(() => {
     if (newer) setNotice(null)
     if (newer && !dirty) load(false, true)
@@ -1318,6 +1338,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name, pr
       </div>
       <Preview
         check={check}
+        pages={pages}
         current={current}
         doc={doc}
         number={base.number}

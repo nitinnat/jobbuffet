@@ -15,6 +15,7 @@ import useWide from './useWide'
 import { agreedToClose, destinationOf, destinations, hrefOf, settingsOf, viewOf } from './routes'
 import { Segmented } from './ui/bento'
 import './place'
+import { expect } from './ahead'
 
 const pages = {
   Roles: () => import('./Roles'),
@@ -28,6 +29,7 @@ const pages = {
   Vet: () => import('./vet/Vet'),
   Settings: () => import('./Settings'),
 }
+const idle = window.requestIdleCallback ?? setTimeout
 const views = { Today }
 // a tab whose code has loaded renders directly: a lazy one suspends on its first render, and React throttles the reveal
 // that follows by 300 ms
@@ -216,8 +218,9 @@ export default function App() {
     location.hash = '#today'
   }
   useEffect(() => void document.querySelector('nav [aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [view])
-  // the other views' code loads once the first screen is idle, so switching to one does not wait on the network
-  useEffect(() => void (window.requestIdleCallback ?? setTimeout)(() => Object.keys(pages).forEach(load)), [])
+  // the other views' code loads once the first screen is idle, and the likely ones' data, so switching does not wait on the network
+  useEffect(() => void idle(() => Object.keys(pages).forEach(load)), [])
+  useEffect(() => void (setup && !wizard && idle(() => expect(view))), [setup && !wizard, view])
   useEffect(() => {
     const title = wizard ? 'Set up' : place && place.name !== view && (switched.length > 1 || !switched.some(([name]) => name === view)) ? `${view} · ${place.name}` : (place?.name ?? view)
     document.title = `${title} · Jobbuffet`

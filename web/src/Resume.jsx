@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Info from './Info'
-import { get, useProfile, useResource } from './api'
+import { get, renew, useProfile, useResource } from './api'
 import Modal, { Close } from './Modal'
 import { short } from './stages'
 import Tailor from './Tailor'
@@ -20,26 +20,33 @@ const lineLink = (item, violation) => {
   return found && `#resume?edit=${item.key}&line=${encodeURIComponent(found.line)}`
 }
 const images = (item, length) =>
-  item.key === 'master' ? get('/document').then((master) => master.images) : get(`${source(item, length)}&preview=1`)
+  item.key === 'master' ? renew('/document').then((master) => master.images) : get(`${source(item, length)}&preview=1`)
 const pages = (count) => `${count} ${count === 1 ? 'page' : 'pages'}`
 const issues = (gate) => `${gate.violations.length} ${gate.violations.length === 1 ? 'problem' : 'problems'} to fix`
 // the targets' tiles take the bento colours in turn, as on the phone mockup
 const tones = ['progress', 'neutral', 'people', 'interview']
 const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
+// the pages last drawn of each version, shown while they are drawn again
+const drawn = new Map()
+
 function usePages(item, length) {
-  const [state, setState] = useState({})
+  const version = [item.key, item.version, item.edits?.number, length].join()
+  const [state, setState] = useState(() => ({ images: drawn.get(version) }))
   const blocked = item.key !== 'master' && !item.gate.passed
   useEffect(() => {
     if (blocked) return setState({ failed: true })
     let current = true
     setState((previous) => ({ images: previous.images, loading: true }))
     images(item, length).then(
-      (found) => current && setState({ images: found }),
+      (found) => {
+        drawn.set(version, found)
+        if (current) setState({ images: found })
+      },
       () => current && setState({ failed: true }),
     )
     return () => (current = false)
-  }, [item.key, item.version, item.edits?.number, blocked, length])
+  }, [version, blocked])
   return state
 }
 

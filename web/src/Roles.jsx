@@ -19,7 +19,7 @@ import Tailor from './Tailor'
 import { number, plural } from './terms'
 import Toasts from './Toast'
 import { money } from './typed'
-import { Failure, Initial, JevPill } from './ui'
+import { Failure, Initial, JevPill, Parts } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
@@ -465,7 +465,7 @@ export default function Roles() {
 
   return (
     <>
-      <Tile className="mb-3 animate-rise">
+      <Tile className="mb-3">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">All roles</h1>
@@ -662,18 +662,20 @@ export default function Roles() {
           <Failure what="the roles" retry={feed.retry} />
         ) : rows.length ? (
           <ol>
-            {rows.slice(0, limit).map(({ job, member }) => (
-              <Row
-                key={job.id}
-                job={job}
-                member={member}
-                status={statusOf(job)}
-                fresh={current ? isNew(job) : Boolean(newer) || fresh(job)}
-                reason={job.id in notes ? notes[job.id] : job.reason}
-                expanded={Boolean(open[job.id])}
-                on={on}
-              />
-            ))}
+            <Parts size={15}>
+              {rows.slice(0, limit).map(({ job, member }) => (
+                <Row
+                  key={job.id}
+                  job={job}
+                  member={member}
+                  status={statusOf(job)}
+                  fresh={current ? isNew(job) : Boolean(newer) || fresh(job)}
+                  reason={job.id in notes ? notes[job.id] : job.reason}
+                  expanded={Boolean(open[job.id])}
+                  on={on}
+                />
+              ))}
+            </Parts>
           </ol>
         ) : first.running && !narrowed && view === 'open' ? (
           <div role="status" className="mx-auto max-w-80 py-12 text-center">

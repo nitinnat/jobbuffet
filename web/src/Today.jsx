@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { undoWindow, useVerdicts, verbs } from './actions'
 import { useExtra, useResource } from './api'
 import { boardsRead, ShowNew, stillLooking, useFirstScan } from './FirstScan'
@@ -70,6 +70,9 @@ export default function Today() {
   const pending = jobs.filter((job) => !done[job.id])
   const current = sprint ? sprint.jobs[sprint.index] : (pending.find((job) => job.id === selected) ?? pending[0])
   const shown = leaving?.job ?? current
+  // the card already there when the view opens is not dealt
+  const still = useRef(true)
+  useEffect(() => void (shown && (still.current = false)))
   const first = useFirstScan('/today', today, pending.length > 0 || Boolean(sprint))
   // with the tailoring panel open, a key acts on the role it shows and closes it
   const target = panel ?? current
@@ -208,6 +211,7 @@ export default function Today() {
               position={position}
               stacked={sprint ? sprint.index < sprint.jobs.length - 1 : pending.length > 1}
               leaving={leaving?.kind}
+              still={still.current}
               focus={focus}
               onPass={() => verdict('pass')}
               onSave={() => verdict('save')}

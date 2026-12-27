@@ -159,7 +159,7 @@ export default function Insights() {
           <Failure what="the market" retry={() => [insights, feed].forEach((one) => one.error && one.retry())} />
         </Tile>
       ) : (
-        <div className="animate-rise">
+        <div key={JSON.stringify([data.inputs, data.markets.map((market) => market.name)])}>
           <Numbers data={data} count={count} />
           <Heading
             id="locations"

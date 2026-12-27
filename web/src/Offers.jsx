@@ -435,7 +435,7 @@ export default function Offers() {
     }, failed(`Couldn’t remove ${offer.company}.`))
 
   return (
-    <div className="animate-rise">
+    <div>
       <a href="#applications" className={`text-meta ${link}`}>
         Applications
       </a>

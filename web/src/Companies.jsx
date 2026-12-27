@@ -3,13 +3,13 @@ import Info from './Info'
 import { undoWindow } from './actions'
 import { useKept } from './place'
 import { useDraft } from './useUnsaved'
-import { get, post, useProfile, useResource, useSponsored } from './api'
+import { kept, post, recent, renew, useProfile, useResource, useSponsored } from './api'
 import Known from './Known'
 import { Notice, input } from './Modal'
 import { AddRole, addRole } from './Pipeline'
 import Toasts from './Toast'
 import Referrals, { Avatar, ReferralChip, warm } from './Referrals'
-import { Arrow, Card, Failure, Initial, chip, heading, link } from './ui'
+import { Arrow, Card, Failure, Initial, Parts, chip, heading, link } from './ui'
 import { Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import { compact } from './vet/charts'
 import Dossier from './vet/Dossier'
@@ -483,7 +483,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
   const counts = { roles: roles.length, people }
 
   return (
-    <div className="flex animate-rise flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <Tile tone="decide" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start gap-3">
           <Initial name={company.name} size={44} radius={12} />
@@ -753,8 +753,10 @@ function Skeleton() {
   )
 }
 
+const listed = (rows, today) => ({ rows, today, queue: new Set(today.jobs.map((job) => job.id)) })
+
 export default function Companies() {
-  const [state, setState] = useState({ loading: true })
+  const [state, setState] = useState(() => (kept('/companies') && kept('/today') ? listed(kept('/companies'), kept('/today')) : { loading: true }))
   const [open, setOpen] = useState(opened)
   const [query, setQuery] = useKept('company.query', '')
   const [view, setView] = useKept('company.view', 'targets')
@@ -769,16 +771,16 @@ export default function Companies() {
   const [filtering, setFiltering] = useState(false)
   const busy = useRef(false)
 
-  const load = () =>
-    Promise.all([get('/companies'), get('/today').catch(() => ({ jobs: [] }))]).then(
+  const load = (age) =>
+    Promise.all([renew('/companies', age), renew('/today', age).catch(() => ({ jobs: [] }))]).then(
       ([rows, today]) => {
-        setState({ rows, queue: new Set(today.jobs.map((job) => job.id)) })
+        setState((previous) => (previous.rows === rows && previous.today === today ? previous : listed(rows, today)))
         return rows
       },
       (error) => setState((previous) => (previous.rows ? previous : { error })),
     )
   useEffect(() => {
-    load()
+    load(recent)
     const sync = () => setOpen(opened())
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
@@ -862,7 +864,7 @@ export default function Companies() {
               </Button>
             </div>
           )}
-          <Tile className="mb-3 animate-rise">
+          <Tile className="mb-3">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">
@@ -967,9 +969,11 @@ export default function Companies() {
 
           {shown.length ? (
             <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {shown.map((company) => (
-                <CompanyCard key={company.key} company={company} most={most} onToggle={toggle} onAdd={(item) => setAdding(item.name)} />
-              ))}
+              <Parts size={12}>
+                {shown.map((company) => (
+                  <CompanyCard key={company.key} company={company} most={most} onToggle={toggle} onAdd={(item) => setAdding(item.name)} />
+                ))}
+              </Parts>
             </ul>
           ) : (
             <Tile className="py-12 text-center">

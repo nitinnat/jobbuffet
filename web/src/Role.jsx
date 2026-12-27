@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import Info from './Info'
 import { undoWindow, useVerdicts } from './actions'
-import { post, useResource, useSponsored } from './api'
+import { post, renew, useResource, useSponsored } from './api'
 import { useForm } from './Apply'
 import Connections from './Connections'
 import { EventForm, TextForm, Timeline } from './LeadDrawer'
+import later from './later'
 import Menu from './Menu'
 import Modal, { Close, input } from './Modal'
 import { ReferralChip, warm } from './Referrals'
@@ -21,9 +22,9 @@ import { BigNumber, Button, Chip, Label, Segmented, Tile } from './ui/bento'
 import useWide from './useWide'
 import { trust, vetOf } from './vet/match'
 
-const WhoToAsk = lazy(() => import('./People').then((module) => ({ default: module.WhoToAsk })))
-const Summary = lazy(() => import('./People').then((module) => ({ default: module.Summary })))
-const RolePrep = lazy(() => import('./prep/Roles'))
+const WhoToAsk = later(() => import('./People').then((module) => module.WhoToAsk))
+const Summary = later(() => import('./People').then((module) => module.Summary))
+const RolePrep = later(() => import('./prep/Roles').then((module) => module.default))
 
 const sections = { overview: 'Overview', tailor: 'Tailor', who: 'Who to ask', prep: 'Prep', notes: 'Notes and timeline' }
 const sectionOf = () => {
@@ -283,9 +284,9 @@ function Side({ job, people, vetted }) {
 // Notes and timeline are its sections; Pass, Save and Record applied keep the undo toast Today and Find use
 export default function Role({ id, onClose, onApply, recording = false }) {
   const wide = useWide()
-  const role = useResource(`/role/${encodeURIComponent(id)}`)
+  const role = useResource(`/role/${encodeURIComponent(id)}`, true)
   const leads = useResource('/leads')
-  const people = useResource(`/people/role/${encodeURIComponent(id)}`)
+  const people = useResource(`/people/role/${encodeURIComponent(id)}`, true)
   const vetted = vetOf(useResource('/vet').data?.history, role.data?.company ?? '')
   const [section, setSection] = useState(sectionOf)
   // a second link to the same section, to open the role's copy in it, starts the section again
@@ -293,6 +294,11 @@ export default function Role({ id, onClose, onApply, recording = false }) {
   const [applying, setApplying] = useState(recording)
   const [downloaded, setDownloaded] = useState(false)
   const form = useForm(id)
+  // what the other sections show first
+  useEffect(() => {
+    for (const part of [WhoToAsk, Summary, RolePrep]) part.load()
+    renew(`/prep/roles/${encodeURIComponent(id)}`).catch(() => {})
+  }, [id])
   const refresh = () => {
     role.reload()
     leads.reload()
@@ -438,7 +444,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
     </div>
   )
 
-  if (wide) return <div className="animate-rise">{body}</div>
+  if (wide) return body
   return (
     <Modal label={job ? `${job.title} at ${job.company}` : 'Role'} onClose={onClose} size="mx-0 mt-auto mb-0 h-[94dvh] max-h-none w-full max-w-none">
       <div className="h-full overflow-y-auto overscroll-contain rounded-t-[20px] bg-page p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{body}</div>

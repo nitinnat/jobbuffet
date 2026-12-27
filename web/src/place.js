@@ -30,6 +30,9 @@ function comeBack(y) {
   step()
 }
 
+// whether Back is on its way to a place further down the page, so a view draws all of a list at once
+export const comingBack = () => Boolean(returning) && scrolls.get(entry) > 0
+
 function arrive() {
   const from = shown
   shown = page()

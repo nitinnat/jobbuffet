@@ -5,7 +5,7 @@ import { RoundLog } from './Interviews'
 import Menu from './Menu'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { Initial, copyText, heading, link } from './ui'
-import { dayOf, labels, short, stages, tiers, today } from './stages'
+import { dayOf, labels, short, stages, tierLabel, today } from './stages'
 import { useDraft } from './useUnsaved'
 
 const dots = {
@@ -327,7 +327,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
     ['Applied', lead.appliedAt && short(lead.appliedAt)],
     ['Source', lead.source],
     ['Follow up on', lead.due && short(lead.due)],
-    sponsored && ['H-1B record', sponsor ? `${tiers[sponsor.tier]?.[0] ?? 'No filing data'}${sponsor.filings ? ` · ${sponsor.filings.toLocaleString('en-US')} filings, ${sponsor.aiFilings.toLocaleString('en-US')} AI roles` : sponsor.approvals ? ` · ${sponsor.approvals.total.toLocaleString('en-US')} approved petitions, ${sponsor.approvals.period}` : ''}` : 'Not in the filing data', true],
+    sponsored && ['H-1B record', sponsor ? `${tierLabel(sponsor.tier)}${sponsor.filings ? ` · ${sponsor.filings.toLocaleString('en-US')} filings, ${sponsor.aiFilings.toLocaleString('en-US')} AI roles` : sponsor.approvals ? ` · ${sponsor.approvals.total.toLocaleString('en-US')} approved petitions, ${sponsor.approvals.period}` : ''}` : tierLabel(), true],
     sponsored && ['Work authorization note', lead.visa, true],
     ['Next step', lead.next, true],
   ].filter((fact) => fact?.[1])

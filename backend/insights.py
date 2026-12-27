@@ -109,8 +109,9 @@ def market(name, jobs, filings):
     region = user.regions().get(name)
     top = []
     for company, count in employers.most_common(config['employers']):
-        record = filings.get(sponsors.employer(next(job for job in here if job['company'] == company)))
-        top.append(dict(name=company, roles=count, tier=(record or {}).get('tier'),
+        job = next(job for job in here if job['company'] == company)
+        record = filings.get(sponsors.employer(job))
+        top.append(dict(name=company, roles=count, tier=(job.get('sponsor') or record or {}).get('tier'),
                         filings=((record or {}).get('regions') or {}).get(region) if region else None))
     seen = {sponsors.employer(job) for job in here}
     homes = [dict(place=place, label=reference['places'][place]['label'], rpp=reference['places'][place]['rpp'],

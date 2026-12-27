@@ -10,10 +10,13 @@ export const tiers = {
   thin: ['Rarely sponsors', 'bg-[#c5c9d1]', 'Rarely: a few H-1B filings, under the “sometimes” bar.'],
   none: ['Doesn’t sponsor', 'bg-red-500', 'Its stated policy rules out H-1B transfers.'],
 }
-const unknown = ['No sponsor record', 'ring-1 ring-[#b6bbc6] ring-inset', 'Not found in the filings under this name. A gap in the data, not a no.']
+export const unknown = ['No sponsor record', 'ring-1 ring-[#b6bbc6] ring-inset', 'Not found in the filings under this name. A gap in the data, not a no.']
 export const tierChips = { strong: 'Likely', some: 'Sometimes', thin: 'Rarely', none: 'Doesn’t sponsor', unknown: 'No record' }
 export { tierOf }
+// the label every screen shows for a sponsor tier
+export const tierLabel = (tier) => (tiers[tier] ?? unknown)[0]
 export const filed = (dol) => `${number(dol.h1b)} H-1B ${dol.h1b === 1 ? 'filing' : 'filings'}`
+export const lcas = filed
 export const disclosed = (dol) => `${filed(dol)} · ${number(dol.perm)} for green cards · ${dol.year}`
 
 export default function Sponsor({ sponsor, dol, company, count, dark, place }) {

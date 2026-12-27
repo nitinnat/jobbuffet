@@ -1039,13 +1039,12 @@ def fill(dossier):
     def rest():
         if not case['domain'] and case['sender'] and case['sender'] not in free_mail | senders:
             case.update(domain=case['sender'], domainFrom='sender')
-        pool.submit(lambda: facts.update({key: local(dossier)}))
 
         def retrying(note):
             if 'articles' not in dossier['sections'].get('news', {}):
                 publish('news', dict(status='retrying', note=note))
         return {pool.submit(run, name, work, *args) for name, work, *args in (
-            ('trust', trust, case, ledger, now), ('news', gdelt, case, ledger, retrying, lambda section: publish('news', section)),
+            ('local', local, dossier), ('trust', trust, case, ledger, now), ('news', gdelt, case, ledger, retrying, lambda section: publish('news', section)),
             ('gnews', google_news, case, ledger), ('hn', hacker_news, case, ledger))}
 
     # Wikidata says what the name means and may give the site, so the sources that search by name wait for it, but only so long
@@ -1058,6 +1057,9 @@ def fill(dossier):
             break
         for job in done:
             name, result = job.result()
+            if name == 'local':
+                facts[key] = result if result and 'key' in result else None
+                continue
             if name == 'wiki' and waiting:
                 named(result)
             if name == 'trust':

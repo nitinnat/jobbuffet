@@ -4,15 +4,15 @@ import statistics
 from base64 import b64encode
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timezone
+from hashlib import sha1
 from html import unescape
 from threading import Lock, Thread
-from time import sleep
+from time import monotonic, sleep
 from urllib.parse import quote, quote_plus, urljoin, urlsplit
 from xml.etree import ElementTree
 
 import companies
 import db
-import dol
 import importer
 import llm
 from jev_client import choice, noul
@@ -24,15 +24,19 @@ import sponsors
 import store
 import triage
 
-config = dict(workers=8, gdelt_gap=5.5, gdelt_waits=(15,), articles=40, filings=8, forms=6, years=6, input=8000, hn=40,
+# patience: seconds a check waits for its sources; head: seconds the name's sources wait for Wikidata to say what the name means
+config = dict(workers=8, patience=45, head=10, gdelt_gap=5.5, gdelt_waits=(15,), articles=40, filings=8, forms=6, years=6, input=8000, hn=40,
               posts=8, repos=3, young=90, new=365, sec_limit=40 << 20, icon=48 << 10, jev=dict(pick=0.8, news=(0.2, 0.65), sign=0.85, options=6))
 route = re.compile(r'/vet(?:/([a-z0-9-]{1,80})(?:/(refresh|read))?)?')
 # business, company and enterprise on Wikidata: an entity counts as a company when it is an instance of one or a subclass
 business = ('Q4830453', 'Q783794', 'Q6881511')
 guesses = ('com', 'io', 'ai', 'co')
+sources = ('wiki', 'trust', 'sec', 'news', 'gnews', 'hn', 'github', 'blog')
 # tests replace this with a player of recorded responses
 http = outbound.get
 building, guard = set(), Lock()
+# what the app knows about the company of a check in progress, read once so that each poll of the check is quick
+facts = {}
 
 email = re.compile(r'[\w.+-]+@((?:[a-z0-9-]+\.)+[a-z]{2,})', re.I)
 link = re.compile(r'https?://[^\s<>"\'()]+', re.I)
@@ -62,7 +66,7 @@ signs = [
 lexicon = dict(
     negative=r'\blay ?offs?\b|\bcuts?\b|\bfired\b|lawsuit|\bsued?\b|probe|fraud|breach|outage|decline|plunges?|slump|bankrupt|shut(?:s|ting)? down|downsiz|resign|warn|fine[ds]?\b|loss',
     positive=r'\braises?\b|funding|launch|record|surge|soar|beats?|growth|expands?|partner|wins?\b|unveil|hires?\b|profit|milestone|acquires?')
-layoff = re.compile(r'\blay ?offs?\b|\blaid off\b|\bjob cuts?\b|\bcuts? (?:\d+ )?(?:jobs|staff|workforce)|\bdownsiz', re.I)
+layoff = re.compile(r'\blay ?offs?\b|\blaid off\b|\blay(?:s|ing) off\b|\bjob cuts?\b|\bcuts? (?:\d+ )?(?:jobs|staff|workforce)|\bdownsiz', re.I)
 launch = re.compile(r'^(?:show|launch) hn\b|\blaunch(?:es|ed|ing)?\b|\bintroduc(?:es|ing)\b|\bannounc(?:es|ing)\b|\bunveil', re.I)
 tag = re.compile(r'<\s*/?\s*evidence\b', re.I)
 # words that place a name in a company sense in a headline; an ambiguous name ("Podium") also needs one of these or the site
@@ -222,6 +226,14 @@ def companies_among(found):
     return {row['item']['value'].rsplit('/', 1)[1] for row in rows}
 
 
+def sentences(text, limit):
+    """The text up to the limit, ending on a whole sentence."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    return cut[:max(cut.rfind('. '), cut.rfind('.\n')) + 1] or cut.rsplit(' ', 1)[0] + '…'
+
+
 def wiki(case, ledger):
     """With a site, only the item whose official website is that site; without one, only a company with the exact name."""
     if not case['name']:
@@ -265,7 +277,7 @@ def wiki(case, ledger):
     if title := entity.get('sitelinks', {}).get('enwiki', {}).get('title'):
         summary = json_at(f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}") or {}
         link_ = summary.get('content_urls', {}).get('desktop', {}).get('page') or f"https://en.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
-        result['wikipedia'] = dict(title=title, url=link_, extract=(summary.get('extract') or '')[:600],
+        result['wikipedia'] = dict(title=title, url=link_, extract=sentences(summary.get('extract') or '', 600),
                                    id=ledger.add('wiki', f'Wikipedia article: {title}', link_))
     return result
 
@@ -408,11 +420,19 @@ def resolve(case, text):
                           candidates=heuristic(case['name']) if case['name'] else [])
     except (llm.Unavailable, llm.Rejected) as error:
         print('[vet.resolve]', case['name'], 'AI unavailable:', error)
-        result = dict(resolver='Wikidata, your roles and site checks', note=f'AI web search unavailable: {error}',
+        result = dict(resolver='Wikidata, your roles and site checks', note=None if isinstance(error, llm.Unavailable) else f'AI web search failed: {error}',
                       candidates=heuristic(case['name']) if case['name'] else [])
     for row in result['candidates']:
         row['sender'] = row['domain'] == case['sender']
     return result
+
+
+def own(rows, name):
+    """The site of a company the app already lists, which is asked about by name and never chosen from a list: the one
+    named like it, else the one its roles or career page are on, else the first found."""
+    wanted = sponsors.normalize(name)
+    return next((row for row in rows if row['domain'].split('.')[0].replace('-', '') == wanted), None) or \
+        next((row for row in rows if 'your roles' in row['sources']), rows[0])
 
 
 def picked(text, rows):
@@ -619,29 +639,35 @@ def gdelt_at(url, report):
             sleep(wait)
 
 
-def gdelt(case, ledger, report):
+def gdelt(case, ledger, report, early=lambda section: None):
+    """`early` gets the headlines as soon as they are in, marked `more`, so a refusal of the tone or the counts after them
+    loses nothing."""
     if skipped := by_name(case):
         return skipped
     terms = quote(f'"{case["name"]}"' + (' (company OR startup OR CEO)' if case.get('ambiguous', True) else ''))
     base = f"https://api.gdeltproject.org/api/v2/doc/doc?format=json&query={terms}%20sourcelang:english"
     articles = (gdelt_at(f"{base}&mode=artlist&maxrecords={config['articles']}&timespan=3months&sort=datedesc", report) or {}).get('articles', [])
-    sleep(config['gdelt_gap'])
-    tones = {}
-    for row in (gdelt_at(f'{base}&mode=tonechart&timespan=3months', report) or {}).get('tonechart', []):
-        for part in row.get('toparts', []):
-            tones[part['url']] = row['bin']
-    sleep(config['gdelt_gap'])
-    volume = [dict(date=f"{row['date'][:4]}-{row['date'][4:6]}-{row['date'][6:8]}", count=row['value'])
-              for series in (gdelt_at(f'{base}&mode=timelinevolraw&timespan=12months', report) or {}).get('timeline', [])[:1]
-              for row in series['data']]
     found = []
     for row in relevant(case, articles, lambda row: about(row['title'], case, row['url'])):
         when = row.get('seendate', '')
-        bin_ = tones.get(row['url'])
-        tone = dict(label='negative' if bin_ < -1 else 'positive' if bin_ > 1 else 'neutral', by='GDELT tone', value=bin_) if bin_ is not None \
-            else dict(label=tone_of(row['title']), by='headline words')
         found.append(dict(title=row['title'], url=row['url'], source=row.get('domain'), date=f'{when[:4]}-{when[4:6]}-{when[6:8]}' if when else None,
-                          tone=tone, via='GDELT', id=ledger.add('news', f"Headline ({row.get('domain')}, {when[:8]}): {row['title']}", row['url'])))
+                          tone=dict(label=tone_of(row['title']), by='headline words'), via='GDELT',
+                          id=ledger.add('news', f"Headline ({row.get('domain')}, {when[:8]}): {row['title']}", row['url'])))
+    early(dict(status='ok' if found else 'empty', articles=found, volume=[], spikes=[], note=None, more=True))
+    volume, note = [], None
+    try:
+        sleep(config['gdelt_gap'])
+        tones = {part['url']: row['bin'] for row in (gdelt_at(f'{base}&mode=tonechart&timespan=3months', report) or {}).get('tonechart', [])
+                 for part in row.get('toparts', [])}
+        for row in found:
+            if (bin_ := tones.get(row['url'])) is not None:
+                row['tone'] = dict(label='negative' if bin_ < -1 else 'positive' if bin_ > 1 else 'neutral', by='GDELT tone', value=bin_)
+        sleep(config['gdelt_gap'])
+        volume = [dict(date=f"{row['date'][:4]}-{row['date'][4:6]}-{row['date'][6:8]}", count=row['value'])
+                  for series in (gdelt_at(f'{base}&mode=timelinevolraw&timespan=12months', report) or {}).get('timeline', [])[:1]
+                  for row in series['data']]
+    except (OSError, ValueError) as error:
+        note = f'GDELT gave the headlines but not the weekly counts ({type(error).__name__}).'
     counts = [row['count'] for row in volume]
     spikes = []
     if len(counts) > 14 and (spread := statistics.pstdev(counts)):
@@ -650,7 +676,7 @@ def gdelt(case, ledger, report):
         for row in volume:
             if row['count'] >= cut and row['count'] >= 5:
                 spikes.append(dict(row, id=ledger.add('news', f"Press spike on {row['date']}: {row['count']} articles (GDELT)", query + f"&startdatetime={row['date'].replace('-', '')}000000&enddatetime={row['date'].replace('-', '')}235959")))
-    return dict(status='ok' if found or volume else 'empty', articles=found, volume=volume, spikes=spikes[-12:])
+    return dict(status='ok' if found or volume else 'empty', articles=found, volume=volume, spikes=spikes[-12:], note=note)
 
 
 def google_news(case, ledger):
@@ -846,13 +872,16 @@ def site(domain, ledger):
     url = f'https://{domain}/'
     try:
         response = http(url, seconds=10)
-    except (OSError, outbound.TooLarge) as error:
+    except outbound.TooLarge:
+        text = f'Could not check {domain}: its page is too large to read'
+        return dict(level='info', text=text, id=ledger.add('trust', text, url)), None
+    except OSError:
         try:
             plain = http(f'http://{domain}/', seconds=8)
             return dict(level='warning', text=f'{domain} answers only without TLS', id=ledger.add('trust', f'{domain} answers only without TLS', plain.url)), plain
         except (OSError, outbound.TooLarge):
-            text = f'{domain} did not answer ({type(error).__name__})'
-            return dict(level='warning', text=text, id=ledger.add('trust', text, url)), None
+            text = f'Could not check {domain}: no answer from here'
+            return dict(level='info', text=text, id=ledger.add('trust', text, url)), None
     ok, secure, guarded = response.status < 400, response.url.startswith('https://'), response.status in (401, 403, 429, 503)
     text = (f'{domain} is up over {response.tls.get("version", "TLS")}, certificate from {response.tls.get("issuer") or "a public CA"}' if ok and secure
             else f'{domain} is up but turns away automated visits (HTTP {response.status})' if guarded
@@ -982,7 +1011,7 @@ def build(key, text, pick=None):
 
 def fill(dossier):
     key, case, now = dossier['key'], dossier['identity'], datetime.fromisoformat(dossier['started'])
-    ledger, lock = Ledger(), Lock()
+    ledger, lock, closed = Ledger(), Lock(), []
     print('[vet.build] start', key, 'name', case['name'], 'domain', case['domain'], 'from', case['domainFrom'], 'sender', case['sender'])
 
     def run(name, work, *args):
@@ -994,33 +1023,61 @@ def fill(dossier):
 
     def publish(name, result):
         with lock:
+            # a source that answers after the check closed is not shown
+            if closed:
+                return
             dossier['sections'][name] = linkable(result)
-            dossier['evidence'] = dict(ledger.rows)
+            dossier.update(evidence=dict(ledger.rows), timeline=timeline(dossier))
             save(dossier)
         print('[vet.build]', key, name, result.get('status'), result.get('note') or '')
 
-    publish(*run('wiki', wiki, case, ledger))
-    found = dossier['sections']['wiki']
-    case.update(ambiguous=found.get('ambiguous', True), description=case['description'] or found.get('description'))
-    if not case['domain'] and (website := (found.get('website') or {}).get('value')):
-        case.update(domain=host(website), domainFrom='Wikidata')
-    elif not case['domain'] and case['sender'] and case['sender'] not in free_mail | senders:
-        case.update(domain=case['sender'], domainFrom='sender')
-    retrying = lambda note: publish('news', dict(status='retrying', note=note))
-    with ThreadPoolExecutor(config['workers']) as pool:
-        jobs = {pool.submit(run, name, work, *args) for name, work, *args in (
-            ('trust', trust, case, ledger, now), ('sec', sec, case, ledger, contact()), ('news', gdelt, case, ledger, retrying),
+    def named(found):
+        case.update(ambiguous=found.get('ambiguous', True), description=case['description'] or found.get('description'))
+        if not case['domain'] and (website := (found.get('website') or {}).get('value')):
+            case.update(domain=host(website), domainFrom='Wikidata')
+
+    def rest():
+        if not case['domain'] and case['sender'] and case['sender'] not in free_mail | senders:
+            case.update(domain=case['sender'], domainFrom='sender')
+
+        def retrying(note):
+            if 'articles' not in dossier['sections'].get('news', {}):
+                publish('news', dict(status='retrying', note=note))
+        return {pool.submit(run, name, work, *args) for name, work, *args in (
+            ('local', local, dossier), ('trust', trust, case, ledger, now), ('news', gdelt, case, ledger, retrying, lambda section: publish('news', section)),
             ('gnews', google_news, case, ledger), ('hn', hacker_news, case, ledger))}
-        while jobs:
-            done, jobs = wait(jobs, return_when=FIRST_COMPLETED)
-            for job in done:
-                name, result = job.result()
-                if name == 'trust':
-                    result, page, base = result if isinstance(result, tuple) else (result, None, None)
-                    jobs |= {pool.submit(run, 'github', github, case, ledger, page), pool.submit(run, 'blog', blog, case, ledger, page, base)}
-                publish(name, result)
+
+    # Wikidata says what the name means and may give the site, so the sources that search by name wait for it, but only so long
+    begun, pool, waiting = monotonic(), ThreadPoolExecutor(config['workers']), True
+    jobs = {pool.submit(run, 'wiki', wiki, case, ledger), pool.submit(run, 'sec', sec, case, ledger, contact())}
+    while jobs:
+        left = begun + (config['head'] if waiting else config['patience']) - monotonic()
+        done, jobs = wait(jobs, timeout=max(0, left), return_when=FIRST_COMPLETED)
+        if not done and not waiting:
+            break
+        for job in done:
+            name, result = job.result()
+            if name == 'local':
+                facts[key] = result if result and 'key' in result else None
+                continue
+            if name == 'wiki' and waiting:
+                named(result)
+            if name == 'trust':
+                result, page, base = result if isinstance(result, tuple) else (result, None, None)
+                jobs |= {pool.submit(run, 'github', github, case, ledger, page), pool.submit(run, 'blog', blog, case, ledger, page, base)}
+            publish(name, result)
+        if waiting and ('wiki' in dossier['sections'] or not done):
+            waiting, jobs = False, jobs | rest()
+    pool.shutdown(wait=False, cancel_futures=True)
+    with lock:
+        closed.append(True)
+        for name in sources:
+            if dossier['sections'].get(name, {}).get('status', 'retrying') == 'retrying':
+                dossier['sections'][name] = dict(status='error', error=f"no answer in {config['patience']} s")
+                print('[vet.build]', key, name, 'gave no answer in time')
     dossier.update(status='done', finished=datetime.now(timezone.utc).isoformat(), timeline=timeline(dossier), evidence=dict(ledger.rows))
     save(dossier)
+    facts.pop(key, None)
     print('[vet.build] done', key, 'evidence', len(ledger.rows), 'events', len(dossier['timeline']))
 
 
@@ -1061,16 +1118,23 @@ def local(dossier):
         (row for row in rows if domain in {host(url) for url in (row['careersUrl'], *(role['url'] for role in row['openRoles']['roles'])) if url}), None)
     keys = list(dict.fromkeys([*keys, *([row['key']] if row else [])]))
     known = people.known(*names, *keys)
-    return dict(key=row['key'] if row else keys[0], known=bool(row), tier=row and row['tier'], filings=row and row['filings'], period=row and row['period'],
-                dol=row['dol'] if row else next(filter(None, (dol.evidence(name, sponsors.index()) for name in names)), None), policy=row and row['policy'],
+    sponsor, filed = (row, row['dol']) if row else next((found for found in (sponsors.record(name, sponsors.index()) for name in names) if found[1]), (None, None))
+    return dict(key=row['key'] if row else keys[0], known=bool(row), tier=sponsor and sponsor['tier'], filings=row and row['filings'], period=row and row['period'],
+                dol=filed, policy=row and row['policy'],
                 roles=row and dict(count=row['openRoles']['count'], top=row['openRoles']['roles'][:5]) or dict(count=0, top=[]),
                 leads=row and row['leads'] or [],
                 connections=dict(known, people=known['people'][:6], imported=people.network() is not None))
 
 
+def apart(case):
+    """Whether the check is of a message or of a sender outside the company's site. What such a check finds belongs to the
+    message, so it is kept under its own key and never shown as the company's."""
+    return bool(case.get('message') or case.get('sender') and case['sender'] != case.get('domain'))
+
+
 def entry(dossier):
     trust_ = dossier['sections'].get('trust') or {}
-    return dict(key=dossier['key'], name=(dossier['sections'].get('wiki') or {}).get('label') or dossier['identity']['name'] or dossier['identity'].get('domain'),
+    return dict(message=apart(dossier['identity']), key=dossier['key'], name=(dossier['sections'].get('wiki') or {}).get('label') or dossier['identity']['name'] or dossier['identity'].get('domain'),
                 domain=dossier['identity'].get('domain'), level=trust_.get('level'), score=trust_.get('score'), status=dossier['status'],
                 started=dossier['started'], finished=dossier['finished'])
 
@@ -1113,8 +1177,8 @@ def get(url):
         return dict(error='no dossier'), 404
     if dossier['status'] == 'running' and match[1] not in building:
         dossier['status'] = 'stopped'
-    return dict(dossier, local=local(dossier) if dossier['status'] != 'running' or 'wiki' in dossier['sections'] else None, secContact=bool(contact()),
-                building=match[1] in building), 200
+    return dict(dossier, local=facts.get(match[1]) if dossier['status'] == 'running' else local(dossier), secContact=bool(contact()),
+                building=match[1] in building, message=apart(dossier['identity'])), 200
 
 
 def post(url, item):
@@ -1124,7 +1188,12 @@ def post(url, item):
         if not isinstance(text, str) or not text.strip() or len(text) > config['input']:
             return dict(error=f"paste a name, site, email or message of at most {config['input']} characters"), 422
         case, chosen = identify(text), item.get('domain')
+        if case['sender'] in free_mail | senders and not (case['site'] or case['message']) and (not case['name'] or case['named'] == 'domain'):
+            return dict(error=f"{case['sender']} {'is free mail anyone can open' if case['sender'] in free_mail else 'sends mail for many employers'}, "
+                              'so the address alone names no company. Add the company’s name or site, or paste the whole message.'), 422
         pick = dict(domain=case['site'], origin='input') if case['site'] else None
+        if not pick and case['named'] == 'domain':
+            pick = dict(domain=case['sender'], origin='sender')
         if chosen is not None:
             if not isinstance(chosen, str) or not host_name.fullmatch(chosen.lower()):
                 return dict(error='pick one of the sites offered'), 422
@@ -1135,12 +1204,14 @@ def post(url, item):
             unsure = len(rows) > 1 or rows and not rows[0]['sender'] and rows[0].get('confidence', 'high') != 'high'
             if unsure and case['message'] and (sure := picked(text, rows)):
                 rows, unsure, found['resolver'] = [sure], False, f"{found['resolver']}, picked by Jev"
+            if unsure and item.get('known') is True:
+                rows, unsure = [own(rows, case['name'] or '')], False
             if unsure:
                 return dict(found, name=case['name'] or 'company', candidates=rows), 200
             if rows:
                 pick = dict(domain=rows[0]['domain'], origin=found['resolver'], resolver=found['resolver'], description=rows[0].get('description'))
         domain = pick and pick['domain']
-        key = slug(domain or (case['sender'] if case['sender'] and case['sender'] not in free_mail | senders else '') or case['name'] or '')
+        key = f"message-{sha1(' '.join(text.split()).encode()).hexdigest()[:12]}" if apart(dict(case, domain=domain)) else slug(domain or case['name'] or '')
         if not key:
             return dict(error='no company name, site or address found in that text'), 422
         start(key, text, pick)

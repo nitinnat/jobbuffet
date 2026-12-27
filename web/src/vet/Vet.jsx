@@ -1,11 +1,10 @@
 import mascot from '../brand/mascot.svg'
 import { useEffect, useState } from 'react'
-import { get, post, useResource, useSponsored } from '../api'
+import { post, useResource } from '../api'
 import { input, Notice, quiet } from '../Modal'
 import { short } from '../stages'
 import { Card, Failure } from '../ui'
 import Dossier from './Dossier'
-import { home } from './match'
 import { status } from './charts'
 import { useCommands } from '../voice/commands'
 import { button } from '../ui/bento'
@@ -31,8 +30,10 @@ function History({ history, current }) {
               <i className="size-2 flex-none rounded-full" style={{ background: color }} title={`Trust: ${level}`} />
               <span className="sr-only">Trust: {level}. </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{titled(row.name || row.domain || row.key)}</span>
-                {row.domain && row.domain !== row.name && <span className="block truncate text-[11px] text-muted">{row.domain}</span>}
+                <span className="block truncate font-medium">{titled(row.name || row.domain || 'Message')}</span>
+                {(row.message || (row.domain && row.domain !== row.name)) && (
+                  <span className="block truncate text-[11px] text-muted">{[row.message && 'message', row.domain !== row.name && row.domain].filter(Boolean).join(' · ')}</span>
+                )}
               </span>
               <span className="text-[11px] text-muted tabular-nums">{row.status === 'running' ? 'building…' : short(row.started)}</span>
             </a>
@@ -43,17 +44,11 @@ function History({ history, current }) {
   )
 }
 
-export function Choices({ name, candidates, resolver, note, busy, onPick, onCancel }) {
+export function Choices({ name, candidates, note, busy, onPick, onCancel }) {
   return (
     <Card>
       <h1 className="text-[18px] font-semibold tracking-[-0.01em]">Which {name}?</h1>
-      <p className="mt-1 text-[12px] text-muted">
-        {candidates.length > 1 ? 'More than one company goes by this name.' : 'One company found, not with certainty.'} Pick the one that contacted
-        you, or paste its website instead.
-      </p>
-      <p className="mt-1 text-[11px] text-muted">
-        Found by {resolver}, each site checked live.{note && ` ${note}`}
-      </p>
+      {note && <p className="mt-1 text-[11px] text-muted">{note}</p>}
       <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
         {candidates.map((row) => (
           <li key={row.domain}>
@@ -96,7 +91,6 @@ export function Choices({ name, candidates, resolver, note, busy, onPick, onCanc
 }
 
 export default function Vet() {
-  const sponsored = useSponsored()
   const [key, setKey] = useState(opened)
   const [error, setError] = useState(null)
   const [sending, setSending] = useState(false)
@@ -128,14 +122,11 @@ export default function Vet() {
         (found) => {
           if (found.candidates) return setChoices({ ...found, text: body.text })
           setChoices(null)
-          // a company in the app keeps its dossier as its page's Background
+          setText('')
           list.reload()
-          return Promise.all([get('/vet'), get('/companies')]).then(
-            ([vet, companies]) => (location.hash = home(vet.history.find((row) => row.key === found.key) ?? { key: found.key }, companies)),
-            () => (location.hash = `#vet/${found.key}`),
-          )
+          location.hash = `#vet/${found.key}`
         },
-        (failure) => setError(failure.body?.error ?? 'Couldn’t start. Try again.'),
+        (failure) => setError(failure.body?.error === 'demo' ? 'Checks are off in the demo' : (failure.body?.error ?? 'Couldn’t start. Try again.')),
       )
       .finally(() => setSending(false))
   }
@@ -196,21 +187,16 @@ export default function Vet() {
         <Choices
           name={choices.name}
           candidates={choices.candidates}
-          resolver={choices.resolver}
           note={choices.note}
           busy={sending}
           onPick={(domain) => start({ text: choices.text, domain })}
           onCancel={() => setChoices(null)}
         />
       ) : key ? (
-        <Dossier key={key} id={key} onChange={list.reload} />
+        <Dossier key={key} id={key} onChange={list.reload} onMissing={() => setAnother(true)} />
       ) : (
         <Card className="flex min-h-64 flex-col justify-center text-center">
-          <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
-          <p className="text-[15px] font-semibold">Check a company in about half a minute</p>
-          <p className="mx-auto mt-1 max-w-[56ch] text-muted">
-            Trust checks, funding, press{sponsored && ', H-1B filings'} and who you know there.
-          </p>
+          <img src={mascot} alt="" className="mx-auto w-36" />
         </Card>
       )}
       {key && list.data?.history.length > 0 && (

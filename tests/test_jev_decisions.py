@@ -112,7 +112,7 @@ class Vet(Jev, unittest.TestCase):
     def test_jev_picks_the_company_a_message_describes_when_it_is_sure(self):
         text = "Hi Sam,\nI'm Jo, a recruiter at Timely. We make booking software for salons and spas in New Zealand.\nBest, Jo"
         found, status = self.resolved(text, company=('c2', 0.95))
-        self.assertEqual((found, status), (dict(key='gettimely-com'), 202))
+        self.assertEqual((status, found['key'][:8]), (202, 'message-'))
         self.assertEqual(self.started[0][1]['origin'], 'AI web search (Codex CLI), picked by Jev')
         sent = self.jev.seen[0]['body']
         self.assertEqual(set(sent['state']), {'message'})

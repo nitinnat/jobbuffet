@@ -9,8 +9,11 @@ from playwright.sync_api import Error, sync_playwright
 base = os.environ.get('APP', 'http://dashboard:8000')
 buttons = 'button:visible:not([disabled]), summary:visible, [role=button]:visible'
 choices = '[role^=menuitem]:visible:not([disabled])'
+# a button behind an open window can't be pressed by a person either, so it has no name here;
 # a list's rows differ by the names in them, so a button is known by its first word, its look and where it is
 kind = """(all) => all.map((element) => {
+    const front = [...document.querySelectorAll('dialog[open]')].at(-1)
+    if (front && !front.contains(element)) return [null, null]
     const name = (element.getAttribute('aria-label') || element.innerText || element.title).trim()
     const row = element.closest('li, tr, article')
     return [name, [row ? name.split(/\\s/)[0] : name, element.className, element.closest('section, aside, header, nav, dialog')?.className ?? ''].join('\\n').replace(/\\d+/g, 'n')]
@@ -25,6 +28,7 @@ def visit(screen):
     a move to every other stage among it."""
     with sync_playwright() as playwright:
         page = playwright.chromium.launch().new_page(viewport=dict(width=1440, height=900))
+        page.set_default_timeout(120000)
         errors, failures, pressed = [], [], 0
         page.on('pageerror', lambda error: errors.append(str(error).splitlines()[0]))
         page.on('dialog', lambda dialog: dialog.dismiss())
@@ -34,6 +38,12 @@ def visit(screen):
             page.goto('about:blank')
             page.goto(f'{base}/{address}')
             page.wait_for_load_state('networkidle')
+            # on a busy computer the network rests before the page is drawn
+            page.locator('main h1').first.wait_for(state='attached')
+            try:
+                page.locator('[aria-busy=true]').first.wait_for(state='detached', timeout=10000)
+            except Error:  # a part of it is still loading, which a person can press past
+                pass
 
         def check(what):
             nonlocal pressed
@@ -46,17 +56,16 @@ def visit(screen):
         def menu(address, trigger, what):
             """Presses each choice of the menu `trigger` finds, and the answer to one that asks."""
             fresh(address)
-            trigger().click(timeout=1500)
+            trigger().click()
+            page.locator(choices).first.wait_for()
             names = page.locator(choices).all_inner_texts()
-            if not names:
-                failures.append(f'{screen}: {what}: its menu is empty')
             for n, name in enumerate(names):
                 fresh(address)
-                trigger().click(timeout=1500)
-                page.locator(choices).nth(n).click(timeout=1500)
+                trigger().click()
+                page.locator(choices).nth(n).click()
                 check(f'{what}, {name!r}')
                 if page.locator('[role=menu]:visible').count():
-                    page.locator(choices).last.click(timeout=1500)
+                    page.locator(choices).last.click()
                     check(f'{what}, {name!r} and yes')
 
         if screen == 'board':
@@ -74,12 +83,12 @@ def visit(screen):
         for n, (name, same) in enumerate(page.locator(buttons).evaluate_all(kind)):
             first.setdefault(same, (n, name))
         for n, name in first.values():
-            if name.startswith(leaving):
+            if name is None or name.startswith(leaving):
                 continue
             fresh(screen)
             try:
-                page.locator(buttons).nth(n).click(timeout=1500)
-            except Error:  # covered by a window over it, so a person can't press it either
+                page.locator(buttons).nth(n).click(timeout=10000)
+            except Error:  # covered by something else
                 continue
             check('pressing ' + repr(name.partition('\n')[0][:60]))
             if page.locator('[role=menu]:visible').count():

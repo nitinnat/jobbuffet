@@ -98,6 +98,8 @@ def build(sponsor_rows, jobs, decisions, leads, saved, careers=(), sources=(), s
     lookup = sponsors.index(sponsor_rows)
     for item in rows.values():
         item['dol'] = dol.evidence(item['name'], lookup)
+        if item['tier'] in (None, 'unknown'):
+            item['tier'] = sponsors.filed(item['dol']) or item['tier']
         item['openRoles'].update(count=len(item['openRoles']['roles']), best=item['openRoles']['roles'][:3])
         item['referral'] = referrals.summary(item['name'], item['contacts'], schools)
     return sorted(rows.values(), key=lambda item: item['name'].lower())

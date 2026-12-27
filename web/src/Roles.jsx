@@ -15,6 +15,7 @@ import { short } from './stages'
 import Tailor from './Tailor'
 import { number, plural } from './terms'
 import Toasts from './Toast'
+import { money } from './typed'
 import { Arrow, Failure, Initial, JevPill, Researched } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
@@ -231,6 +232,36 @@ function Skeleton() {
         </div>
       ))}
     </div>
+  )
+}
+
+// kept in thousands; what is typed stays as typed until the field is left
+function LeastPay({ value, onChange }) {
+  const [typed, setTyped] = useState(null)
+  const text = typed ?? String(value ?? '')
+  return (
+    <label className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] px-3 text-meta font-semibold text-ink/75 focus-within:outline-2 focus-within:outline-ink">
+      <span className="sr-only">Least pay a year, such as 185k or 185,000</span>
+      <span aria-hidden="true">$</span>
+      <input
+        inputMode="numeric"
+        maxLength={10}
+        value={text}
+        onChange={(event) => {
+          const text = event.target.value.replace(/[^\d.,km\s]/gi, '')
+          setTyped(text)
+          try {
+            onChange(Math.min(2000, Math.round(money(text) / 1000)) || null)
+          } catch {
+            // half-typed, such as "1.": the last amount stands
+          }
+        }}
+        onBlur={() => setTyped(null)}
+        placeholder="0"
+        className="w-14 bg-transparent py-1.5 text-meta text-ink tabular-nums outline-none pointer-coarse:min-h-11"
+      />
+      <span aria-hidden="true">{/^\d{0,3}$/.test(text) || typed === null ? 'K' : ''}</span>
+    </label>
   )
 }
 
@@ -527,19 +558,7 @@ export default function Roles() {
             </Group>
           )}
           <Group label="Least pay" divided>
-            <label className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] px-3 text-meta font-semibold text-ink/75 focus-within:outline-2 focus-within:outline-ink">
-              <span className="sr-only">Least pay, in thousands of dollars</span>
-              <span aria-hidden="true">$</span>
-              <input
-                inputMode="numeric"
-                maxLength={4}
-                value={pay ?? ''}
-                onChange={(event) => set({ pay: Math.min(2000, event.target.value.replace(/\D/g, '')) || null })}
-                placeholder="0"
-                className="w-10 bg-transparent py-1.5 text-meta text-ink tabular-nums outline-none pointer-coarse:min-h-11"
-              />
-              <span aria-hidden="true">K</span>
-            </label>
+            <LeastPay value={pay} onChange={(pay) => set({ pay })} />
             <Info label="least pay">Compared with the top of the range a posting gives. Roles that give no pay are left out.</Info>
           </Group>
           {(researched || research) && (

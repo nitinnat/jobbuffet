@@ -16,7 +16,7 @@ function Amount({ name, value, onChange }) {
           value={value == null ? '' : value.toLocaleString('en-US')}
           onChange={(event) => {
             const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 8)
-            onChange(digits ? Number(digits) : null)
+            onChange(digits ? Number(digits) * (/k/i.test(event.target.value) ? 1000 : 1) : null)
           }}
           className={`${field} pl-6`}
         />

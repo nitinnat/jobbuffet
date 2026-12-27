@@ -184,7 +184,7 @@ def preferences(item):
     item = {key: value for key, value in item.items() if key in ('version', *preference_fields)}
     visa.clean(item, datetime.now(timezone.utc))
     if 'immigration' in item:
-        item['immigration'] = immigration.clean(item['immigration'], datetime.now(timezone.utc))
+        item['immigration'] = immigration.clean(item['immigration'], datetime.now(timezone.utc), immigration.stored().get('immigration'))
     if 'schools' in item:
         item['schools'] = referrals.schools(item['schools'])
     if 'answers' in item:
@@ -217,7 +217,9 @@ def migrate_preferences():
 
 
 def profile():
-    return dict(profile=user.current(), linkedin=user.linkedin(), saved=importer.document('profile') is not None)
+    targets = importer.document('resume-targets', {})
+    return dict(profile=user.current(), linkedin=user.linkedin(), searches=[target['name'] for key, target in targets.items() if key != 'general'],
+                saved=importer.document('profile') is not None)
 
 
 @store.locked

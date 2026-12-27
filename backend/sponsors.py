@@ -134,6 +134,11 @@ def tier(filings, ai):
     return 'thin'
 
 
+def filed(record):
+    """The tier of an employer outside the sponsor table, from its own DOL H-1B LCAs, which carry no AI-role count."""
+    return tier(record['h1b'], 0) if record and record['h1b'] else None
+
+
 def approvals(employers):
     counts = Counter()
     with uscis.open(newline='') as file:
@@ -202,10 +207,9 @@ def attach(jobs):
     for job in jobs:
         row = lookup.get(employer(job))
         job['dol'] = dol.evidence(employer(job), lookup)
-        # an employer outside the sponsor table takes its tier from its own DOL H-1B LCAs, which carry no AI-role count
         job['sponsor'] = (dict(name=row['name'], tier=row['tier'], filings=row['filings'], aiFilings=row['aiFilings'],
                                medianWage=row['medianWage'], period=row['period'], approvals=row.get('approvals')) if row
-                          else job['dol'] and job['dol']['h1b'] and dict(name=job.get('company'), tier=tier(job['dol']['h1b'], 0), filings=None,
+                          else filed(job['dol']) and dict(name=job.get('company'), tier=filed(job['dol']), filings=None,
                                                                           aiFilings=None, medianWage=None, period=job['dol']['year'], approvals=None)
                           or None)
     return jobs

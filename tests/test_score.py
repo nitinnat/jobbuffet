@@ -243,7 +243,7 @@ class Sponsor(unittest.TestCase):
     def test_a_record_from_dol_lcas_names_only_the_lcas(self):
         derived = dict(name='Acme', tier='some', filings=None, aiFilings=None, period='FY2026', approvals=None)
         filed = dict(year='FY2026', h1b=76, perm=0)
-        self.assertEqual(score.sponsor(job('AI Engineer', sponsor=derived, dol=filed))[1], '76 H-1B LCAs in DOL FY2026')
+        self.assertEqual(score.sponsor(job('AI Engineer', sponsor=derived, dol=filed))[1], '76 H-1B filings in FY2026')
 
     def test_employer_missing_from_the_data_is_unknown_not_a_non_filer(self):
         self.assertEqual(score.sponsor(job('AI Engineer'))[1], 'Not in the H-1B filing data, sponsorship unknown')

@@ -127,6 +127,16 @@ class Wizard(Folder):
         self.request('/setup/targets', dict(pay=dict(floor=None)))
         self.assertIsNone(self.request('/insights')['pay']['floor'])
 
+    def test_a_new_person_starts_with_no_place_pay_level_or_company_of_anyone_else(self):
+        found = self.request('/setup')['profile']
+        self.assertEqual((found['name'], found['markets'], found['remote'], found['pay'], found['saved']), ('', [], False, dict(target=None, floor=None), False))
+        self.assertEqual((user.current()['blockedCompanies'], self.request('/profile')['searches']), ([], []))
+        self.request('/setup/profile', dict(ANSWERS, markets=['Chicago']))
+        self.assertEqual(self.request('/profile')['searches'], ['Data Engineering', 'Analytics'])
+        self.assertEqual((user.current()['baseline'], self.request('/offers')['baseline']), ('chicago', 'Chicago'))
+        self.request('/setup/profile', dict(ANSWERS, markets=['Berlin']))
+        self.assertIsNone(self.request('/offers')['baseline'])
+
     def test_the_answers_write_a_profile_and_starter_targets_that_the_app_uses(self):
         self.assertEqual(self.request('/setup/profile', ANSWERS), dict(saved=True, targets=['data-engineering', 'analytics']))
         found = user.current()
@@ -233,7 +243,20 @@ class Targets(Folder):
         self.assertEqual(user.current()['pay'], ANSWERS['pay'])
 
 
+    def test_places_that_differ_in_capitals_are_one(self):
+        rows = [dict(name='Chicago', weight=10), dict(name='chicago', weight=7), dict(name='lakeview heights', weight=2), dict(name='austin', weight=5)]
+        self.assertEqual([(row['name'], row['weight']) for row in self.request('/setup/targets', dict(markets=rows))['profile']['markets']],
+                         [('Chicago', 10), ('Lakeview Heights', 2), ('Austin', 5)])
+        self.request('/setup/profile', dict(ANSWERS, markets=['chicago', 'Chicago', 'Berlin', 'berlin']))
+        self.assertEqual([row['name'] for row in user.current()['markets']], ['Chicago', 'Berlin'])
+
+
 class Preferences(Folder):
+    def test_a_status_chosen_in_setup_keeps_the_details_of_one_before(self):
+        for given in (dict(status='h1b_transfer', i140Approved=True), dict(status='citizen'), dict(status='h1b_transfer')):
+            db.put_document('preferences', server.preferences(dict(immigration=given)))
+        self.assertTrue(self.request('/immigration')['i140Approved'])
+
     def test_a_refused_preference_names_its_field(self):
         db.put_document('preferences', {})
         self.assertEqual(self.refused('/preferences', dict(goal=40)), (422, dict(error='goal must be a whole number from 1 to 30')))

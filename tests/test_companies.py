@@ -109,6 +109,11 @@ class Build(unittest.TestCase):
         for name, tier in dict(Globex='unknown', Umbrella=None, **{'Vandelay AI': None}).items():
             self.assertEqual((rows[name]['tier'], rows[name]['filings'], rows[name]['regions']), (tier, None, None), name)
 
+    def test_a_company_known_only_from_its_labor_department_filings_has_their_tier(self):
+        for filed, tier in [(dict(h1b=167, perm=42), 'some'), (dict(h1b=3, perm=0), 'thin'), (dict(h1b=0, perm=42), None)]:
+            with mock.patch('dol.evidence', lambda name, lookup: dict(year='FY2026', **filed) if name == 'Umbrella' else None):
+                self.assertEqual((build()['Umbrella']['tier'], build()['Initech']['tier']), (tier, 'strong'), filed)
+
     def test_leads_and_last_activity(self):
         rows = build()
         self.assertEqual(rows['Initech']['leads'], [dict(id='lead-1', title='Agent Engineer, Memory', stage='Applied',

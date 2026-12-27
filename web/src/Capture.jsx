@@ -5,7 +5,6 @@ import { today } from './stages'
 import { Arrow } from './ui'
 
 const limit = 20000
-const searches = ['AI engineer', 'ML infrastructure', 'founding AI engineer', 'AI tech lead']
 // LinkedIn's names for the profile's markets come with /profile; a market without one gets no link
 const remote = ['United States', { f_WT: '2' }]
 const fields = [
@@ -79,9 +78,10 @@ export function useCapture(open) {
 export const addRole = (fields) => post('/capture/save', fields)
 
 function Anywhere() {
-  const [query, setQuery] = useState(searches[0])
+  const [picked, setPicked] = useState(null)
   const markets = useMarkets()
-  const linkedin = useProfile()?.linkedin ?? {}
+  const { linkedin = {}, searches = [] } = useProfile() ?? {}
+  const query = picked ?? searches[0]
   const place = (market) => (market === 'Remote' ? remote : linkedin[market] && [linkedin[market]])
   return (
     <aside className="flex flex-col gap-5 rounded-2xl bg-page p-4 text-[12.5px] leading-[1.45] text-muted">
@@ -101,12 +101,12 @@ function Anywhere() {
           Save to Jobbuffet
         </a>
       </section>}
-      <section>
+      {query && <section>
         <h3 className="text-[13px] font-semibold text-ink">LinkedIn, past 24 hours</h3>
         <p className="mt-1">Newest first, in your browser. The app sends nothing to LinkedIn.</p>
         <div role="group" aria-label="Search for" className="mt-2.5 flex flex-wrap gap-1.5">
           {searches.map((name) => (
-            <button key={name} type="button" aria-pressed={name === query} onClick={() => setQuery(name)} className={`rounded-full px-3 py-1.5 text-[12px] font-medium capitalize transition-colors ${name === query ? 'bg-ink text-white' : 'bg-white text-muted shadow-card hover:text-ink'}`}>
+            <button key={name} type="button" aria-pressed={name === query} onClick={() => setPicked(name)} className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${name === query ? 'bg-ink text-white' : 'bg-white text-muted shadow-card hover:text-ink'}`}>
               {name}
             </button>
           ))}
@@ -126,7 +126,7 @@ function Anywhere() {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
     </aside>
   )
 }

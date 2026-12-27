@@ -51,8 +51,7 @@ def regions():
 
 def linkedin():
     known = {m['name']: m['linkedin'] for m in catalogue if 'linkedin' in m}
-    found = {m['name']: m.get('linkedin') or known.get(m['name']) for m in current()['markets']}
-    return {name: place for name, place in found.items() if place}
+    return {m['name']: m.get('linkedin') or known.get(m['name'], m['name']) for m in current()['markets']}
 
 
 def band():

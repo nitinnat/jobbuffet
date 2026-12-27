@@ -29,8 +29,8 @@
     }
   },
   "h1b_cap": {
-    "label": "Needs a new H-1B (cap-subject)",
-    "employer": "File a new H-1B petition through the annual lottery. A cap-exempt employer skips the lottery.",
+    "label": "Needs a new H-1B (lottery)",
+    "employer": "File a new H-1B petition through the annual lottery. Universities and research nonprofits skip the lottery.",
     "sponsorship": "block", "h1b": true, "cap": true, "bound": true, "holder": "not a US citizen",
     "need": "H-1B sponsorship", "mention": "H-1B|sponsor",
     "standing": "Needs new H-1B sponsorship, subject to the annual cap and lottery.",
@@ -78,7 +78,7 @@
     "answer": "Yes, a new O-1 petition."
   },
   "e3": {
-    "label": "E-3 (Australia)", "employer": "File an LCA and support a new E-3. No lottery.", "sponsorship": "block", "bound": true,
+    "label": "E-3 (Australia)", "employer": "File a wage notice (LCA) and support a new E-3. No lottery.", "sponsorship": "block", "bound": true,
     "holder": "on an E-3", "need": "E-3 sponsorship", "mention": "E-3|sponsor",
     "standing": "On E-3; the new employer files an LCA for a new E-3, with no lottery.",
     "said": "I'm on an E-3, so I'd need a new E-3 with an LCA; there is no lottery.",

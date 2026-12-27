@@ -45,14 +45,17 @@ function opened() {
 const show = (key) => (location.hash = key ? `#companies/${encodeURIComponent(key)}` : '#companies')
 const inApp = (role) => `#role/${encodeURIComponent(role.id)}`
 
+// filings that are no H-1B ones still are filing data
+const standing = (company) => tiers[company.tier]?.[0] ?? (company.dol ? 'No H-1B filings' : 'No filing data')
+
 function Tier({ company }) {
   const sponsored = useSponsored()
   if (!sponsored) return null
-  const [label, dot] = tiers[company.tier] ?? ['No filing data', 'ring-1 ring-[#b6bbc6] ring-inset']
+  const dot = tiers[company.tier]?.[1] ?? 'ring-1 ring-[#b6bbc6] ring-inset'
   return (
     <span className="inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap text-muted">
       <i className={`size-1.5 rounded-full ${dot}`} />
-      {label}
+      {standing(company)}
     </span>
   )
 }
@@ -265,18 +268,18 @@ function Section({ title, aside, className = '', children }) {
 function Disclosures({ dol }) {
   if (!dol)
     return (
-      <Section title="DOL disclosures">
-        <p className="text-[12.5px] text-muted">No H-1B LCA or PERM filings for tech roles under this name in the latest DOL data.</p>
+      <Section title="Labor Department filings">
+        <p className="text-[12.5px] text-muted">None for tech roles under this name in the latest data.</p>
       </Section>
     )
   const rate = (share) => (share === null ? '–' : `${Math.round(share * 100)}%`)
   const stats = [
-    ['H-1B LCAs', count(dol.h1b)],
-    ['PERM', count(dol.perm)],
+    ['H-1B', count(dol.h1b)],
+    ['Green card (PERM)', count(dol.perm)],
     ['H-1B certified', rate(dol.h1bCertified)],
   ]
   return (
-    <Section title="DOL disclosures" aside={dol.year}>
+    <Section title="Labor Department filings" aside={dol.year}>
       <dl className="grid grid-cols-3 gap-2">
         {stats.map(([label, value]) => (
           <div key={label} className="flex flex-col-reverse rounded-xl bg-page px-3 py-2.5">
@@ -301,7 +304,7 @@ function Disclosures({ dol }) {
         {dol.perm > 0 && (
           <>
             <br />
-            PERM certified {rate(dol.permCertified)}. PERM is shown for context and does not change the score.
+            Green card filings certified: {rate(dol.permCertified)}. They do not change the score.
           </>
         )}
       </p>
@@ -352,7 +355,7 @@ function Background({ company, vetted, loading, begin, onBuilt }) {
     <Tile className="flex flex-col items-start gap-3 py-8">
       <h3 className="text-title font-black tracking-[-0.02em]">No background check yet</h3>
       <p className="max-w-[60ch] text-muted">
-        Trust checks on the domain, SEC filings and funding, press and Hacker News, GitHub activity and what this app already knows, from public sources in about half a minute.
+        Trust checks on the domain, SEC filings and funding, press and Hacker News, GitHub activity and what this app already knows, from public sources.
       </p>
       <Notice>{error}</Notice>
       <div className="flex flex-wrap items-center gap-3">
@@ -388,13 +391,13 @@ function Headlines({ company, dossier, onBackground }) {
       {sponsored && (
         <Tile>
           <Label>Sponsorship</Label>
-          <p className="mt-2 text-title font-black tracking-[-0.02em]">{tiers[company.tier]?.[0] ?? 'No filing data'}</p>
-          <p className="mt-1 text-muted">
+          <p className="mt-2 text-title font-black tracking-[-0.02em]">{standing(company)}</p>
+          <p className="mt-1 text-muted empty:hidden">
             {company.filings
               ? `${count(company.filings)} H-1B filings, ${count(company.aiFilings ?? 0)} for AI roles (${period(company)})`
               : company.approvals
                 ? `${count(company.approvals.total)} approved petitions, ${company.approvals.period}`
-                : (company.policy ?? 'Not in the filings on record')}
+                : (company.policy ?? (company.dol ? null : 'Not in the filings on record'))}
           </p>
           {company.dol && <p className="mt-1 text-meta text-muted">{disclosed(company.dol)}</p>}
         </Tile>
@@ -503,7 +506,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
             <Label>Company</Label>
             <h1 className="mt-1 text-heading leading-[1.1] font-black tracking-[-0.03em] text-balance sm:text-[length:var(--text-page)]">{company.name}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-1.5">
-              {sponsored && <Chip tone="inverse">{tiers[company.tier]?.[0] ?? 'No filing data'}</Chip>}
+              {sponsored && <Chip tone="inverse">{standing(company)}</Chip>}
               {vetted && (
                 <Chip tone={vetted.level === 'green' ? 'progress' : vetted.level ? 'urgent' : 'inverse'}>
                   Trust: {trust[vetted.level] ?? 'not enough to check'}
@@ -536,7 +539,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
             <Headlines company={company} onBackground={() => pick('background', true)} />
           )}
           <div className="grid items-start gap-3 lg:grid-cols-2">
-            {sponsored && (
+            {sponsored && (company.filings || approvals || company.policy || !company.dol) && (
               <Section title="H-1B record" aside={company.filings ? period(company) : approvals?.period}>
                 {company.filings ? (
                   <>
@@ -569,7 +572,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                         </div>
                       ))}
                     </dl>
-                    <p className="mt-3 text-meta text-muted">The LCA filing data has no rows for these entities: that is a gap in the data, not a sign they do not file. There is no AI-role count.</p>
+                    <p className="mt-3 text-meta text-muted">These are not in the filing data: a gap in the data, not a sign they do not file.</p>
                   </>
                 ) : (
                   <>

@@ -211,7 +211,7 @@ def sponsor(job, status=None):
     elif record.get('approvals'):
         reason = f"{record['approvals']['total']:,} approved H-1B petitions in {record['approvals']['period']}, LCA filings missing from the data"
     else:
-        reason = (None if filed else f"{job['dol']['h1b']:,} H-1B LCAs in DOL {job['dol']['year']}" if record and job.get('dol')
+        reason = (None if filed else f"{job['dol']['h1b']:,} H-1B filings in {job['dol']['year']}" if record and job.get('dol')
                   else 'No H-1B filings on record' if record else 'Not in the H-1B filing data, sponsorship unknown')
     if filed:
         extra, note = disclosed(filed)
@@ -223,7 +223,7 @@ def sponsor(job, status=None):
         return 0, reason + '; sponsorship is ruled out'
     if status['cap'] and eligibility.exempt(job.get('company') or '', text):
         score += points['cap_exempt']
-        reason += '; cap-exempt employer, no lottery'
+        reason += '; this employer needs no lottery'
     for note in (job.get('caution') or '').split(' · '):
         if note and note not in eligibility.cautions.values():
             score += points['caution']
@@ -241,10 +241,10 @@ def sponsor(job, status=None):
 def disclosed(filed):
     """The employer's own H-1B LCAs in the DOL disclosures; PERM counts are shown, not scored."""
     points = config['sponsor']['lca']
-    counts = f"{filed['h1b']:,} H-1B LCAs in DOL {filed['year']}"
+    counts = f"{filed['h1b']:,} H-1B filings in {filed['year']}"
     if filed['h1b'] >= points['history']:
         return points['points'], counts
-    return (0, counts) if filed['h1b'] else (points['none'], f"No H-1B LCAs in DOL {filed['year']}")
+    return (0, counts) if filed['h1b'] else (points['none'], f"No H-1B filings in {filed['year']}")
 
 
 def places(job):

@@ -194,7 +194,7 @@ function CompanyCard({ company, most, onToggle, onAdd }) {
 
       <div className="mt-4 flex-1 border-t border-line pt-3">
         <h3 className="flex items-baseline justify-between text-[12px] font-semibold">
-          {total ? plural(total, 'open role') : 'No open roles in the feed'}
+          {total ? plural(total, 'open role') : company.careersUrl ? 'Careers site not scanned' : 'No open roles in the feed'}
           {total > best.length && <span className="font-medium text-muted">top {best.length}</span>}
         </h3>
         {total > 0 && (
@@ -211,16 +211,14 @@ function CompanyCard({ company, most, onToggle, onAdd }) {
           </ul>
         )}
         {!total && company.careersUrl && (
-          <p className="mt-1 text-[12px] text-muted">
-            Their careers site is not scanned.{' '}
-            <a href={company.careersUrl} target="_blank" rel="noopener" className={`relative z-10 text-ink ${link}`}>
-              Search it
-            </a>{' '}
-            or{' '}
-            <button onClick={() => onAdd(company)} className={`relative z-10 text-ink ${link}`}>
-              add manually
+          <p className="mt-2 flex gap-4 text-[12px]">
+            <a href={company.careersUrl} target="_blank" rel="noopener" className={`relative z-10 ${link}`}>
+              Search careers site
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            <button onClick={() => onAdd(company)} className={`relative z-10 ${link}`}>
+              Add a role
             </button>
-            .
           </p>
         )}
       </div>
@@ -880,7 +878,6 @@ export default function Companies() {
                     { value: 'all', label: `All ${count(rows.length)}` },
                   ]}
                 />
-                <Button as="a" variant="quiet" href="#vet">Vet history</Button>
                 <Button variant="decide" onClick={() => openPalette()}>
                   Vet a company
                   <kbd className="text-meta opacity-70 pointer-coarse:hidden">⌘K</kbd>

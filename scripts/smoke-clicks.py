@@ -1,4 +1,4 @@
-"""Presses every kind of button and picks every choice on every screen of the demo, which refuses all writes, and fails when one
+"""Presses every kind of button, and everything in every kind of "⋯" menu, on every screen of the demo, which refuses all writes, and fails when one
 breaks its screen. The same button on another row counts once. Several browsers share the screens."""
 import os
 import sys
@@ -8,6 +8,7 @@ from playwright.sync_api import Error, sync_playwright
 
 base = os.environ.get('APP', 'http://dashboard:8000')
 buttons = 'button:visible:not([disabled]), summary:visible, [role=button]:visible'
+choices = '[role^=menuitem]:visible:not([disabled])'
 # a list's rows differ by the names in them, so a button is known by its first word, its look and where it is
 kind = """(all) => all.map((element) => {
     const name = (element.getAttribute('aria-label') || element.innerText || element.title).trim()
@@ -20,7 +21,8 @@ least = 200
 
 
 def visit(screen):
-    """How many presses a screen took and what broke. `board` moves a card of each stage to every other one."""
+    """How many presses a screen took and what broke. `board` presses all that a card of each stage has in its menu,
+    a move to every other stage among it."""
     with sync_playwright() as playwright:
         page = playwright.chromium.launch().new_page(viewport=dict(width=1440, height=900))
         errors, failures, pressed = [], [], 0
@@ -41,15 +43,30 @@ def visit(screen):
                 failures.append(f'{screen}: {what}: {errors[:1]}')
                 errors.clear()
 
+        def menu(address, trigger, what):
+            """Presses each choice of the menu `trigger` finds, and the answer to one that asks."""
+            fresh(address)
+            trigger().click(timeout=1500)
+            names = page.locator(choices).all_inner_texts()
+            if not names:
+                failures.append(f'{screen}: {what}: its menu is empty')
+            for n, name in enumerate(names):
+                fresh(address)
+                trigger().click(timeout=1500)
+                page.locator(choices).nth(n).click(timeout=1500)
+                check(f'{what}, {name!r}')
+                if page.locator('[role=menu]:visible').count():
+                    page.locator(choices).last.click(timeout=1500)
+                    check(f'{what}, {name!r} and yes')
+
         if screen == 'board':
             leads = page.request.get(base + '/leads').json()
             for lead in {lead['stage']: lead for lead in leads}.values():
-                fresh('#applications')
-                menu = page.locator(f'[id="move-{lead["id"]}"]')
-                for stage in menu.locator('option').all_inner_texts() if menu.count() else []:
-                    fresh('#applications')
-                    menu.select_option(stage)
-                    check(f'moving a card from {lead["stage"]} to {stage}')
+                def trigger(lead=lead):
+                    if lead['stage'] == 'Closed':
+                        page.locator('[aria-label^="Closed,"] button').click()
+                    return page.locator(f'[id="menu-{lead["id"]}"]')
+                menu('#applications', trigger, f'the menu of a card in {lead["stage"]}')
             return screen, pressed, failures
         fresh(screen)
         check('opening it')
@@ -65,6 +82,8 @@ def visit(screen):
             except Error:  # covered by a window over it, so a person can't press it either
                 continue
             check('pressing ' + repr(name.partition('\n')[0][:60]))
+            if page.locator('[role=menu]:visible').count():
+                menu(screen, lambda n=n: page.locator(buttons).nth(n), repr(name[:60]))
         return screen, pressed, failures
 
 

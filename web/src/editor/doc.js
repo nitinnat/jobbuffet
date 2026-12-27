@@ -15,12 +15,17 @@ export function withIds(doc, ...like) {
     used.add(found)
     return found
   }
+  const sectioned = (title) => {
+    const found = known.find((other) => !used.has(other.id) && other.title === title)?.id ?? fresh('t')
+    used.add(found)
+    return found
+  }
   return {
     ...doc,
     sections: doc.sections.map(({ blank, ...section }) => ({
       ...section,
       blocks: section.blocks.map((block) => ({ ...block, id: own(section.title, block) })),
-      id: known.find((other) => other.title === section.title)?.id ?? fresh('t'),
+      id: sectioned(section.title),
     })),
   }
 }

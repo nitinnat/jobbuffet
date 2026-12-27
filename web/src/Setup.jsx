@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { get, post, reloadImmigration, reloadProfile, reloadSetup, switchDemo, useResource } from './api'
 import Editor from './editor/Editor'
 import { input, Notice, primary, quiet } from './Modal'
+import { keepDraft, stored } from './editor/unpublished'
+import { short } from './stages'
 import { Card, chip, Segmented } from './ui'
 
 const steps = ['Welcome', 'You', 'Work authorization', 'Roles', 'AI', 'Résumé', 'Done']
 const heading = 'text-[22px] font-semibold tracking-[-0.015em]'
-const draft = 'resume-editor-draft'
+const largest = 1_500_000
+const kept = () => JSON.parse(localStorage.getItem(stored) ?? 'null')
+const tile = 'rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill'
 
 function Field({ label, hint, children }) {
   return (
@@ -53,7 +57,7 @@ function Welcome({ setup, next, close }) {
       </p>
       {setup.profile.saved && (
         <p className="mt-3 max-w-[58ch] text-[12px] text-muted">
-          Saving the roles step replaces your profile and résumé targets. The current files are backed up in the data directory first.
+          Each step starts from your current answers. Only what you change is replaced.
         </p>
       )}
       <div className="mt-6 flex flex-wrap gap-3">
@@ -151,7 +155,16 @@ function Authorization({ values, set, back, next }) {
 function Roles({ setup, values, set, back, next }) {
   const [state, setState] = useState(null)
   const [city, setCity] = useState('')
-  const track = setup.tracks.find((item) => item.key === values.track)
+  const { own, ...current } = setup.profile
+  const names = (rows) => rows.map((target) => target.key)
+  const tracks = current.track === null ? [{ key: null, label: 'Your own targets', detail: own.map((target) => target.name).join(', '), targets: [] }, ...setup.tracks] : setup.tracks
+  const track = tracks.find((item) => item.key === values.track)
+  const listed = [...own.filter((target) => !names(track.targets).includes(target.key)), ...track.targets]
+  const levels = [...new Set([...setup.levels, ...(current.level ? [current.level] : [])])]
+  // the current kind of work comes back with the targets it has; the person's own targets stay under any other
+  const pick = ({ key, targets }) =>
+    key !== values.track &&
+    set({ track: key, targets: key === current.track ? current.targets : [...new Set([...values.targets.filter((target) => names(own).includes(target)), ...names(targets)])] })
   const uncovered = values.track === 'other'
   const [opening, setOpening] = useState(false)
   const toggle = (list, item) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item])
@@ -181,13 +194,13 @@ function Roles({ setup, values, set, back, next }) {
       <p className="mt-2 max-w-[60ch] text-muted">These decide which postings a scan keeps, how they rank and which résumé each one gets.</p>
       <p className="mt-5 font-medium">Kind of work</p>
       <div role="radiogroup" aria-label="Kind of work" className="mt-1.5 grid gap-2 sm:grid-cols-2">
-        {setup.tracks.map((item) => (
+        {tracks.map((item) => (
           <button
             key={item.key}
             type="button"
             role="radio"
             aria-checked={item.key === values.track}
-            onClick={() => set({ track: item.key, targets: item.targets.map((target) => target.key) })}
+            onClick={() => pick(item)}
             className={`rounded-[14px] px-4 py-3 text-left transition-colors ${
               item.key === values.track ? 'bg-ink text-white' : 'bg-page hover:bg-pill'
             }`}
@@ -220,7 +233,7 @@ function Roles({ setup, values, set, back, next }) {
             Role families <span className="font-normal text-muted">each one you pick gets its own tailored résumé</span>
           </p>
           <div className="mt-1.5 flex flex-col gap-1.5">
-            {track.targets.map((target) => (
+            {listed.map((target) => (
               <label key={target.key} className="flex items-baseline gap-2.5 rounded-xl bg-page px-3 py-2">
                 <input
                   type="checkbox"
@@ -242,7 +255,7 @@ function Roles({ setup, values, set, back, next }) {
         <Segmented
           label="Level"
           value={values.level}
-          options={setup.levels.map((level) => [level, level[0].toUpperCase() + level.slice(1)])}
+          options={levels.map((level) => [level, level[0].toUpperCase() + level.slice(1)])}
           onChange={(level) => set({ level })}
         />
       </div>
@@ -307,17 +320,19 @@ const providers = [
 
 function Ai({ values, set, back, next }) {
   const settings = useResource('/settings')
-  const choice = values.provider ?? 'none'
+  const inUse = (name) => settings.data.providers.find((provider) => provider.name === name && provider.allowed && (provider.set || provider.status === 'signed-in'))
+  const current = settings.data ? ([...settings.data.order, 'codex', 'jev'].find(inUse) ?? 'none') : settings.error && 'none'
+  const choice = values.provider ?? current
   const [key, setKey] = useState('')
   const [state, setState] = useState(null)
   const codex = settings.data?.providers.find((provider) => provider.name === 'codex')
   function save(event) {
     event.preventDefault()
-    if (choice === 'none') return next()
+    if (choice === current && !key) return next()
     setState({ busy: true })
     post('/settings', {
-      allowed: { [choice]: true },
-      ...(choice !== 'jev' && { order: choice === 'codex' ? ['codex', 'anthropic'] : ['anthropic', 'codex'] }),
+      allowed: choice === 'none' ? Object.fromEntries(providers.slice(1).map(([name]) => [name, false])) : { [choice]: true },
+      ...(['anthropic', 'codex'].includes(choice) && { order: choice === 'codex' ? ['codex', 'anthropic'] : ['anthropic', 'codex'] }),
       ...(key && { keys: { [choice]: key } }),
     }).then(next, () => setState({ error: 'Couldn’t save that. Check the key and try again.' }))
   }
@@ -384,64 +399,85 @@ function Ai({ values, set, back, next }) {
       <div className="mt-3 empty:hidden">
         <Notice>{state?.error}</Notice>
       </div>
-      <Footer back={back} next={save} busy={state?.busy} disabled={keyed && !key && !settings.data?.providers.find((item) => item.name === choice)?.set} />
+      <Footer back={back} next={save} busy={state?.busy} disabled={!choice || (keyed && !key && !settings.data?.providers.find((item) => item.name === choice)?.set)} />
     </form>
   )
 }
 
 // also on the Résumé tab, where there is no step to go back to
-export function Resume({ values, set, first, back, next }) {
-  const { name, resumeText: text = '' } = values
-  const setText = (resumeText) => set({ resumeText })
+export function Resume({ values, set, back, next }) {
+  const { name, pasted = '' } = values
+  const saved = useResource('/document')
+  const number = saved.data?.latest
   const ai = useResource('/health').data?.llm
   const [mode, setMode] = useState(null)
   const [state, setState] = useState(null)
-  // a reload goes on with the form the editor kept as its unsaved draft
-  const [start, setStart] = useState(() => (first && localStorage.getItem(draft) ? true : null))
+  // a reload goes on with the form or the file the editor kept as its unsaved draft
+  const [start, setStart] = useState(() => (kept()?.imported || kept()?.base === 0 ? true : null))
+  const [text, setText] = useState(() => kept()?.imported?.text ?? '')
   const field = useRef(null)
   const ready = ai?.ready || false
-  const edit = (document, check = []) => {
-    localStorage.removeItem(draft)
-    setStart(document ? { document: { ...document, name: document.name || name }, check } : true)
+  const edit = (document, text = '', check = []) => {
+    keepDraft(stored, null)
+    setText(text)
+    setStart(document ? { document: { ...document, name: document.name || name }, check, text } : true)
   }
-  function review({ document, check, cut }, reason = '', sure = 'Check it against your text') {
+  function leaveFile() {
+    if (kept()?.imported) keepDraft(stored, null)
+  }
+  function editSaved() {
+    leaveFile()
+    setText('')
+    setState(null)
+    setStart(true)
+  }
+  const mayReplace = () => !kept()?.base || kept().imported || confirm(`Replace your unsaved edits to v${kept().base}?`)
+  function again() {
+    setStart(null)
+    setMode(null)
+    setState(null)
+  }
+  function review({ document, check, cut }, text, reason = '', sure = 'Check it against your text') {
     const long = cut ? ' Your file is long, so its end was left out.' : ''
-    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : sure}, then save.${long}` })
-    edit(document, check)
+    setState({ notice: `${reason}${check.length ? 'Check the pink fields' : sure}, then save${number ? ` to replace v${number}` : ''}.${long}` })
+    edit(document, text, check)
   }
   // ruled: what the rules read from the file, for when there is no AI or it fails
   async function read(found, ruled) {
-    setText(found)
     setState({ busy: 'Reading your résumé…' })
     // asked now: the page may have loaded before the provider was ready
     const able = await get('/health').then(({ llm }) => llm.ready, () => false)
-    if (!able && ruled) return review(ruled, 'Read without AI. ')
+    if (!able && ruled) return review(ruled, found, 'Read without AI. ')
     post('/setup/parse', { text: found }).then(
       ({ document }) => {
         setState({ notice: 'Read by AI. Check every line against your résumé before you save.' })
-        edit(document)
+        edit(document, found)
       },
       ({ body }) => {
         const reason = able ? `The AI couldn’t read it${body?.reason ? ` (${body.reason.replace(/\.$/, '')})` : ''}, so fixed rules did. ` : 'Read without AI. '
-        if (ruled ?? body?.document) return review(ruled ?? body, reason)
+        if (ruled ?? body?.document) return review(ruled ?? body, found, reason)
         setState({ notice: 'Fill in the form from your text.' })
-        edit(null)
+        edit(null, found)
       },
     )
   }
   async function upload(file) {
+    field.current.value = ''
+    if (file.size > largest) return setState({ error: `That file is ${(Math.ceil(file.size / 1e5) / 10).toFixed(1)} MB. The limit is 1.5 MB.`, paste: true })
+    if (!mayReplace()) return
     setState({ busy: 'Reading the file…' })
     const data = await new Promise((resolve) => {
       const reader = new FileReader()
       reader.onload = () => resolve(reader.result.split(',')[1])
+      reader.onerror = () => resolve(null)
       reader.readAsDataURL(file)
     })
+    if (data === null) return setState({ error: 'Your browser couldn’t open that file. Choose it again.' })
     post('/setup/extract', { name: file.name, data }).then(
       // a JSON file already says which field is which, so no AI reads it
-      (found) => (/\.json$/i.test(file.name) ? review(found, '', 'Check it') : read(found.text, found)),
-      (error) => setState({ error: error.body?.error ?? 'Couldn’t read that file.', paste: error.body?.paste }),
+      (found) => (/\.json$/i.test(file.name) ? review(found, found.text, '', 'Check it') : read(found.text, found)),
+      (error) => setState({ error: error.body?.error ?? 'Couldn’t read that file. Try again.', paste: error.body?.paste }),
     )
-    field.current.value = ''
   }
 
   if (start)
@@ -450,7 +486,7 @@ export function Resume({ values, set, first, back, next }) {
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className={heading}>Review and save your résumé</h1>
           <span className="flex gap-4 font-semibold text-muted">
-            <button onClick={() => setStart(null)} className="hover:text-ink">
+            <button onClick={again} className="hover:text-ink">
               Choose another way
             </button>
             {back && (
@@ -462,7 +498,8 @@ export function Resume({ values, set, first, back, next }) {
         </div>
         <p className="mt-2 mb-4 max-w-[70ch] text-muted">
           {state?.notice ??
-            'Fill in your roles, bullets, skills and education. The preview shows the page; saving makes version 1, which every tailored résumé starts from.'}
+            (!number &&
+              'Fill in your roles, bullets, skills and education. The preview shows the page; saving makes version 1, which every tailored résumé starts from.')}
         </p>
         <div className={text ? 'grid items-start gap-4 xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]' : ''}>
           {text && (
@@ -488,23 +525,29 @@ export function Resume({ values, set, first, back, next }) {
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            read(text)
+            if (mayReplace()) read(pasted)
           }}
         >
           <Field label="Résumé text">
-            <textarea value={text} onChange={(event) => setText(event.target.value)} rows={12} className={`${input} font-mono text-[12px]`} />
+            <textarea value={pasted} onChange={(event) => set({ pasted: event.target.value })} rows={12} className={`${input} font-mono text-[12px]`} />
           </Field>
           <div className="mt-3 flex gap-3">
             <button type="button" onClick={() => setMode(null)} className={quiet}>
               Cancel
             </button>
-            <button disabled={!text.trim() || state?.busy} className={`${primary} disabled:opacity-40`}>
+            <button disabled={!pasted.trim() || state?.busy} className={`${primary} disabled:opacity-40`}>
               {state?.busy ?? 'Continue'}
             </button>
           </div>
         </form>
       ) : (
-        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+        <div className="mt-5 grid gap-2 sm:grid-cols-2" aria-busy={saved.loading}>
+          {number && (
+            <button onClick={() => (leaveFile(), next())} className={tile}>
+              <b className="block font-semibold">Keep v{number}</b>
+              <span className="text-[12px] text-muted">Saved {short(saved.data.history[0].created)}</span>
+            </button>
+          )}
           <label className="flex cursor-pointer flex-col rounded-[14px] bg-page px-4 py-3 transition-colors hover:bg-pill has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
             <b className="font-semibold">{state?.busy ?? 'Upload a file'}</b>
             <span className="text-[12px] text-muted">PDF, .docx or JSON, up to 1.5 MB</span>
@@ -517,16 +560,16 @@ export function Resume({ values, set, first, back, next }) {
               className="sr-only"
             />
           </label>
-          <button onClick={() => setMode('paste')} className="rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill">
+          <button onClick={() => setMode('paste')} className={tile}>
             <b className="block font-semibold">Paste the text</b>
             <span className="text-[12px] text-muted">From any document</span>
           </button>
-          <button onClick={() => edit(null)} className="rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill">
-            <b className="block font-semibold">Fill in a form</b>
+          <button onClick={number ? editSaved : () => edit(null)} className={tile}>
+            <b className="block font-semibold">{number ? `Edit v${number}` : 'Fill in a form'}</b>
             <span className="text-[12px] text-muted">Roles, bullets, skills and education</span>
           </button>
-          {back && (
-            <button onClick={next} className="rounded-[14px] bg-page px-4 py-3 text-left transition-colors hover:bg-pill">
+          {back && !number && (
+            <button onClick={next} className={tile}>
               <b className="block font-semibold">Skip for now</b>
               <span className="text-[12px] text-muted">Add it from the Résumé tab</span>
             </button>
@@ -553,22 +596,20 @@ export function Resume({ values, set, first, back, next }) {
   )
 }
 
+// what is saved may have changed since the app was opened, so each run asks again
 export default function Setup({ setup, close }) {
+  const [current, setCurrent] = useState(null)
+  useEffect(() => void reloadSetup().then(setCurrent, () => setCurrent(setup)), [])
+  return current && <Wizard setup={current} close={close} />
+}
+
+function Wizard({ setup, close }) {
   const [step, setStep] = useState(Math.min(setup.progress?.step ?? 0, steps.length - 1))
   const [failed, setFailed] = useState(false)
-  const profile = setup.profile
-  const [values, setValues] = useState(() => ({
-    name: profile.name,
-    github: profile.github,
-    track: setup.tracks[0].key,
-    targets: setup.tracks[0].targets.map((target) => target.key),
-    level: profile.saved && setup.levels.includes(profile.level) ? profile.level : '',
-    markets: profile.saved ? profile.markets : [],
-    remote: profile.remote,
-    target: String(profile.pay.target ?? ''),
-    floor: String(profile.pay.floor ?? ''),
-    ...setup.progress?.values,
-  }))
+  const [values, setValues] = useState(() => {
+    const { own, saved, ...current } = setup.profile
+    return { track: setup.tracks[0].key, targets: setup.tracks[0].targets.map((target) => target.key), level: '', markets: [], ...current, ...setup.progress?.values }
+  })
   const set = (patch) => setValues((previous) => ({ ...previous, ...patch }))
   const go = (to) => () => {
     setStep(to)
@@ -621,7 +662,7 @@ export default function Setup({ setup, close }) {
         </div>
       )}
       {step === 5 ? (
-        <Resume first={setup.needed} {...props} />
+        <Resume {...props} />
       ) : (
         <Card className="mx-auto max-w-[640px]">
           {step === 0 && <Welcome setup={setup} next={props.next} close={close} />}

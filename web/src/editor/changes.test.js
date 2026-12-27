@@ -116,3 +116,12 @@ test('a newer version keeps the ids of the lines it shares with the one being ed
   const doc = withIds(document)
   assert.ok(same(withIds(document, doc), doc))
 })
+
+test('a résumé read from a file keeps the ids of the lines the saved one has, and no two sections share one', () => {
+  const doc = withIds(document)
+  const [first] = document.sections
+  const read = withIds({ ...document, sections: [first, { ...first, blocks: [{ ...first.blocks[0], text: 'New' }] }, ...document.sections.slice(1)] }, doc)
+  assert.deepEqual(read.sections[0], doc.sections[0])
+  assert.equal(new Set(read.sections.map((section) => section.id)).size, read.sections.length)
+  assert.ok(!doc.sections[0].blocks.some((block) => block.id === read.sections[1].blocks[0].id))
+})

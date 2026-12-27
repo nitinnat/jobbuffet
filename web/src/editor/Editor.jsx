@@ -4,6 +4,7 @@ import Modal, { Close, Notice, input } from '../Modal'
 import Info from '../Info'
 import { Failure, Segmented, heading } from '../ui'
 import Ask from './Ask'
+import { accept, local } from './changes'
 import { blank, changes, describe, keyAt, lines, paragraph, plain, read, role, same, set, withIds, write } from './doc'
 import Field, { Hints, Issues } from './Field'
 import { Marked, Request, useStudio } from './Studio'
@@ -12,8 +13,8 @@ import { keepDraft, stored } from './unpublished'
 
 const span = ['', 'one page', 'two pages']
 const lengths = [
-  [1, 'One page'],
-  [2, 'Two pages'],
+  [1, '1 page'],
+  [2, '2 pages'],
 ]
 const keyed = (rows, doc) => {
   const found = {}
@@ -235,54 +236,110 @@ function Contact({ doc, base, issues, problem, update }) {
   )
 }
 
-function Preview({ check, current, doc, number, studio, ai, className, onApply, onLayout }) {
-  const [open, setOpen] = useState(false)
-  const room = check?.room
+// the second page while nothing is on it, with what the app has that could go there
+function Unused({ left, onFill, projects, onRole }) {
   return (
-    <section id="editor-preview" aria-labelledby="preview-title" className={`rounded-tile bg-neutral ring-1 ring-tile-line ring-inset p-[18px] sm:p-[22px] lg:sticky lg:top-[88px] ${className}`}>
-      <div className="flex items-baseline justify-between gap-3">
+    <div id="unused-page" className="mt-2.5 flex min-h-[150px] flex-col items-center justify-center gap-3 rounded-md border-2 border-dashed border-muted/40 p-4 text-center">
+      <p className="font-medium text-muted">Page 2 is empty</p>
+      <span className="flex flex-wrap justify-center gap-2">
+        {left > 0 && (
+          <button type="button" onClick={onFill} className={button('primary')}>
+            Add {lines(left)} left out
+          </button>
+        )}
+        {projects && (
+          <a href={projects} download className={button('quiet')}>
+            Download with projects
+          </a>
+        )}
+        {onRole && (
+          <button type="button" onClick={onRole} className={button('quiet')}>
+            Add role
+          </button>
+        )}
+      </span>
+    </div>
+  )
+}
+
+function Preview({ check, current, doc, number, studio, ai, editing, className, onApply, onLayout, onFit, unused }) {
+  const pane = useRef(null)
+  const chosen = useRef(null)
+  const room = check?.room
+  const allowed = doc.layout?.pages ?? 1
+  const empty = check?.images && check.look.pages > check.pages
+  // a second page just asked for comes into sight once it is drawn
+  useEffect(() => {
+    if (!current || chosen.current !== allowed) return
+    chosen.current = null
+    const second = allowed > 1 && (document.getElementById('unused-page') ?? pane.current.querySelectorAll('img')[1])
+    if (second) second.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [current])
+  return (
+    <section
+      id="editor-preview"
+      aria-labelledby="preview-title"
+      className={`flex flex-col rounded-tile bg-neutral ring-1 ring-tile-line ring-inset p-[18px] sm:p-[22px] lg:sticky lg:top-2 lg:max-h-[calc(var(--room,100dvh)-1rem)] lg:pb-0 ${className}`}
+    >
+      <div className="flex items-center justify-between gap-3">
         <h2 id="preview-title" className="text-[15px] font-semibold tracking-[-0.01em]">
-          Live preview
+          Your PDF
         </h2>
-        <Fit check={check} current={current} />
+        {current || check?.failed ? <Fit check={check} current={current} /> : <span className="py-0.5 text-[11.5px] font-medium text-muted">Updating…</span>}
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Segmented label="Length" value={doc.layout?.pages ?? 1} options={lengths} onChange={(pages) => onLayout({ pages })} />
-        <span className="flex items-center text-[12px] text-muted">
-          {check?.look?.tight > 0 && (
-            <>
-              {check.look.text} pt text
-              <button type="button" onClick={() => onLayout({ pages: check.look.pages })} aria-label="Reset the layout" className="tap ml-2 font-semibold text-ink underline decoration-pill underline-offset-2">
-                Reset
-              </button>
-            </>
-          )}
-          <Info label="the layout">Fitting tightens the spacing, then the margins, then the text: never under 9 pt text or 0.44 in side margins.</Info>
+        <span className="flex items-center gap-2 text-[12px] font-medium text-muted">
+          Up to
+          <Segmented
+            label="Most pages"
+            value={allowed}
+            options={lengths}
+            onChange={(pages) => {
+              if (pages === allowed) return
+              chosen.current = pages
+              onLayout({ pages })
+            }}
+          />
         </span>
-      </div>
-      <div className="mt-3 rounded-[14px] bg-page p-3 sm:p-4">
-        {check?.problem ? (
-          <p className="py-16 text-center text-muted">{check.problem}. Shorten it to see the page.</p>
-        ) : check && !check.images ? (
-          <p className="py-16 text-center text-muted">
-            {check.failed ? 'Couldn’t check this draft, so there is no page to show.' : 'Fix the marked lines to see the page.'}
-          </p>
-        ) : (
-          <div className={`relative ${open ? '' : 'max-lg:max-h-[340px] max-lg:overflow-hidden'}`}>
-            <Marked studio={studio} images={check?.images} stale={!current} tools={ai !== false} />
-            {room < 0 && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[8%] items-end justify-end bg-gradient-to-t from-rose-500/20 to-transparent p-2">
-                <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">Page ends here</span>
-              </div>
-            )}
-            {!open && <span className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-page to-transparent lg:hidden" />}
-          </div>
+        {current && check.over > 0 && (
+          <button type="button" onClick={onFit} className="rounded-full bg-ink px-3 py-1 text-[12px] font-semibold whitespace-nowrap text-white hover:bg-ink/85">
+            Fit to {span[allowed]}
+          </button>
+        )}
+        {check?.look?.tight > 0 && (
+          <span className="flex items-center text-[12px] text-muted">
+            {check.look.text} pt text
+            <button type="button" onClick={() => onLayout({ pages: check.look.pages })} aria-label="Reset the layout" className="tap ml-2 font-semibold text-ink underline decoration-pill underline-offset-2">
+              Reset
+            </button>
+            <Info label="the layout">Fitting tightens the spacing, then the margins, then the text: never under 9 pt text or 0.44 in side margins.</Info>
+          </span>
         )}
       </div>
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className={`${button('quiet')} mt-3 w-full lg:hidden`}>
-        {open ? 'Show less' : 'Show the full page'}
-      </button>
-      {ai !== false && <Request studio={studio} doc={doc} number={number} onApply={onApply} />}
+      <div ref={pane} tabIndex={0} role="region" aria-label="Pages" className="mt-3 rounded-[14px] lg:min-h-0 lg:overflow-y-auto lg:pb-[22px]">
+        <div className="rounded-[14px] bg-page p-3 sm:p-4">
+          {check?.problem ? (
+            <p className="py-16 text-center text-muted">{check.problem}. Shorten it to see the page.</p>
+          ) : check && !check.images ? (
+            <p className="py-16 text-center text-muted">
+              {check.failed ? 'Couldn’t check this draft, so there is no page to show.' : 'Fix the marked lines to see the page.'}
+            </p>
+          ) : (
+            <>
+              <div className="relative">
+                <Marked studio={studio} images={check?.images} stale={!current} tools={ai !== false} editing={editing} pane={pane} />
+                {room < 0 && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[8%] items-end justify-end bg-gradient-to-t from-rose-500/20 to-transparent p-2">
+                    <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">Page ends here</span>
+                  </div>
+                )}
+              </div>
+              {empty && <Unused {...unused} />}
+            </>
+          )}
+        </div>
+        {ai !== false && <Request studio={studio} doc={doc} number={number} onApply={onApply} />}
+      </div>
     </section>
   )
 }
@@ -290,6 +347,7 @@ function Preview({ check, current, doc, number, studio, ai, className, onApply, 
 function Fit({ check, current, compact }) {
   if (!check || check.failed || check.room === null || check.room === undefined) return null
   const { over, pages, look } = check
+  const used = look.pages > 1 ? `${pages} of ${look.pages} pages` : '1 page'
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap ${
@@ -297,8 +355,16 @@ function Fit({ check, current, compact }) {
       } ${current ? '' : 'opacity-60'}`}
     >
       <i className={`size-1.5 rounded-full ${over ? 'bg-rose-500' : 'bg-lime'}`} />
-      {compact && <span className="sm:hidden">{over ? `+${lines(over)}` : pages === 1 ? '1 page' : '2 pages'}</span>}
-      <span className={compact ? 'max-sm:hidden' : ''}>{over ? `Over ${span[look.pages]} by about ${lines(over)}` : `Fits ${span[pages]}`}</span>
+      {over ? (
+        <>
+          {compact && <span className="sm:hidden">+{lines(over)}</span>}
+          <span className={compact ? 'max-sm:hidden' : ''}>
+            Over {span[look.pages]} by about {lines(over)}
+          </span>
+        </>
+      ) : (
+        used
+      )}
     </span>
   )
 }
@@ -403,7 +469,7 @@ function Publish({ number, base, doc, copy, name, onClose, onSave }) {
 }
 
 // copy: { target } for a target, { target, posting } for a posting's copy; none for the master
-export default function Editor({ stamp, onPublished, copy, start, goTo, name }) {
+export default function Editor({ stamp, onPublished, copy, start, goTo, name, projects }) {
   const query = copy && new URLSearchParams(copy).toString()
   const saving = copy ? `${stored}:${query}` : stored
   const [base, setBase] = useState(null)
@@ -432,7 +498,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const shown = useRef(null)
   const bold = useBoldState()
   const ai = useAi()
-  const studio = useStudio(ai !== false && check?.images && check.doc)
+  const studio = useStudio(check?.images && check.doc)
+  const [editing, setEditing] = useState(null)
 
   const [task, setTask] = useState(null)
 
@@ -588,11 +655,20 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const hintCount = Object.values(hints).flat().length
   const over = current && check.over > 0
   const length = span[doc.layout?.pages ?? 1]
+  const experience = doc.sections.findIndex((section) => section.title === 'EXPERIENCE')
   const layout = (chosen) => setDoc((previous) => set(previous, chosen))
   function apply(next, label, restore) {
     setUndo({ verb: 'Accepted', label, after: next, run: () => (setDoc(doc), restore()) })
     setDoc(next)
     setSaid(`Accepted ${label}. Undo or ⌘Z takes it back.`)
+  }
+  function fill() {
+    const found = local(check.left, doc)
+    const next = accept(doc, found)
+    const label = lines(found.flatMap((change) => change.blocks).length)
+    setUndo({ verb: 'Added', label, after: next, run: () => setDoc(doc) })
+    setDoc(next)
+    setSaid(`Added ${label}. Undo or ⌘Z takes it back.`)
   }
   function dismiss(text, gone = true) {
     post('/document/dismiss', { text, gone }).then(() => setRound((previous) => previous + 1), () => {})
@@ -817,7 +893,12 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   }
 
   return (
-    <div ref={root} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,480px)]">
+    <div
+      ref={root}
+      onFocus={(event) => setEditing(event.target.id.startsWith('field-') ? event.target.id.slice(6).replace(/\.url$/, '') : null)}
+      onBlur={() => setEditing(null)}
+      className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,480px)]"
+    >
       <p id="reorder-help" className="sr-only">
         Press Up or Down to move this line. While typing, Alt with Up or Down moves it too.
       </p>
@@ -830,7 +911,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       <div className="flex min-w-0 flex-col gap-4">
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-x-2 gap-y-2 rounded-[18px] bg-white/90 px-2.5 py-2 shadow-[0_1px_2px_#0000000a,0_0_0_1px_#0000000a,0_12px_28px_-18px_#0a0f1e40] backdrop-blur sm:gap-x-3 sm:px-4 sm:py-2.5">
           <span className="inline-flex items-center gap-2 rounded-full bg-page px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap tabular-nums">
-            {!base.number ? (copy ? 'Generated' : 'New résumé') : <><span className="max-sm:sr-only">Editing </span>v{base.number}</>}
+            {(copy || base.number > 0) && <span className="max-w-[24ch] truncate max-sm:sr-only">{copy ? source.name : 'Master'}</span>}
+            {base.number ? `v${base.number}` : copy ? 'Generated' : 'New résumé'}
             {dirty && <i aria-label="unsaved changes" className="size-1.5 rounded-full bg-warm" />}
           </span>
           <span className={`flex min-w-0 flex-1 flex-wrap items-center gap-1.5 ${dirty ? 'max-sm:order-last max-sm:basis-full' : ''}`} role="status">
@@ -894,7 +976,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
                 <span className="max-sm:sr-only">Checks passed</span>
               </span>
             )}
-            <span className={dirty ? 'contents' : 'lg:hidden'}>
+            <span className={over ? 'contents' : 'lg:hidden'}>
               <Fit check={check} current={current} compact />
             </span>
             {over && (
@@ -1088,6 +1170,14 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         className={view === 'edit' ? 'max-lg:hidden' : ''}
         onApply={apply}
         onLayout={layout}
+        onFit={startFit}
+        editing={editing}
+        unused={{
+          left: current ? check.left.flatMap((change) => change.blocks).length : 0,
+          onFill: fill,
+          projects: copy && !copy.posting && same(set(base.doc, {}), set(doc, {})) && projects && `/resume-target/${copy.target}.pdf?length=with-projects`,
+          onRole: !copy && experience >= 0 && (() => (setView('edit'), addRole(experience, true))),
+        }}
       />
       {undo && (
         <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">

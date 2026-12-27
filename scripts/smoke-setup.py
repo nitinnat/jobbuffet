@@ -64,11 +64,12 @@ with sync_playwright() as playwright:
 
     give('maya.pdf', first)
     expect(text).to_contain_text('maya@example.com')
+    expect(page.locator('[data-id]').first).to_be_visible()
     before = page.locator('[data-id]').all_inner_texts()
     headline.fill('Frontend Engineer')
     discard('Discard edits?')
     expect(headline).to_have_text('')
-    assert before and page.locator('[data-id]').all_inner_texts() == before, 'Discard lost what was read from the file'
+    assert page.locator('[data-id]').all_inner_texts() == before, 'Discard lost what was read from the file'
     expect(page.get_by_role('button', name='Discard')).to_have_count(0)
 
     press('Choose another way')

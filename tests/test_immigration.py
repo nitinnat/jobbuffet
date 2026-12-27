@@ -82,7 +82,7 @@ class Rules(unittest.TestCase):
             if found['sponsorship'] == 'ignore':
                 continue
             points, reason = score.sponsor(job, found)
-            self.assertEqual(('LCAs' in reason, points), (True, 9) if found['h1b'] else (False, 6), key)
+            self.assertEqual(('FY2026' in reason, points), (True, 9) if found['h1b'] else (False, 6), key)
 
     def test_cap_exempt_employers_help_cap_subject_statuses(self):
         job = dict(company='State University', description='Build retrieval systems for research groups.')

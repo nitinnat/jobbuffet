@@ -7,6 +7,9 @@ import { ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import Info from './Info'
 import { input } from './Modal'
 import Score from './Score'
+import { amountOf } from './amount'
+import Keys from './Keys'
+import { useKept } from './place'
 import { addressOf, arrange, closed, countNew, defaults, elsewhere, find, fitOf, fold, newSince, pack, passes, same, says, tierOf, unpack, views as found } from './search'
 import { Name, saveSearch } from './Searches'
 import Sponsor, { tierChips } from './Sponsor'
@@ -30,7 +33,7 @@ const fresh = (job) => Date.parse(job.firstSeen) > since
 const views = {
   open: ['Open', 'Open', found.open],
   new: ['New since your last visit', 'New', (job, status) => status !== 'Passed' && fresh(job)],
-  lead: ['Founding and lead', 'Lead', found.lead],
+  lead: ['Founding and lead', 'Founding, lead', found.lead],
   passed: ['Passed', 'Passed', found.passed],
 }
 if (since === Infinity) delete views.new
@@ -38,6 +41,16 @@ const empty = {
   new: ['Nothing new since your last visit', ''],
   passed: ['No passed roles', 'Roles you pass on from Today or this list can be restored here.'],
 }
+const keys = [
+  ['/', 'Search'],
+  ['J', 'Next role'],
+  ['K', 'Previous role'],
+  ['↵', 'Open'],
+  ['S', 'Save'],
+  ['X', 'Pass'],
+  ['R', 'Reason for the pass'],
+  ['U', 'Undo'],
+]
 const sorts = {
   score: ['Best match', (a, b) => b.score - a.score],
   age: ['Newest', (a, b) => (days(a) ?? Infinity) - (days(b) ?? Infinity) || b.score - a.score],
@@ -157,6 +170,10 @@ const Row = memo(function Row({ job, status, reason, member, expanded, fresh, on
           <button onClick={() => on.current.restore(job)} aria-label={`Restore ${job.company}, ${job.title}`} className={`${action} mr-auto bg-page hover:bg-pill md:mr-0`}>
             Restore
           </button>
+        ) : status === 'Saved' ? (
+          <button onClick={() => on.current.unsave(job)} aria-label={`Unsave ${job.company}, ${job.title}`} className={`${action} mr-auto bg-page hover:bg-pill md:mr-0`}>
+            Unsave
+          </button>
         ) : status ? (
           <span className="mr-auto rounded-full bg-page px-2 py-0.5 text-[11px] font-medium text-muted md:mr-0">{status}</span>
         ) : (
@@ -180,15 +197,30 @@ const Row = memo(function Row({ job, status, reason, member, expanded, fresh, on
   )
 })
 
+// as wide as it can get, so a choice elsewhere doesn't move the ones after it
+function Count({ of, most }) {
+  return (
+    <span className="text-[11px] tabular-nums opacity-70" style={{ minWidth: `${number(most).length}ch` }}>
+      {number(of)}
+    </span>
+  )
+}
+
+// the field is in thousands; a whole salary typed into it counts as that
+const thousands = (text) => {
+  const pay = amountOf(text.replace(/k/i, ''))
+  return Math.min(2000, Math.round(pay > 2000 ? pay / 1000 : pay)) || null
+}
+
+// the line between two groups is cut off where a group starts a row
+const line = 'xl:before:absolute xl:before:-left-3 xl:before:h-5 xl:before:w-px xl:before:bg-line'
+
 function Group({ label, divided, children }) {
   return (
-    <>
-      {divided && <i className="mx-1.5 hidden h-5 w-px bg-line xl:block" />}
-      <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[11px] font-medium tracking-[0.06em] text-muted uppercase">{label}</span>
-        {children}
-      </div>
-    </>
+    <div role="group" aria-label={label} className={`relative flex flex-wrap items-center gap-1.5 ${divided ? line : ''}`}>
+      <span className="mr-1 text-[11px] font-medium tracking-[0.06em] text-muted uppercase">{label}</span>
+      {children}
+    </div>
   )
 }
 
@@ -241,17 +273,20 @@ export default function Roles() {
   const searches = useSearches()
   const setup = useSetup()
   const profile = useProfile()
-  const [{ filters, saved }, setSearch] = useState(asked)
-  const { q: query, market, family, tier, fit, pay, research, since: newer, sort, view } = filters
+  const [{ filters, saved }, setFound] = useState(asked)
+  const [limit, setLimit] = useKept('rows', page)
+  const setSearch = (next) => {
+    setFound(next)
+    setLimit(page)
+  }
+  const { q: query, market, family, company, tier, fit, pay, research, since: newer, sort, view } = filters
   const set = (change) => setSearch((search) => ({ ...search, filters: { ...search.filters, ...change } }))
   const [naming, setNaming] = useState(null)
   const [shown, setShown] = useState(false)
   const [notes, setNotes] = useState({})
-  const [open, setOpen] = useState({})
-  const [limit, setLimit] = useState(page)
+  const [open, setOpen] = useKept('groups', {})
   const [panel, setPanel] = useState(null)
-  const { done, toasts, act, undo, offer, notify, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
-  useEffect(() => setLimit(page), [filters])
+  const { done, toasts, act, undo, unsave, offer, notify, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
   // the filters live in the address, so a reload or a shared link keeps them
   useEffect(() => {
     if (location.hash.startsWith('#find')) history.replaceState(history.state, '', addressOf(filters, saved))
@@ -259,11 +294,12 @@ export default function Roles() {
   useEffect(() => void (feed.data?.checked && localStorage.setItem('visit', feed.data.checked)), [feed.data])
   const on = useRef()
   on.current = {
-    expand: (job) => setOpen((all) => ({ ...all, [job.id]: !all[job.id] })),
+    expand: (job) => setOpen({ ...open, [job.id]: !open[job.id] }),
     tailor: (job) => !locked.current && setPanel(job),
     pass,
     save: (job) => act('save', job),
     restore: reopen,
+    unsave,
   }
   const statusOf = (job) => (job.id in done ? done[job.id] : job.status)
   const note = (job, text) => setNotes((all) => ({ ...all, [job.id]: text }))
@@ -273,15 +309,17 @@ export default function Roles() {
     act('pass', job)
   }
 
-  function filter({ query, city, remote, family, pay }) {
-    setSearch({ saved: null, filters: { ...defaults, sort, q: query ?? '', market: city ?? (remote && markets.includes('Remote') ? 'Remote' : null), family, pay } })
+  function filter({ query, city, remote, family, pay, tier, view, sort: order }) {
+    setSearch({ saved: null, filters: { ...defaults, sort: order ?? sort, tier: tier ?? null, view: view ?? 'open', q: query ?? '', market: city ?? (remote && markets.includes('Remote') ? 'Remote' : null), family, pay } })
   }
 
   // #find?market=…&family=…&q=… opens the list filtered, as Insights and Today link it
   useEffect(() => {
     const sync = () => {
       const next = asked()
-      if (next.size) setSearch(next)
+      if (!next.size) return
+      setFound(next)
+      setLimit(history.state?.rows ?? page)
     }
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
@@ -300,9 +338,6 @@ export default function Roles() {
         document.getElementById('role-search')?.focus()
       } else if (event.shiftKey) {
         return
-      } else if (key === 'u') {
-        event.preventDefault()
-        undo()
       } else if (key === 'j' || key === 'k') {
         // j and k move between row titles; Enter opens the focused role, x and s pass on or save it
         event.preventDefault()
@@ -356,7 +391,9 @@ export default function Roles() {
   const read = jobs.some((job) => job.judge)
   const researched = jobs.some((job) => job.research) || Boolean(feed.data?.leftOut)
   const leftOut = research ? (feed.data?.leftOut ?? []).filter((row) => says(row, query)) : []
-  const narrowed = Boolean(query.trim() || market || family || tier || fit || pay || research || newer)
+  // a choice no role in the feed answers is not offered
+  const held = useMemo(() => new Set(jobs.filter((job) => statusOf(job) !== 'Passed').flatMap((job) => [tierOf(job.sponsor), passes(job, { market: elsewhere }, markets) && elsewhere])), [jobs, markets, done])
+  const narrowed = Boolean(query.trim() || market || family || company || tier || fit || pay || research || newer)
   const picked = [market, tier, fit, pay, research].filter(Boolean).length
   const counts = useMemo(() => new Map(feed.data && profile ? searches?.map((search) => [search.id, countNew(feed.data, search, markets, statusOf)]) : []), [feed.data, profile, searches, markets, done])
   // opening a search is looking at it: its roles stay marked here, and later scans count from this one
@@ -372,7 +409,7 @@ export default function Roles() {
   }, [current?.id, counts])
   const now = { filters: pack(filters), seen: feed.data?.checked ?? null }
   const savable = feed.data && searches && !newer && ['open', 'lead'].includes(view) && (narrowed || view === 'lead')
-  const suggested = [query.trim(), market, family, view === 'lead' && views.lead[0], tier && `${tierChips[tier]} sponsor`, fit && `${fits[fit]} fit`, pay && `$${pay}K+`, research && 'Found by research']
+  const suggested = [query.trim(), market, family, company, view === 'lead' && views.lead[0], tier && `${tierChips[tier]} sponsor`, fit && `${fits[fit]} fit`, pay && `$${pay}K+`, research && 'Found by research']
     .filter(Boolean)
     .join(' · ')
     .slice(0, 60)
@@ -419,6 +456,7 @@ export default function Roles() {
               <a href="#settings/sources" className="tap font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink">
                 Job boards
               </a>
+              <Keys keys={keys} />
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -489,69 +527,71 @@ export default function Roles() {
         <button onClick={() => setShown(!shown)} aria-expanded={shown} className={`${choice(shown || picked > 0)} mt-3 sm:hidden`}>
           Filters{picked > 0 && ` (${picked})`}
         </button>
-        <div className={`mt-3 flex-col gap-3 border-t border-line pt-3 xl:flex-row xl:flex-wrap xl:items-center ${shown ? 'flex' : 'hidden sm:flex'}`}>
-          <Group label="Market">
-            <button aria-pressed={!market} onClick={() => set({ market: null })} className={choice(!market)}>
-              Any
-            </button>
-            {[...new Set([...markets, elsewhere, ...(market && profile ? [market] : [])])].map((name) => (
-              <button key={name} aria-pressed={market === name} onClick={() => set({ market: market === name ? null : name })} className={choice(market === name)}>
-                {name}
-              </button>
-            ))}
-          </Group>
-          {(sponsored || tier) && (
-            <Group label="H-1B sponsor" divided>
-              <button aria-pressed={!tier} onClick={() => set({ tier: null })} className={choice(!tier)}>
+        <div className={`mt-3 border-t border-line pt-3 ${shown ? '' : 'max-sm:hidden'}`}>
+          <div className="flex flex-col gap-3 xl:-ml-2 xl:flex-row xl:flex-wrap xl:items-center xl:gap-x-6 xl:overflow-x-clip xl:pl-2">
+            <Group label="Market">
+              <button aria-pressed={!market} onClick={() => set({ market: null })} className={choice(!market)}>
                 Any
               </button>
-              {Object.entries(tierChips).map(([name, label]) => (
-                <button key={name} aria-pressed={tier === name} onClick={() => set({ tier: tier === name ? null : name })} className={choice(tier === name)}>
-                  {label}
-                  <span className="text-[11px] tabular-nums opacity-70">{number(fold(byFit.filter((job) => tierOf(job.sponsor) === name)).length)}</span>
+              {[...new Set([...markets, ...(!feed.data || held.has(elsewhere) ? [elsewhere] : []), ...(market && profile ? [market] : [])])].map((name) => (
+                <button key={name} aria-pressed={market === name} onClick={() => set({ market: market === name ? null : name })} className={choice(market === name)}>
+                  {name}
                 </button>
               ))}
             </Group>
-          )}
-          {(read || fit) && (
-            <Group label="AI fit" divided>
-              <button aria-pressed={!fit} onClick={() => set({ fit: null })} className={choice(!fit)}>
-                Any
-              </button>
-              {Object.entries(fits).map(([name, label]) => (
-                <button key={name} aria-pressed={fit === name} onClick={() => set({ fit: fit === name ? null : name })} className={choice(fit === name)}>
-                  {label}
-                  <span className="text-[11px] tabular-nums opacity-70">{number(fold(byTier.filter((job) => fitOf(job) === name)).length)}</span>
+            {(sponsored || tier) && (
+              <Group label="H-1B sponsor" divided>
+                <button aria-pressed={!tier} onClick={() => set({ tier: null })} className={choice(!tier)}>
+                  Any
                 </button>
-              ))}
+                {Object.entries(tierChips).filter(([name]) => !feed.data || held.has(name) || tier === name).map(([name, label]) => (
+                  <button key={name} aria-pressed={tier === name} onClick={() => set({ tier: tier === name ? null : name })} className={choice(tier === name)}>
+                    {label}
+                    <Count of={fold(byFit.filter((job) => tierOf(job.sponsor) === name)).length} most={jobs.length} />
+                  </button>
+                ))}
+              </Group>
+            )}
+            {(read || fit) && (
+              <Group label="AI fit" divided>
+                <button aria-pressed={!fit} onClick={() => set({ fit: null })} className={choice(!fit)}>
+                  Any
+                </button>
+                {Object.entries(fits).map(([name, label]) => (
+                  <button key={name} aria-pressed={fit === name} onClick={() => set({ fit: fit === name ? null : name })} className={choice(fit === name)}>
+                    {label}
+                    <Count of={fold(byTier.filter((job) => fitOf(job) === name)).length} most={jobs.length} />
+                  </button>
+                ))}
+              </Group>
+            )}
+            <Group label="Least pay" divided>
+              <label className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] px-3 text-meta font-semibold text-ink/75 focus-within:outline-2 focus-within:outline-ink">
+                <span className="sr-only">Least pay, in thousands of dollars</span>
+                <span aria-hidden="true">$</span>
+                <input
+                  inputMode="numeric"
+                  maxLength={9}
+                  value={pay ?? ''}
+                  onChange={(event) => set({ pay: thousands(event.target.value) })}
+                  placeholder="0"
+                  className="w-10 bg-transparent py-1.5 text-meta text-ink tabular-nums outline-none pointer-coarse:min-h-11"
+                />
+                <span aria-hidden="true">K</span>
+              </label>
+              <Info label="least pay">Compared with the top of the range a posting gives. Roles that give no pay are left out.</Info>
             </Group>
-          )}
-          <Group label="Least pay" divided>
-            <label className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] px-3 text-meta font-semibold text-ink/75 focus-within:outline-2 focus-within:outline-ink">
-              <span className="sr-only">Least pay, in thousands of dollars</span>
-              <span aria-hidden="true">$</span>
-              <input
-                inputMode="numeric"
-                maxLength={4}
-                value={pay ?? ''}
-                onChange={(event) => set({ pay: Math.min(2000, event.target.value.replace(/\D/g, '')) || null })}
-                placeholder="0"
-                className="w-10 bg-transparent py-1.5 text-meta text-ink tabular-nums outline-none pointer-coarse:min-h-11"
-              />
-              <span aria-hidden="true">K</span>
-            </label>
-            <Info label="least pay">Compared with the top of the range a posting gives. Roles that give no pay are left out.</Info>
-          </Group>
-          {(researched || research) && (
-            <Group label="Source" divided>
-              <button aria-pressed={!research} onClick={() => set({ research: null })} className={choice(!research)}>
-                Any
-              </button>
-              <button aria-pressed={Boolean(research)} onClick={() => set({ research: research ? null : 1 })} className={choice(research)}>
-                Found by research
-              </button>
-            </Group>
-          )}
+            {(researched || research) && (
+              <Group label="Source" divided>
+                <button aria-pressed={!research} onClick={() => set({ research: null })} className={choice(!research)}>
+                  Any
+                </button>
+                <button aria-pressed={Boolean(research)} onClick={() => set({ research: research ? null : 1 })} className={choice(research)}>
+                  Found by research
+                </button>
+              </Group>
+            )}
+          </div>
         </div>
       </Tile>
 
@@ -563,6 +603,7 @@ export default function Roles() {
               {narrowed ? ' match' : ''}
               {newer && `, new since ${short(newer)}`}
               {added > 0 && ` · ${number(added)} new`}
+              {company && ` at ${company}`}
               {family ? ` in the ${family} family` : ''}
               {hidden > 0 && ` · ${number(hidden)} similar grouped`}
             </>
@@ -625,7 +666,7 @@ export default function Roles() {
               />
             ))}
           </ol>
-        ) : first.running ? (
+        ) : first.running && !narrowed && view === 'open' ? (
           <div role="status" className="mx-auto max-w-80 py-12 text-center">
             <img src={mascot} alt="" className="mx-auto mb-3 w-36" />
             <ScanProgress scan={first.scan} />

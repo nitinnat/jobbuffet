@@ -15,11 +15,18 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
   const [reason, setReason] = useState(null)
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
+  // a touch starts the countdown again: a finger can't hold it as a pointer does
+  const [touched, setTouched] = useState(0)
   const left = useRef(undoWindow)
+  const counted = useRef(0)
   const held = focused || hovered
   const asking = kind === 'pass' && saved && !toast.error
 
   useEffect(() => {
+    if (counted.current !== touched) {
+      counted.current = touched
+      left.current = undoWindow
+    }
     if (held) return
     const start = Date.now()
     const timer = setTimeout(() => onClose(toast.id), left.current)
@@ -27,7 +34,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
       clearTimeout(timer)
       left.current -= Date.now() - start
     }
-  }, [held])
+  }, [held, touched])
 
   // a click or a typed reason hands focus back to the page so the countdown resumes; a chip picked by keyboard keeps focus
   function note(text, release) {
@@ -41,8 +48,11 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
     <div
       onFocus={() => setFocused(true)}
       onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocused(false)}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onPointerDown={(event) => {
+        if (event.pointerType !== 'mouse') setTouched((count) => count + 1)
+      }}
       className={`pointer-events-auto relative max-w-full animate-rise overflow-hidden rounded-2xl bg-ink py-3 pr-3 pl-5 text-white shadow-[0_16px_40px_-12px_#000a] ${asking ? 'w-[460px]' : ''}`}
     >
       <div className="flex items-center gap-3">
@@ -105,6 +115,7 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
       )}
       {saved && (
         <i
+          key={touched}
           className="warm-gradient absolute inset-x-0 bottom-0 h-0.5 origin-left animate-countdown"
           style={{ animationDuration: undoWindow + 'ms', animationPlayState: held ? 'paused' : 'running' }}
         />
@@ -117,6 +128,8 @@ function Toast({ toast, undoWindow, onUndo, onClose, onReason }) {
 // at the top where it covers no panel action
 export default function Toasts({ toasts, ...handlers }) {
   const [host, setHost] = useState(null)
+  const latest = useRef()
+  latest.current = { toast: toasts.findLast((toast) => toast.saved), undo: handlers.onUndo }
   useEffect(() => {
     const find = () => setHost([...document.querySelectorAll('dialog[open]')].at(-1) ?? null)
     const watch = new MutationObserver(find)
@@ -126,8 +139,15 @@ export default function Toasts({ toasts, ...handlers }) {
   }, [])
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key.toLowerCase() !== 'r' || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
-      if (event.target.closest('input, textarea, select, [contenteditable], dialog')) return
+      const key = event.key.toLowerCase()
+      if (!['r', 'u'].includes(key) || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.defaultPrevented) return
+      if (event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (key === 'u') {
+        const { toast, undo } = latest.current
+        if (!toast) return
+        event.preventDefault()
+        return undo(toast)
+      }
       const chip = [...document.querySelectorAll('[data-reasons]')].at(-1)?.querySelector('button')
       if (!chip) return
       event.preventDefault()

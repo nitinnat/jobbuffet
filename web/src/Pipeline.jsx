@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, reasonOf, useResource, useSponsored } from './api'
 import { verbs } from './actions'
+import { undoWindow } from './actions'
 import { AddRole, addRole, useCapture } from './Capture'
 import Confirm from './Confirm'
 import LeadDrawer, { Due } from './LeadDrawer'
@@ -658,7 +659,7 @@ export default function Pipeline() {
           }
         />
       )}
-      {!modal && notice && <Toasts toasts={[notice]} undoWindow={6000} onUndo={(toast) => run(toast.undo, 'Undone')} onClose={() => setNotice(null)} />}
+      {!modal && notice && <Toasts toasts={[notice]} undoWindow={undoWindow} onUndo={(toast) => run(toast.undo, 'Undone')} onClose={() => setNotice(null)} />}
     </>
   )
 }

@@ -109,9 +109,9 @@ class Factor(unittest.TestCase):
 
     def test_h1b_lca_history_is_the_factor(self):
         points = score.config['sponsor']
-        self.assertEqual(self.sponsor(h1b=240), (points['unknown'] + points['lca']['points'], '240 H-1B LCAs in DOL FY2026'))
+        self.assertEqual(self.sponsor(h1b=240), (points['unknown'] + points['lca']['points'], '240 H-1B filings in FY2026'))
         self.assertEqual(self.sponsor(h1b=3)[0], points['unknown'])
-        self.assertEqual(self.sponsor(perm=40), (points['unknown'] + points['lca']['none'], 'No H-1B LCAs in DOL FY2026'))
+        self.assertEqual(self.sponsor(perm=40), (points['unknown'] + points['lca']['none'], 'No H-1B filings in FY2026'))
 
     def test_perm_is_shown_never_scored(self):
         self.assertEqual(self.sponsor(h1b=240, perm=0), self.sponsor(h1b=240, perm=900))

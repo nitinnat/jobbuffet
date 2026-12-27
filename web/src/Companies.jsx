@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
+import { undoWindow } from './actions'
+import { useKept } from './place'
+import { useDraft } from './useUnsaved'
 import { get, post, useProfile, useResource, useSponsored } from './api'
 import Known from './Known'
 import { Notice, input } from './Modal'
@@ -265,18 +268,29 @@ function Section({ title, aside, className = '', children }) {
 function Disclosures({ dol }) {
   if (!dol)
     return (
-      <Section title="DOL disclosures">
-        <p className="text-[12.5px] text-muted">No H-1B LCA or PERM filings for tech roles under this name in the latest DOL data.</p>
+      <Section title="Government filings">
+        <p className="text-muted">None for tech roles under this name</p>
       </Section>
     )
   const rate = (share) => (share === null ? '–' : `${Math.round(share * 100)}%`)
   const stats = [
-    ['H-1B LCAs', count(dol.h1b)],
-    ['PERM', count(dol.perm)],
-    ['H-1B certified', rate(dol.h1bCertified)],
+    ['H-1B filings', count(dol.h1b)],
+    ['Approved', rate(dol.h1bCertified)],
+    ['Green card filings', count(dol.perm)],
   ]
   return (
-    <Section title="DOL disclosures" aside={dol.year}>
+    <Section
+      title={
+        <>
+          Government filings
+          <Info label="these filings">
+            H-1B filings are Labor Condition Applications (LCAs), which an employer makes before each petition. Green card filings are PERM applications
+            {dol.perm > 0 && `, ${rate(dol.permCertified)} of them certified`}; they don’t change the match score. Both are for tech roles, from the U.S. Department of Labor.
+          </Info>
+        </>
+      }
+      aside={dol.year}
+    >
       <dl className="grid grid-cols-3 gap-2">
         {stats.map(([label, value]) => (
           <div key={label} className="flex flex-col-reverse rounded-xl bg-page px-3 py-2.5">
@@ -298,12 +312,6 @@ function Disclosures({ dol }) {
       )}
       <p className="mt-3 text-[12.5px] text-muted">
         Filed as {dol.entities.join(' · ')}
-        {dol.perm > 0 && (
-          <>
-            <br />
-            PERM certified {rate(dol.permCertified)}. PERM is shown for context and does not change the score.
-          </>
-        )}
       </p>
     </Section>
   )
@@ -451,7 +459,7 @@ const tabOf = () => {
 // a company in full at #companies/<key>: overview, its open roles, who you know there, and the background check (Vet's
 // dossier)
 function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
-  const [note, setNote] = useState(company.note)
+  const note = useDraft(`company:${company.key}`, company.note)
   const [all, setAll] = useState(false)
   const [expanded, setExpanded] = useState(null)
   const [tab, setTab] = useState(tabOf)
@@ -493,9 +501,6 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
 
   return (
     <div className="flex animate-rise flex-col gap-3">
-      <a href="#companies" className={`w-fit text-meta ${link}`}>
-        All companies
-      </a>
       <Tile tone="decide" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start gap-3">
           <Initial name={company.name} size={44} radius={12} />
@@ -560,7 +565,9 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                   </>
                 ) : approvals ? (
                   <>
-                    <p className="font-medium">{count(approvals.total)} approved H-1B petitions in {approvals.period}</p>
+                    <p className="font-medium">{count(approvals.total)} approved H-1B petitions in {approvals.period}
+                      <Info label="these petitions">From U.S. immigration (USCIS). The Department of Labor data has no filings under these names, which is a gap in the data. How many were for AI roles isn’t known.</Info>
+                    </p>
                     <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-meta">
                       {Object.entries(approvals.entities).map(([entity, total]) => (
                         <div key={entity} className="contents">
@@ -569,12 +576,13 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                         </div>
                       ))}
                     </dl>
-                    <p className="mt-3 text-meta text-muted">The LCA filing data has no rows for these entities: that is a gap in the data, not a sign they do not file. There is no AI-role count.</p>
                   </>
                 ) : (
                   <>
-                    <p className="font-medium">{company.policy ?? 'No filing data'}</p>
-                    {!company.policy && <p className="mt-1 text-meta text-muted">This employer is not in the filings on record. That is a gap in the data, not a sign that they do not sponsor.</p>}
+                    <p className="font-medium">
+                      {company.policy ?? 'No filing data'}
+                      {!company.policy && <Info label="no filing data">A gap in the data, not a sign that they don’t sponsor.</Info>}
+                    </p>
                   </>
                 )}
               </Section>
@@ -606,27 +614,34 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
               <form
                 onSubmit={(event) => {
                   event.preventDefault()
-                  onSave(company, { note })
+                  onSave(company, { note: note.value.trim() }).then((saved) => saved && note.discard())
                 }}
               >
                 <textarea
                   aria-label={`Notes on ${company.name}`}
                   rows={4}
                   maxLength={4000}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
+                  value={note.value}
+                  onChange={(event) => note.set(event.target.value)}
                   placeholder="A contact’s advice, a stated policy, when to reapply…"
                   className={`${input} resize-y leading-[1.5]`}
                 />
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-meta text-muted">{note !== company.note && 'Unsaved changes'}</span>
-                  <Button type="submit" variant="quiet" disabled={note === company.note}>
+                  <span role="status" className="text-meta text-muted">
+                    {note.restored ? 'Unsaved draft restored' : note.dirty && 'Unsaved, kept in this browser'}
+                  </span>
+                  {note.dirty && (
+                    <button type="button" onClick={note.discard} className="ml-auto text-meta font-medium text-muted hover:text-ink">
+                      Discard
+                    </button>
+                  )}
+                  <Button type="submit" variant="quiet" disabled={!note.dirty}>
                     Save notes
                   </Button>
                 </div>
               </form>
             </Section>
-            <Section title="Links" className="lg:col-span-2">
+            {links.length > 0 && <Section title="Links" className="lg:col-span-2">
               <div className="flex flex-wrap gap-2">
                 {links.map(([url, label]) => (
                   <Button key={label} as="a" variant="quiet" href={url} target="_blank" rel="noopener">
@@ -634,11 +649,8 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
                     <Arrow />
                   </Button>
                 ))}
-                <Button id="company-add" variant="quiet" onClick={() => onAdd(company)}>
-                  Add a role manually
-                </Button>
               </div>
-            </Section>
+            </Section>}
           </div>
         </>
       )}
@@ -683,8 +695,8 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
           ) : (
             <p className="text-muted">{company.careersUrl ? 'Their careers site is not scanned, so roles here are added by hand.' : 'No matching roles in the feed right now.'}</p>
           )}
-          <Button variant="quiet" onClick={() => onAdd(company)} className="mt-3">
-            Add a role manually
+          <Button id="company-add" variant="quiet" onClick={() => onAdd(company)} className="mt-3">
+            Add a role
           </Button>
         </Section>
       )}
@@ -759,14 +771,14 @@ function Skeleton() {
 export default function Companies() {
   const [state, setState] = useState({ loading: true })
   const [open, setOpen] = useState(opened)
-  const [query, setQuery] = useState('')
-  const [view, setView] = useState('targets')
-  const [tier, setTier] = useState(null)
-  const [on, setOn] = useState({})
+  const [query, setQuery] = useKept('company.query', '')
+  const [view, setView] = useKept('company.view', 'targets')
+  const [tier, setTier] = useKept('company.tier', null)
+  const [on, setOn] = useKept('company.flags', {})
   const sponsored = useSponsored()
   const [, home] = useRegions()
   const filters = { ...flags, ...(sponsored && home && { home: [`Sponsors in ${home.name}`, (company) => company.regions?.[home.region] > 0] }) }
-  const [sort, setSort] = useState('score')
+  const [sort, setSort] = useKept('company.sort', 'score')
   const [adding, setAdding] = useState(null)
   const [notice, setNotice] = useState(null)
   const [filtering, setFiltering] = useState(false)
@@ -878,7 +890,7 @@ export default function Companies() {
                   label="View"
                   value={view}
                   onChange={setView}
-                  className="flex-1 sm:flex-none"
+                  className="max-sm:basis-full"
                   options={[
                     { value: 'targets', label: `Shortlist ${count(targets.length)}` },
                     { value: 'all', label: `All ${count(rows.length)}` },
@@ -986,7 +998,7 @@ export default function Companies() {
           onSubmit={(fields) => run(() => addRole(fields)).then((saved) => saved && setAdding(null))}
         />
       )}
-      {!current && !adding && notice && <Toasts toasts={[notice]} kits={{}} undoWindow={6000} onClose={() => setNotice(null)} />}
+      {!current && !adding && notice && <Toasts toasts={[notice]} undoWindow={undoWindow} onClose={() => setNotice(null)} />}
     </>
   )
 }

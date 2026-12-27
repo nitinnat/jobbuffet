@@ -31,8 +31,8 @@ export default function Tiles({ today }) {
       {visa && (
         <Tile className="flex flex-col lg:col-span-8">
           <div className="flex items-baseline justify-between gap-3">
-            <Label as="h2">H-1B LCAs at today’s companies</Label>
-            {year && <span className="text-meta text-muted">DOL {year}, log scale</span>}
+            <Label as="h2">H-1B filings at today’s companies</Label>
+            {year && <span className="text-meta text-muted">{year}, log scale</span>}
           </div>
           {today.loading ? (
             <div aria-busy="true" aria-label="Loading sponsor filings" className="skeleton mt-3 h-40" />
@@ -53,7 +53,7 @@ export default function Tiles({ today }) {
                       <span className="text-right text-muted tabular-nums">{number(job.dol.h1b)}</span>
                     </>
                   ) : (
-                    <span className="col-span-2 text-muted">No H-1B LCAs in the DOL data</span>
+                    <span className="col-span-2 text-muted">No H-1B filings</span>
                   )}
                 </li>
               ))}

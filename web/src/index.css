@@ -35,7 +35,7 @@
   --animate-deal: deal 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-rise: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-shimmer: shimmer 1.4s linear infinite;
-  --animate-countdown: countdown 5s linear forwards;
+  --animate-countdown: countdown 10s linear forwards;
 }
 
 @theme static {

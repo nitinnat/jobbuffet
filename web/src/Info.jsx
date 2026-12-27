@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 
 // a small "i" for what a number or setting means when its name can't carry it; opens on hover, click or tap, in the top
 // layer so a card or window never clips it. Prefer a clearer label: this is for what would otherwise mislead
-export default function Info({ label, children }) {
+export default function Info({ label, trigger, children }) {
   const id = useId()
   const button = useRef(null)
   const tip = useRef(null)
@@ -24,11 +24,11 @@ export default function Info({ label, children }) {
   }
   return (
     <span className="inline-flex align-middle" onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
-      <button ref={button} type="button" onClick={show} aria-label={`About ${label}`} aria-describedby={id} className="tap ml-1.5 flex size-4 items-center justify-center rounded-full opacity-60 hover:opacity-100">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <button ref={button} type="button" onClick={show} aria-label={trigger ? label : `About ${label}`} aria-describedby={id} className={trigger ? 'tap font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink' : 'tap ml-1.5 flex size-4 items-center justify-center rounded-full opacity-60 hover:opacity-100'}>
+        {trigger ?? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9.5" />
           <path d="M12 11v5.5M12 7.5v.01" />
-        </svg>
+        </svg>}
       </button>
       <span
         ref={tip}

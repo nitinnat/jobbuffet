@@ -5,6 +5,7 @@ import { reloadSearches, useMarkets, useProfile, useResource, useSearches, useSe
 import Connections from './Connections'
 import { ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import Info from './Info'
+import Menu from './Menu'
 import { input } from './Modal'
 import Score from './Score'
 import { addressOf, arrange, closed, countNew, defaults, elsewhere, find, fitOf, fold, newSince, pack, passes, same, says, tierOf, unpack, views as found } from './search'
@@ -15,7 +16,7 @@ import { short } from './stages'
 import Tailor from './Tailor'
 import { number, plural } from './terms'
 import Toasts from './Toast'
-import { Arrow, Failure, Initial, JevPill, Researched } from './ui'
+import { Failure, Initial, JevPill } from './ui'
 import { button, Segmented, Tile } from './ui/bento'
 import { useCommands, verdictOf } from './voice/commands'
 
@@ -58,7 +59,7 @@ const asked = () => {
 const marked = new Map()
 const quiet = 'flex-none font-semibold text-ink underline decoration-pill underline-offset-2 hover:decoration-ink pointer-coarse:min-h-11'
 const columns = (sponsored) =>
-  sponsored ? 'md:grid-cols-[28px_minmax(0,1fr)_140px_48px_44px_212px] xl:grid-cols-[28px_minmax(0,1fr)_196px_48px_44px_212px]' : 'md:grid-cols-[28px_minmax(0,1fr)_48px_44px_212px]'
+  sponsored ? 'md:grid-cols-[28px_minmax(0,1fr)_140px_48px_44px_148px] xl:grid-cols-[28px_minmax(0,1fr)_196px_48px_44px_148px]' : 'md:grid-cols-[28px_minmax(0,1fr)_48px_44px_148px]'
 const sponsorOf = (job, count) => <Sponsor sponsor={job.sponsor} dol={job.dol} company={job.company} count={count} />
 
 function Read({ read }) {
@@ -121,7 +122,6 @@ const Row = memo(function Row({ job, status, reason, member, expanded, fresh, on
           {job.closed && !status && <span className="flex-none rounded-full bg-page px-1.5 py-px text-[10px] font-bold tracking-wide text-muted uppercase">Closed</span>}
           {job.judge && <Read read={job.judge} />}
           {!job.judge && job.screen && <JevPill screen={job.screen} />}
-          {job.research && <Researched className="hidden md:inline" />}
           <Connections job={job} />
           {job.similar > 0 && (
             <button onClick={() => on.current.expand(job)} aria-expanded={expanded} className="tap flex-none text-[12px] font-medium whitespace-nowrap text-ink/70 underline decoration-pill underline-offset-2 hover:decoration-ink">
@@ -142,7 +142,6 @@ const Row = memo(function Row({ job, status, reason, member, expanded, fresh, on
           <span className="flex flex-none items-center gap-1.5 md:hidden">
             {sponsored && <>· {sponsorOf(job, true)}</>} · {age(posted)}
           </span>
-          {job.research && <Researched className="md:hidden" />}
         </p>
       </div>
       {sponsored && <span className="relative hidden text-[12px] text-muted md:block">{sponsorOf(job, 'hidden xl:inline')}</span>}
@@ -169,12 +168,13 @@ const Row = memo(function Row({ job, status, reason, member, expanded, fresh, on
             </button>
           </>
         )}
-        <button onClick={() => on.current.tailor(job)} aria-label={`Tailor résumé for ${job.company}, ${job.title}`} className={`${action} bg-page hover:bg-pill`}>
-          Tailor
-        </button>
-        <a href={job.url} target="_blank" rel="noopener" aria-label={`Open the ${job.company} posting`} className="flex size-7 flex-none items-center justify-center rounded-full text-muted transition-colors hover:bg-page hover:text-ink pointer-coarse:size-11">
-          <Arrow />
-        </a>
+        <Menu
+          label={`Options for ${job.company}, ${job.title}`}
+          items={[
+            { text: 'Tailor résumé', onSelect: () => on.current.tailor(job) },
+            { text: 'Open posting', href: job.url, external: true },
+          ]}
+        />
       </div>
     </li>
   )
@@ -555,7 +555,7 @@ export default function Roles() {
         </div>
       </Tile>
 
-      <div className={narrowed || hidden > 0 || savable || picking ? 'mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-[12px] text-muted' : 'sr-only'}>
+      <div className={narrowed || hidden > 0 || savable || picking ? 'mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted' : 'sr-only'}>
         <p role="status">
           {feed.data && (
             <>
@@ -578,20 +578,21 @@ export default function Roles() {
             Update “{picking.name}”
           </button>
         )}
-        {savable && !current && (
+        {savable && !current && !picking && (
           <button onClick={() => setNaming('new')} className={quiet}>
-            {picking ? 'Save as new' : 'Save search'}
+            Save search
           </button>
         )}
         {picking && (
-          <>
-            <button onClick={() => setNaming('rename')} className={quiet}>
-              Rename
-            </button>
-            <button onClick={remove} className={quiet}>
-              Delete
-            </button>
-          </>
+          <Menu
+            label={`Options for ${picking.name}`}
+            className="text-muted hover:bg-pill hover:text-ink"
+            items={[
+              savable && !current && { text: 'Save as new', onSelect: () => setNaming('new') },
+              { text: 'Rename', onSelect: () => setNaming('rename') },
+              { text: 'Delete', danger: true, onSelect: remove },
+            ]}
+          />
         )}
       </div>
 
@@ -603,7 +604,6 @@ export default function Roles() {
             {sponsored && <span>H-1B sponsor</span>}
             <span className="text-right">Posted</span>
             <span className="text-right">Match</span>
-            <span className="text-right">Actions</span>
           </div>
         )}
         {feed.loading ? (

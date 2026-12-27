@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { addressOf, arrange, countNew, defaults, find, newSince, pack, same, unpack } from './search.js'
+import { amountOf } from './amount.js'
+import { addressOf, arrange, count as rowsOf, countNew, defaults, find, newSince, pack, same, unpack } from './search.js'
 
 const day = (n) => `2026-12-${String(n).padStart(2, '0')}T09:00:00+00:00`
 const markets = ['Remote', 'Austin']
@@ -81,6 +82,10 @@ test('filters survive the address and are the same in any order', () => {
   for (const pay of ['-5', 'x', '0']) assert.equal(unpack(new URLSearchParams({ pay })).pay, null)
 })
 
+test('money is read as it is typed', () => {
+  for (const [text, amount] of [['200k', 200000], ['$200,000', 200000], ['1.2m', 1200000], ['187.5K', 187500], ['200', 200], ['', null], ['k', null], ['.', null]]) assert.equal(amountOf(text), amount, text)
+})
+
 const feeds = process.env.FEEDS && JSON.parse(readFileSync(process.env.FEEDS))
 test('the count agrees with the list over the demo and fixture feeds', { skip: !feeds && 'FEEDS names the output of tests/feeds.py' }, () => {
   let some = 0
@@ -107,4 +112,16 @@ test('the count agrees with the list over the demo and fixture feeds', { skip: !
   }
   assert.ok(some)
   assert.deepEqual(feeds.demo.searches.map((search) => countNew(feeds.demo.feed, search, feeds.demo.markets) > 0), [true, true])
+})
+
+test('every number in Market is the length of the list it opens', { skip: !feeds && 'FEEDS names the output of tests/feeds.py' }, () => {
+  for (const [name, { feed, insights, markets }] of Object.entries(feeds)) {
+    const count = (filters) => rowsOf(feed.jobs, filters, markets)
+    assert.equal(insights.roles, count({}), name)
+    for (const market of insights.markets) {
+      assert.equal(market.roles, count({ market: market.name }), `${name} ${market.name}`)
+      for (const row of market.top) assert.equal(row.roles, count({ market: market.name, company: row.name }), `${name} ${market.name} ${row.name}`)
+    }
+    for (const family of insights.families.filter((row) => row.name !== 'Other')) assert.equal(family.roles, count({ family: family.name }), `${name} ${family.name}`)
+  }
 })

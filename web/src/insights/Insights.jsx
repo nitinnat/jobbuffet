@@ -1,5 +1,7 @@
-import { useResource, useSponsored } from '../api'
+import { useMarkets, useResource, useSponsored } from '../api'
 import Info from '../Info'
+import { count as countIn } from '../search'
+import { number, plural } from '../terms'
 import { Arrow, Failure } from '../ui'
 import Calculators from './Calculators'
 import Community from './Community'
@@ -15,6 +17,7 @@ const sections = [
   ['calculators', 'Calculators'],
   ['skills', 'Skills'],
 ]
+const last = [['sources', 'Sources']]
 const percent = (rate) => `${+(rate * 100).toFixed(3)}%`
 const top = (brackets) => (brackets.length ? `${percent(brackets[0][1])}–${percent(brackets.at(-1)[1])}` : 'None on wages')
 
@@ -68,14 +71,14 @@ function Sources({ reference }) {
   )
 }
 
-function Numbers({ data }) {
+function Numbers({ data, count }) {
   const sponsored = useSponsored()
   const pick = data.recommendation
   const tiles = [
-    ['decide', 'Eligible roles', data.roles.toLocaleString('en-US'), '#roles', 'See them'],
+    ['decide', 'Open roles', number(count({})), rolesIn({}), 'See them'],
     ['neutral', 'Postings scanned', data.scanned.toLocaleString('en-US')],
     ['neutral', 'Markets compared', data.markets.length],
-    pick && ['progress', `Most strong matches${sponsored ? ' at sponsors' : ''}`, pick.depth.count, rolesIn({ market: pick.depth.name }), `See ${pick.depth.name}`],
+    pick && ['progress', `Most strong matches${sponsored ? ' at sponsors' : ''}`, pick.depth.count, rolesIn({ market: pick.depth.name }), `See all ${plural(count({ market: pick.depth.name }), 'role')} in ${pick.depth.name}`],
   ].filter(Boolean)
   return (
     <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -85,8 +88,7 @@ function Numbers({ data }) {
             {name}
             {tone === 'decide' && (
               <Info label={name}>
-                Open roles the ranking can pick from: not saved, applied to or passed, not a manager role{sponsored && ', not at an employer on record as not sponsoring'}, posted in
-                the last 90 days, with duplicates grouped.
+                Every role in Find you haven’t passed on, with similar ones grouped.
               </Info>
             )}
           </Label>
@@ -119,8 +121,10 @@ function Skeleton() {
 
 export default function Insights() {
   const insights = useResource('/insights')
+  const feed = useResource('/feed')
+  const markets = useMarkets()
+  const count = (filters) => countIn(feed.data.jobs, filters, markets)
   const notes = useResource('/community').data?.notes ?? []
-  const sponsored = useSponsored()
   const data = insights.data
   const checked = data?.checked && new Date(data.checked).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -132,9 +136,9 @@ export default function Insights() {
           {checked && <p className="mt-0.5 text-muted">Updated {checked}</p>}
         </div>
       </div>
-      <nav aria-label="Market sections" className="sticky top-0 z-10 -mx-4 bg-page px-4 py-2 sm:-mx-10 sm:px-10">
-        <div className="flex w-full gap-1 overflow-x-auto rounded-[12px] bg-neutral p-1 ring-1 ring-tile-line ring-inset sm:w-max">
-          {[...sections, ...(notes.length ? [['community', 'Community']] : [])].map(([id, name]) => (
+      <nav aria-label="Market sections" className="top-0 z-10 -mx-4 bg-page px-4 py-2 sm:sticky sm:-mx-10 sm:px-10">
+        <div className="flex w-full flex-wrap gap-1 rounded-[12px] bg-neutral p-1 ring-1 ring-tile-line ring-inset sm:w-max sm:flex-nowrap">
+          {[...sections, ...(notes.length ? [['community', 'Community']] : []), ...last].map(([id, name]) => (
             <button
               key={id}
               type="button"
@@ -146,25 +150,25 @@ export default function Insights() {
           ))}
         </div>
       </nav>
-      {insights.loading ? (
+      {insights.loading || feed.loading || !markets.length ? (
         <div className="pt-6">
           <Skeleton />
         </div>
-      ) : insights.error ? (
+      ) : insights.error || feed.error ? (
         <Tile className="mt-6">
-          <Failure what="the market" retry={insights.retry} />
+          <Failure what="the market" retry={() => [insights, feed].forEach((one) => one.error && one.retry())} />
         </Tile>
       ) : (
         <div className="animate-rise">
-          <Numbers data={data} />
+          <Numbers data={data} count={count} />
           <Heading
             id="locations"
             title="Locations"
-            note={`A role listed in several of your markets counts in each${data.multiMarket ? ` (${data.multiMarket.toLocaleString('en-US')} are)` : ''}, so the rows add up to more than ${data.roles.toLocaleString('en-US')}.`}
+            note={`A role listed in several of your markets counts in each${data.multiMarket ? ` (${data.multiMarket.toLocaleString('en-US')} are)` : ''}, so the rows add up to more than ${number(count({}))}.`}
           />
-          <Locations data={data} />
+          <Locations data={data} count={count} />
           <Heading id="pay" title="Pay" note="Only postings in your role families that list a base range, from the best-ranked market each one lists." />
-          <Pay data={data} />
+          <Pay data={data} count={count} />
           <Heading id="calculators" title="Calculators" note="Estimates, from the tax and price figures under Sources." />
           <Calculators data={data} />
           <Heading id="skills" title="Skills market" />

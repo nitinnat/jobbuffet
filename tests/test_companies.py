@@ -153,7 +153,7 @@ class Build(unittest.TestCase):
         with mock.patch('socket.socket.connect', side_effect=AssertionError('network')):
             self.assertEqual(build()['Hooli']['careersUrl'], CAREERS[0]['url'])
             self.assertEqual(build(saved=dict(hooli=dict(contacts=[CONTACT])))['Hooli']['referral']['count'], 1)
-            self.assertEqual(len(referrals.drafts(CONTACT, dict(title='Agent Engineer', url='https://example.com/1'), 'Hooli', RESUME)['drafts']), 2)
+            self.assertEqual(len(referrals.drafts(CONTACT, dict(title='Agent Engineer', url='https://example.com/1'), 'Hooli', RESUME)['drafts']), 1)
 
 
 class Routes(unittest.TestCase):
@@ -264,7 +264,7 @@ class Routes(unittest.TestCase):
     def test_drafts_name_the_role_and_quote_only_the_resume(self):
         contact = self.contact()[1]['contacts'][0]['id']
         status, found = self.request(f'/companies/initech/drafts?contact={contact}&role=i1')
-        self.assertEqual((status, found['suggested'], [draft['kind'] for draft in found['drafts']]), (200, 'colleague', ['colleague', 'followup']))
+        self.assertEqual((status, found['suggested'], [draft['kind'] for draft in found['drafts']]), (200, 'colleague', ['colleague']))
         self.assertEqual(found['blurb'], 'Senior Agent Engineer\nBuilds agent platforms on Python and Kubernetes.')
         for draft in found['drafts']:
             self.assertTrue(draft['gate']['passed'], draft)
@@ -294,14 +294,17 @@ Riley""")
     def test_drafts_follow_the_relationship(self):
         role = dict(title='Agent Engineer', url='https://example.com/jobs/i1')
         for fields, kinds, suggested, lines in [
-                (dict(), ['colleague', 'followup'], 'colleague', ['We worked together at Globex. Would you refer me for it?']),
-                (dict(via=''), ['colleague', 'followup'], 'colleague', ["We've worked together, so I wanted to ask you. Would you refer me for it?"]),
-                (dict(relationship='alumni', via='Springfield Tech'), ['weak', 'followup'], 'weak',
+                (dict(), ['colleague'], 'colleague', ['We worked together at Globex. Would you refer me for it?']),
+                (dict(via=''), ['colleague'], 'colleague', ["We've worked together, so I wanted to ask you. Would you refer me for it?"]),
+                (dict(relationship='alumni', via='Springfield Tech'), ['weak'], 'weak',
                  ["We both went to Springfield Tech. I'm applying", "We haven't worked together"]),
-                (dict(relationship='second', via='Sam Okafor'), ['weak', 'followup'], 'weak', ["We are both connected to Sam Okafor. I'm applying"]),
-                (dict(relationship='second', via=''), ['weak', 'followup'], 'weak', ["Hi Dana,\n\nI'm applying"]),
-                (dict(relationship='recruiter', via='Met at a meetup'), ['recruiter', 'followup'], 'recruiter',
+                (dict(relationship='second', via='Sam Okafor'), ['weak'], 'weak', ["We are both connected to Sam Okafor. I'm applying"]),
+                (dict(relationship='second', via=''), ['weak'], 'weak', ["Hi Dana,\n\nI'm applying"]),
+                (dict(relationship='recruiter', via='Met at a meetup'), ['recruiter'], 'recruiter',
                  ['Are you recruiting for it? If not, could you tell me who is?\n\nTwo lines on me:\n']),
+                (dict(relationship='none', via=''), ['weak'], 'weak', ['Would you be open to referring me? Here is what I do:', "If you'd rather not, I understand."]),
+                (dict(relationship='none', via='', kind='recruiter'), ['recruiter'], 'recruiter', ['Are you recruiting for it?']),
+                (dict(status='asked'), ['colleague', 'followup'], 'followup', []),
                 (dict(status='no_reply'), ['colleague', 'followup'], 'followup', [])]:
             found = referrals.drafts(CONTACT | fields, role, 'Initech', RESUME)
             texts = {draft['kind']: draft['text'] for draft in found['drafts']}
@@ -310,15 +313,17 @@ Riley""")
                 self.assertIn(line, texts[kinds[0]])
             for text in texts.values():
                 self.assertEqual(referrals.gate(text), dict(passed=True, violations=[]), text)
+                if fields.get('relationship') == 'none':
+                    self.assertNotIn('worked', text)
                 if fields.get('relationship'):
                     for wrong in ('worked together at', 'Met at a meetup', 'so you know how I work', "ask someone else", 'this week'):
                         self.assertNotIn(wrong, text.replace("haven't worked together", ''))
-        recruiter = referrals.drafts(CONTACT | dict(relationship='recruiter'), role, 'Initech', RESUME)['drafts']
+        recruiter = referrals.drafts(CONTACT | dict(relationship='recruiter', status='asked'), role, 'Initech', RESUME)['drafts']
         self.assertNotIn('refer', recruiter[0]['text'] + recruiter[1]['text'])
 
     def test_follow_up_names_the_last_contact(self):
         role = dict(title='Agent Engineer', url='https://example.com/jobs/i1')
-        text = lambda **fields: referrals.drafts(CONTACT | fields, role, 'Initech', RESUME)['drafts'][1]['text']
+        text = lambda **fields: referrals.drafts(CONTACT | dict(status='asked') | fields, role, 'Initech', RESUME)['drafts'][1]['text']
         self.assertIn('Following up on my note from Nov 20 about the Agent Engineer role at Initech:\nhttps://example.com/jobs/i1\n',
                       text(contactedOn='2026-11-20'))
         self.assertIn('Following up on my earlier note about', text())

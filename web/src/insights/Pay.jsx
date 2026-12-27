@@ -2,6 +2,7 @@ import { useSponsored } from '../api'
 import Info from '../Info'
 import { Axis, PayLegend, Range, domain, label, rolesIn, short } from './shared'
 import { Label, Tile } from '../ui/bento'
+import { number } from '../terms'
 
 function Floor({ row }) {
   const parts = [
@@ -90,7 +91,7 @@ function FloorCard({ pay }) {
   )
 }
 
-function Families({ families, strong }) {
+function Families({ families, strong, count }) {
   const sponsored = useSponsored()
   const columns = `grid-cols-[minmax(0,1fr)_3rem_3.5rem_4.5rem] ${
     sponsored ? 'sm:grid-cols-[minmax(0,1.3fr)_4rem_5rem_5rem_5.5rem_7rem]' : 'sm:grid-cols-[minmax(0,1.3fr)_4rem_5rem_5rem_7rem]'
@@ -99,7 +100,7 @@ function Families({ families, strong }) {
     <Tile className="lg:col-span-12">
       <Label as="h3">
         What to apply to
-        <Info label="strong matches">A strong match scores {strong} or more.</Info>
+        <Info label="strong matches">A strong match scores {strong} or more. A role in two families counts in both.</Info>
       </Label>
       <div role="table" aria-label="Role families" className="mt-3 text-[13px]">
         <div role="row" className={`grid gap-3 border-b border-line pb-2 text-[11.5px] ${columns} ${label}`}>
@@ -121,7 +122,7 @@ function Families({ families, strong }) {
                 </a>
               )}
             </span>
-            <span role="cell" className="text-right">{row.roles}</span>
+            <span role="cell" className="text-right">{number(row.name === 'Other' ? row.roles : count({ family: row.name }))}</span>
             <span role="cell" className="text-right font-semibold">
               {row.strong}
             </span>
@@ -135,7 +136,7 @@ function Families({ families, strong }) {
   )
 }
 
-export default function Pay({ data }) {
+export default function Pay({ data, count }) {
   const pay = data.pay
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
@@ -148,7 +149,7 @@ export default function Pay({ data }) {
       <div className="lg:col-span-12">
         <Ranges title="Posted base, top ten companies" rows={pay.companies} pay={pay} />
       </div>
-      <Families families={data.families} strong={data.strong} />
+      <Families families={data.families} strong={data.strong} count={count} />
     </div>
   )
 }

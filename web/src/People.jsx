@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
 import { get, importNetwork, post, useResource } from './api'
-import { connections } from './Known'
 import Menu from './Menu'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { Avatar, Drafts, statuses } from './Referrals'
@@ -10,14 +9,24 @@ import { short } from './stages'
 import { Arrow, Card, Failure, heading, link } from './ui'
 
 const pill = 'inline-flex items-center gap-1.5 rounded-full bg-page px-2 py-0.5 text-[11px] font-medium whitespace-nowrap'
-const remembered = 'people-role'
+// the role last opened in the app, in any tab
+const onScreen = () => JSON.parse(localStorage.getItem('role-on-screen') ?? 'null')
+// the employer a headline names after "at" or "@"
+const employer = (headline) => headline?.match(/(?:\bat\s+|@\s*)([^|·•,;()]+?)\s*(?:[|·•,;()]|$)/)?.[1]
+const bare = (text) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
+const elsewhere = (headline, company) => {
+  const named = employer(headline)
+  return named && company && !bare(named).startsWith(bare(company)) && !bare(company).startsWith(bare(named)) ? named : null
+}
 const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 const plural = (count, word) => `${count} ${word === 'person' && count !== 1 ? 'people' : word + (count === 1 ? '' : 's')}`
 const ties = {
   messaged: ['Messaged before', 'bg-lime/25 text-[#1f4a63] ring-1 ring-lime/70 ring-inset'],
   connected: ['1st degree', 'bg-ink text-white'],
   colleague: ['Former colleague', 'bg-sky-50 text-sky-900 ring-1 ring-sky-200 ring-inset'],
+  employer: ['Same past employer', 'bg-sky-50 text-sky-900 ring-1 ring-sky-200 ring-inset'],
   alumni: ['Alumni', 'bg-violet-50 text-violet-900 ring-1 ring-violet-200 ring-inset'],
+  school: ['Same school', 'bg-violet-50 text-violet-900 ring-1 ring-violet-200 ring-inset'],
   second: ['2nd degree', 'bg-page text-ink'],
 }
 const kinds = { engineer: 'Engineer', manager: 'Manager', recruiter: 'Recruiter', other: 'Other role' }
@@ -76,15 +85,19 @@ function Dot({ className }) {
   return <i aria-hidden="true" className={`size-1.5 flex-none rounded-full ${className}`} />
 }
 
-export function Summary({ overview }) {
-  const { roles } = overview
-  const referred = roles.filter((role) => ['agreed', 'referred'].includes(role.status)).length
-  const asked = roles.reduce((sum, role) => sum + role.asked, 0)
-  const due = roles.filter((role) => role.due).length
-  if (!referred && !asked && !due) return null
+// where the asks about one role stand
+export function Summary({ people }) {
+  const counts = Object.entries(statuses)
+    .filter(([status]) => status !== 'to_ask')
+    .map(([status, [label]]) => [label, people.filter((person) => person.outcome.status === status).length])
+    .filter(([, count]) => count)
   return (
-    <p className="text-meta text-muted">
-      <b className="text-ink">{referred}</b> of {plural(roles.length, 'role')} referred · <b className="text-ink">{asked}</b> asks waiting · <b className="text-ink">{due}</b> follow-ups due
+    <p className="flex flex-wrap gap-x-4 text-meta text-muted empty:hidden">
+      {counts.map(([label, count]) => (
+        <span key={label}>
+          {label} <b className="text-ink">{count}</b>
+        </span>
+      ))}
     </p>
   )
 }
@@ -143,7 +156,7 @@ function TeamRead({ role, reload }) {
             {read.model}
           </span>
         ) : (
-          <span className={`${pill} bg-white`}>Keyword read</span>
+          <span className={`${pill} bg-white`}>From the posting’s words</span>
         )}
       </h3>
       {facts.length ? (
@@ -387,7 +400,6 @@ function Searches({ role }) {
                       href={search.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => localStorage.setItem(remembered, role.id)}
                       className="flex items-center gap-2 rounded-xl bg-page px-3 py-2 transition-colors hover:bg-pill"
                     >
                       <span className="min-w-0 flex-1 font-medium">{search.label}</span>
@@ -415,7 +427,7 @@ function Searches({ role }) {
   )
 }
 
-function Preview({ people, chosen, onChoose }) {
+function Preview({ people, company, chosen, onChoose }) {
   return (
     <ul className="max-h-[320px] divide-y divide-line overflow-y-auto rounded-xl shadow-[inset_0_0_0_1px_#0000000f]">
       {people.map((person, index) => (
@@ -426,6 +438,7 @@ function Preview({ people, chosen, onChoose }) {
               <b className="block truncate font-semibold">{person.name}</b>
               <span className="block truncate text-[12px] text-muted">{person.headline || 'No headline'}</span>
             </span>
+            {elsewhere(person.headline, company) && <span className="max-w-[45%] truncate rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200">At {elsewhere(person.headline, company)}</span>}
             {person.degree && <span className={pill}>{person.degree}</span>}
           </label>
         </li>
@@ -437,13 +450,15 @@ function Preview({ people, chosen, onChoose }) {
 function Capture({ role, onAdd }) {
   const [text, setText] = useState('')
   const [found, setFound] = useState(null)
+  const [left, setLeft] = useState([])
   const [chosen, setChosen] = useState(new Set())
   useEffect(() => {
     if (!text.trim()) return setFound(null)
     const timer = setTimeout(
       () =>
-        post('/people/parse', { text }).then(({ people }) => {
+        post('/people/parse', { text }).then(({ people, left }) => {
           setFound(people)
+          setLeft(left)
           setChosen(new Set(people.map((_, index) => index)))
         }),
       300,
@@ -475,10 +490,11 @@ function Capture({ role, onAdd }) {
         {found && (
           <div className="mt-3">
             {found.length ? (
-              <Preview people={found} chosen={chosen} onChoose={(index) => setChosen((current) => new Set(current.has(index) ? [...current].filter((i) => i !== index) : [...current, index]))} />
+              <Preview people={found} company={role.company} chosen={chosen} onChoose={(index) => setChosen((current) => new Set(current.has(index) ? [...current].filter((i) => i !== index) : [...current, index]))} />
             ) : (
               <p className="text-[12.5px] text-muted">No names or linkedin.com/in/ links found in that text.</p>
             )}
+            {left.length > 0 && found.length > 0 && <p className="mt-2 text-[12.5px] break-words text-amber-900">No name or profile link in: {left.join(' · ')}</p>}
           </div>
         )}
         {picked.length > 0 && (
@@ -698,7 +714,8 @@ export function WhoToAsk({ id, onChange }) {
 function Confirm({ capture, roles, onClose, onSaved }) {
   const [found, setFound] = useState(null)
   const [chosen, setChosen] = useState(new Set())
-  const [target, setTarget] = useState(() => (roles.some((role) => role.id === localStorage.getItem(remembered)) ? localStorage.getItem(remembered) : roles[0]?.id))
+  const [opened] = useState(onScreen)
+  const [target, setTarget] = useState(opened?.id ?? '')
   const [problem, setProblem] = useState(null)
   useEffect(() => {
     const request = capture.id ? post(`/people/claim/${encodeURIComponent(capture.id)}`, {}) : post('/people/parse', { text: capture.text })
@@ -711,7 +728,8 @@ function Confirm({ capture, roles, onClose, onSaved }) {
     )
   }, [])
   const picked = (found?.people ?? []).filter((_, index) => chosen.has(index))
-  const role = roles.find((row) => row.id === target)
+  const listed = opened && !roles.some((row) => row.id === opened.id) ? [opened, ...roles] : roles
+  const role = listed.find((row) => row.id === target)
   return (
     <Modal label="Confirm people" onClose={onClose} size="m-auto w-[calc(100%-2rem)] max-w-[560px]">
       <form
@@ -726,19 +744,17 @@ function Confirm({ capture, roles, onClose, onSaved }) {
         }}
       >
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Add people from LinkedIn</h2>
-            <p className="mt-1 text-muted">Nothing is saved until you add them. Untick anyone you don’t want.</p>
-          </div>
+          <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Add people from LinkedIn</h2>
           <Close onClick={onClose} />
         </div>
         <div className="mt-4 flex flex-col gap-3">
           <Notice>{problem}</Notice>
-          {roles.length > 0 && (
+          {listed.length > 0 && (
             <label className="text-[12px] font-medium text-muted">
               For the role
               <select value={target} onChange={(event) => setTarget(event.target.value)} className={`mt-1 ${input}`}>
-                {roles.map((row) => (
+                {!role && <option value="">Pick a role</option>}
+                {listed.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.company}: {row.title}
                   </option>
@@ -756,7 +772,7 @@ function Confirm({ capture, roles, onClose, onSaved }) {
             found && (
               <>
                 {found.page && <p className="truncate text-[12px] text-muted">From “{found.page}”</p>}
-                <Preview people={found.people} chosen={chosen} onChoose={(index) => setChosen((current) => new Set(current.has(index) ? [...current].filter((i) => i !== index) : [...current, index]))} />
+                <Preview people={found.people} company={role?.company} chosen={chosen} onChoose={(index) => setChosen((current) => new Set(current.has(index) ? [...current].filter((i) => i !== index) : [...current, index]))} />
               </>
             )
           )}
@@ -766,7 +782,7 @@ function Confirm({ capture, roles, onClose, onSaved }) {
             Cancel
           </button>
           <button disabled={!picked.length || !role} className={`${primary} disabled:opacity-50`}>
-            {picked.length ? `Add ${plural(picked.length, 'person')} to ${role?.company ?? 'the role'}` : 'Choose people'}
+            {picked.length ? role ? `Add ${plural(picked.length, 'person')} to ${role.company}` : 'Pick a role' : 'Choose people'}
           </button>
         </div>
       </form>

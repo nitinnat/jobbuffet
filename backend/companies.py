@@ -138,7 +138,7 @@ def fetch(url):
         return dict(error='unknown company, contact or role'), 404
     if not (numbers := resume.versions()):
         return dict(error='no résumé on record to describe you from'), 404
-    return referrals.drafts(contact, role, company['name'], resume.read(numbers[0])['document']), 200
+    return referrals.drafts(dict(contact, kind=people.kind_of(contact)), role, company['name'], resume.read(numbers[0])['document']), 200
 
 
 @store.locked

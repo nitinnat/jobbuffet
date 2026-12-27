@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post } from './api'
 import { Notice, input, primary, quiet } from './Modal'
+import Info from './Info'
 import { Arrow, Gate, Segmented, link } from './ui'
 import { ago, daysSince, short, today } from './stages'
 
@@ -18,15 +19,15 @@ const relationships = {
   second: ['2nd-degree', 'Connected via', 'A mutual connection'],
   recruiter: ['Recruiter', 'Context', 'How you know them'],
   first: ['1st-degree', 'Context', 'How you know them'],
-  none: ['No known tie', 'Context', 'How you found them'],
+  none: ['Not said', 'Context', 'How you found them'],
 }
-const kinds = { colleague: 'Colleague', weak: 'Weak tie', recruiter: 'Recruiter', followup: 'Follow-up' }
+const kinds = { colleague: 'Colleague', weak: 'Request', recruiter: 'Recruiter', followup: 'Follow-up' }
 const messages = {
   404: 'That contact was removed elsewhere. The latest list is loaded.',
   409: 'This company changed elsewhere. The latest version is loaded, so try again.',
   422: 'That was not accepted. The profile link must start with https:// and the date cannot be in the future.',
 }
-const blank = { name: '', relationship: 'colleague', via: '', url: '', status: 'to_ask', contactedOn: '', notes: '' }
+const blank = { name: '', relationship: 'none', via: '', url: '', status: 'to_ask', contactedOn: '', notes: '' }
 const followUpAfter = 7
 const label = 'block text-[12px] font-medium text-muted'
 const field = `mt-1 ${input}`
@@ -256,6 +257,7 @@ export function Drafts({ company, contact, roles, from = (role) => `${address(co
           <div className="mt-2.5 flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
               {gate ? <Gate gate={gate} /> : <span>Checking wording…</span>}
+              <Info label="this draft">The lines about you are your master résumé’s headline and summary. The app sends nothing.</Info>
               <span className="truncate">{text.trim().split(/\s+/).filter(Boolean).length} words</span>
             </span>
             <button onClick={copy} className={`${primary} flex-none`}>
@@ -264,9 +266,6 @@ export function Drafts({ company, contact, roles, from = (role) => `${address(co
           </div>
           <p role="status" className="sr-only">
             {copied && 'Draft copied to the clipboard'}
-          </p>
-          <p className="mt-2.5 border-t border-ink/[0.07] pt-2.5 text-[12px] text-muted">
-            The two lines about you are copied from your master résumé’s headline and summary. Nothing is sent from here: paste it where you message {contact.name.split(' ')[0]}.
           </p>
         </>
       )}
@@ -278,6 +277,7 @@ function Contact({ company, contact, roles, drafting, onDraft, onEdit, onSave })
   const [text, tone] = statuses[contact.status]
   const waited = contact.contactedOn && daysSince(contact.contactedOn)
   const [relationship, connective] = relationships[contact.relationship]
+  const said = contact.relationship !== 'none'
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex items-start gap-2.5">
@@ -317,10 +317,10 @@ function Contact({ company, contact, roles, drafting, onDraft, onEdit, onSave })
               </select>
             </label>
           </div>
-          <p className="truncate text-[12px] text-muted">
-            {relationship}
-            {contact.via && (contact.relationship === 'second' ? ` via ${contact.via}` : ` · ${contact.via}`)}
-            <span className="sr-only">{contact.via && `, ${connective.toLowerCase()} ${contact.via}`}</span>
+          <p className="truncate text-[12px] text-muted empty:hidden">
+            {said ? relationship : contact.headline}
+            {contact.via && (contact.relationship === 'second' ? ` via ${contact.via}` : `${said || contact.headline ? ' · ' : ''}${contact.via}`)}
+            <span className="sr-only">{said && contact.via && `, ${connective.toLowerCase()} ${contact.via}`}</span>
           </p>
           {contact.notes && <p className="mt-1.5 text-[12.5px] leading-[1.45] break-words whitespace-pre-line">{contact.notes}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">
@@ -513,11 +513,7 @@ export default function Referrals({ company, onChange }) {
         ) : (
           <div className="flex items-center justify-between gap-3">
             <span className="text-[12px] text-muted">
-              {contacts.length
-                ? roles.length
-                  ? 'Kept on this computer only.'
-                  : 'Drafts name a specific role. Add one below to draft a request.'
-                : 'No contacts yet. Record who you find and track the ask here.'}
+              {!contacts.length ? 'No contacts yet' : !roles.length && 'Add a role here to draft a request.'}
             </span>
             <button id="referral-add" onClick={() => open('new')} className={`${quiet} flex-none`}>
               Add a contact

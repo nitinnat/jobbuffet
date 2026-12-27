@@ -1,10 +1,11 @@
 import Info from '../Info'
+import { addressOf } from '../search'
 
 export const money = (value) => (value == null ? '—' : '$' + Math.round(value).toLocaleString('en-US'))
 export const short = (value) => (value == null ? '—' : `$${Math.round(value / 1000)}K`)
 export const signed = (value) => (value == null ? '—' : (value < 0 ? '−' : '+') + money(Math.abs(value)))
 export const label = 'text-[12px] font-medium text-muted'
-export const rolesIn = (filters) => `#roles?${new URLSearchParams(filters)}`
+export const rolesIn = (filters) => addressOf(filters)
 
 export function Heading({ id, title, note }) {
   return (

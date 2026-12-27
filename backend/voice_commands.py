@@ -22,8 +22,8 @@ def action(description, slots=(), changes=False, handler=None):
 
 actions = dict(
     open_tab=action(f"Open one of the app's tabs: {', '.join(tabs)}.", ('tab',), handler='nav'),
-    search_roles=action('Search or filter the list of roles by words, city, remote, role family or least pay.',
-                        ('query', 'city', 'remote', 'family', 'pay'), handler='roles.filter'),
+    search_roles=action('Search, filter or sort the list of roles by words, city, remote, role family, least pay, sponsor, age or what was passed on.',
+                        ('query', 'city', 'remote', 'family', 'pay', 'tier', 'view', 'sort'), handler='roles.filter'),
     open_search=action('Open or run one of the searches the user saved, named by its name.', ('search',), handler='search.open'),
     open_role=action('Open one role, named by its company or title.', ('role',), handler='role.open'),
     open_company=action("Open a company's page, named by the company.", ('company',), handler='company.open'),
@@ -78,6 +78,13 @@ rules = [
 tab_words = {'Today': r'\btoday\b|\bhome\b', 'Roles': r'\broles?\b|\ball jobs\b', 'Applications': r'\bapplications?\b|\bpipeline\b|\bleads\b',
              'Résumé': r'\br[ée]sum[ée]s?\b|\bcv\b', 'Companies': r'\bcompanies\b', 'People': r'\bpeople\b|\bnetwork\b|\bcontacts\b',
              'Prep': r'\bprep\b|\bpractice\b|\bstories\b', 'Insights': r'\binsights?\b|\bpay data\b|\bcalculators?\b', 'Vet': r'\bvet\b'}
+# what the list of roles can also be narrowed to or sorted by, as Find names it, and the words that ask for it
+listing = dict(
+    tier=dict(strong=r'(?:(?:strong|likely|good|best)(?: (?:h-?1b|visa))? sponsors?|likely to sponsor)(?:hip)?', some=r'sometimes sponsors?|some sponsors?', thin=r'rarely sponsors?|weak sponsors?|thin sponsors?'),
+    view=dict(passed=r'(?:i |i have |i\'ve |already )*(?:passed|skipped|dismissed|rejected)(?: on)?', lead=r'(?:founding|lead)(?:(?: and| or|,|/) (?:founding|lead))?'),
+    sort=dict(age=r'(?:sort(?:ed)? )?(?:by )?(?:newest|latest|most recent|freshest|date posted)(?: first)?|new(?= (?:\w+ ){0,3}(?:roles?|jobs?|positions?|openings?|postings?|listings?)\b)(?! (?:grad|york|jersey|orleans|mexico|hampshire|haven|delhi|zealand|england))', score=r'(?:sort(?:ed)? )?(?:by )?(?:best match(?:es|ing)?|best fit)(?: first)?'),
+)
+named_tiers = dict(strong='from likely sponsors', some='from employers that sometimes sponsor', thin='from employers that rarely sponsor')
 section_words = dict(ai=r'\bai\b|\bmodels?\b|\bproviders?\b|\bfit read\b|\bjev\b', sources=r'\bsources?\b|\bscan\b|\bboards?\b',
                      preferences=r'\bpreferences\b|\bgoal\b|\bfloor\b', profile=r'\bprofile\b',
                      voice=r'\bvoice\b|\bdictation\b|\bmicrophone\b|\bspeech\b')
@@ -86,7 +93,7 @@ vet_words = (r'\b(?:vet|is|are|legit(?:imate)?|a scam|scam|check(?: out)?|backgr
 generic = set('engineer engineering senior sr staff lead principal manager developer and of the i ii iii iv'.split())
 filler = set('''a an the and or of to for in at on with from by about please can could you would i i'd id want wanna like me my
 some any all only just show find search filter look list get give see that this those these are is be which near around based
-new open roles role jobs job positions position openings opening listings postings remote city area'''.split())
+open ones roles role jobs job positions position openings opening listings postings remote city area'''.split())
 
 
 def plain(text):
@@ -166,6 +173,8 @@ def intent_by_rules(text, roles):
     company = company_in(text, roles)
     if company:
         return 'open_role' if re.search(r'\b(?:role|job|position|posting|opening)\b', lowered) else 'open_company'
+    if re.search(r'\b(?:roles?|jobs?|positions?|openings?)\b', lowered) and narrows(search_slots(text)):
+        return 'search_roles'
     if any(re.search(pattern, lowered) for pattern in tab_words.values()):
         return 'open_tab'
     if role_in(text, roles):
@@ -220,8 +229,23 @@ def unknown(words):
     return [word for word in words if word not in feed]
 
 
+def narrows(found):
+    return any(value for name, value in found.items() if name != 'ignored')
+
+
+def listed(text):
+    """The sponsor tier, the view and the order the words ask for, and the words without them."""
+    found = {}
+    for name, values in listing.items():
+        for value, pattern in values.items():
+            if name not in found and re.search(rf'\b(?:{pattern})\b', text):
+                found[name], text = value, re.sub(rf'\b(?:{pattern})\b', ' ', text)
+    return found, text
+
+
 def search_slots(text):
     pay, rest = pay_in(re.sub(asking, ' ', text.lower()))
+    shown, rest = listed(rest)
     lowered, profile = rest, user.current()
     market = next((market for market in profile['markets']
                    if re.search(rf"\b{re.escape(market['name'].lower())}\b|{market['pattern']}", lowered, re.I)), None)
@@ -231,9 +255,11 @@ def search_slots(text):
     for item in filter(None, (market, family)):
         rest = re.sub(rf"\b{re.escape(item['name'].lower())}\b|{item['pattern']}", ' ', rest, flags=re.I)
     words = [word for word in plain(rest).split() if word not in filler]
-    ignored = unknown(words)
+    left = unknown(words)
+    # "new" that is no order belongs to the word after it, as in "new grad"
+    ignored = [word for word, after in zip(words, [*words[1:], '']) if word in left or word == 'new' and after in left]
     return dict(query=' '.join(word for word in words if word not in ignored) or None, pay=pay, city=market and market['name'],
-                remote=bool(re.search(r'\bremote\b', lowered)), family=family and family['name'], **(dict(ignored=ignored) if ignored else {}))
+                remote=bool(re.search(r'\bremote\b', lowered)), family=family and family['name'], **shown, **(dict(ignored=ignored) if ignored else {}))
 
 
 noted = re.compile(r'(?::|\s[-–—]\s|\b(?:saying|that says|to say|noting)\b)[,:]?\s*(.+)$', re.I | re.S)
@@ -273,12 +299,15 @@ def company_slot(name, text, context, roles, model, key):
     return known and dict(name=known, key=key(known))
 
 
-going = set('''please can could would you i want to need open show me go take bring pull up see view the a an my at on of for page company role job
+going = set('''please back take tab list can could would you i want to need open show me go take bring pull up see view the a an my at on of for page company role job
 position posting opening this that one it details about look check out what who tell please'''.split())
 
 
 def beyond(name, text, found):
     """What was asked besides opening a page: the words that name neither the page nor what is on it."""
+    if name == 'open_tab':
+        said = re.sub(tab_words[found['tab']], ' ', text.lower()) if found['tab'] else ''
+        return [word for word in plain(said).split() if word not in going | filler]
     if name not in ('open_company', 'open_role'):
         return []
     subject = found.get('role') or dict(company=(found.get('company') or {}).get('name'))
@@ -371,10 +400,11 @@ def summary(name, found, missing):
     if name == 'search_roles':
         parts = [f"matching “{found['query']}”" if found['query'] else '', f"in {found['city']}" if found['city'] else '',
                  'remote' if found['remote'] and not found['city'] else '', f"in the {found['family']} family" if found['family'] else '',
-                 f"paying ${found['pay']}K or more" if found['pay'] else '']
-        return ' '.join(['Show roles', *filter(None, parts)]) + '.' + left_out(name, found)
+                 f"paying ${found['pay']}K or more" if found['pay'] else '', named_tiers.get(found.get('tier'), '')]
+        kind = dict(passed='passed roles', lead='founding and lead roles').get(found.get('view'), 'roles')
+        return ' '.join(['Show', kind, *filter(None, parts)]) + dict(age=', newest first', score=', best match first').get(found.get('sort'), '') + '.' + left_out(name, found)
     return dict(
-        open_tab=lambda: f"Open {found['tab']}.",
+        open_tab=lambda: f"Open {found['tab']}." + left_out(name, found),
         open_search=lambda: f"Open your saved search “{found['search']['name']}”.",
         open_role=lambda: f'Open {named(role)}.' + left_out(name, found),
         open_company=lambda: f"Open {found['company']['name']}." + left_out(name, found),

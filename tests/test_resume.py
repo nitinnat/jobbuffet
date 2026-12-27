@@ -525,6 +525,23 @@ class Coverage(Empty):
             ('covered', ['security and isolation'], lead), ('gap', [], None)])
         self.assertIn(lead, quality.strings(career()))
 
+    def test_go_is_asked_for_beside_another_language(self):
+        for line in ('Strong Python and Go, both are core to this role', 'Skilled in Python/Go', 'Experience with Go', 'Go, Docker and Python'):
+            self.assertIn('Go', self.status(line)[2], line)
+        for line in ('Python, and willing to go above the brief', 'Experience with go-to-market tools in Python'):
+            self.assertNotIn('Go', self.status(line)[2], line)
+        doc = career()
+        doc['sections'][1]['blocks'] = [bullet('Tools: Kafka, Go, Docker')]
+        self.assertEqual(self.status('Strong Python and Go', doc), ('covered', ['Python', 'Go'], []))
+
+    def test_a_concept_needs_words_that_name_it(self):
+        doc = career()
+        doc['sections'][0]['blocks'] = [dict(role('Example Utility  /  Engineer'), date='Jan 2015 – Present'), bullet('Ran model evaluation and monitoring on Kubernetes with Spark.')]
+        for line, status in (('Experience with distributed systems', 'gap'), ('Experience with model evaluation', 'covered'), ('Observability', 'covered')):
+            self.assertEqual(self.status('Experience with ' + line.lower(), doc)[0], status, line)
+        doc['sections'][0]['blocks'][1] = bullet('Bachelor of Arts, History')
+        self.assertEqual(self.status("Bachelor's degree in computer science", doc)[0], 'gap')
+
     def test_evidence_prefers_the_skills_line_then_the_latest_role(self):
         self.assertEqual(self.items('Requirements\n- Strong Python skills')[1]['Strong Python skills']['evidence'], 'Languages: Python, SQL')
         doc = career()

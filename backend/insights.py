@@ -28,9 +28,15 @@ most = 100_000_000
 
 
 def roles(now=None):
-    """Open roles with their scores, one per folded group, from the cached snapshot every endpoint reads."""
+    """The roles Find lists as open, with their scores. Each count groups the similar ones among the roles it is about, as Find
+    does (web/src/search.js), so a number and the list it opens agree."""
     found = scored.current(now)
-    return found['feed']['checked'], [job for job in found['queue'] if not job['similarTo']]
+    return found['feed']['checked'], score.listed(score.ordered(found['queue'], found['live']), found['decisions'], found['leads'])
+
+
+def places(name):
+    """The reference places of one of the user's markets. Remote work without any is counted from the baseline."""
+    return user.places()[name] or ([user.current()['baseline']] if name == 'Remote' else [])
 
 
 def base(job, city=None):
@@ -97,7 +103,7 @@ def histogram(jobs):
 
 
 def market(name, jobs, filings):
-    here = [job for job in jobs if name in (job.get('cities') or [])]
+    here = score.folded([job for job in jobs if name in (job.get('cities') or [])])
     pay = spread([found for job in here if (found := base(job, name))])
     employers = Counter(job['company'] for job in here)
     region = user.regions().get(name)
@@ -108,13 +114,13 @@ def market(name, jobs, filings):
         top.append(dict(name=company, roles=count, tier=(job.get('sponsor') or record or {}).get('tier'),
                         filings=((record or {}).get('regions') or {}).get(region) if region else None))
     seen = {sponsors.employer(job) for job in here}
-    places = [dict(place=place, label=reference['places'][place]['label'], rpp=reference['places'][place]['rpp'],
+    homes = [dict(place=place, label=reference['places'][place]['label'], rpp=reference['places'][place]['rpp'],
                    net=pay and round(net(pay['mid'], place)), adjusted=pay and in_baseline(net(pay['mid'], place), place))
-              for place in user.places()[name]]
+              for place in places(name)]
     return dict(name=name, roles=len(here), strong=sum(job['score'] >= config['strong'] for job in here),
                 strongSponsored=sum(job['score'] >= config['strong'] and sponsored(job) for job in here),
                 sponsoredShare=round(100 * sum(map(sponsored, here)) / len(here)) if here else None,
-                employers=len(employers), top=top, scores=histogram(here), pay=pay, places=places,
+                employers=len(employers), top=top, scores=histogram(here), pay=pay, places=homes,
                 regionFilings=sum((((filings.get(key) or {}).get('regions') or {}).get(region) or 0) for key in seen) if region else None)
 
 
@@ -156,10 +162,11 @@ def pay_view(jobs, line):
 
 
 def families(jobs):
-    groups = {}
+    groups, named = {}, score.families()
     for job in jobs:
-        labels = score.family(job.get('title') or '')
-        groups.setdefault(labels[0] if labels else 'Other', []).append(job)
+        for label in score.family(job.get('title') or '', named) or ['Other']:
+            groups.setdefault(label, []).append(job)
+    groups = {name: score.folded(items) for name, items in groups.items()}
     rows = [dict(name=name, roles=len(items), strong=sum(job['score'] >= config['strong'] for job in items),
                  score=round(median(job['score'] for job in items)), sponsoredShare=round(100 * sum(map(sponsored, items)) / len(items)),
                  pay=spread([found for job in items if (found := base(job))]))
@@ -212,15 +219,16 @@ def survey(top, doc):
 
 
 def overview(now=None):
-    checked, jobs = roles(now)
+    checked, listed = roles(now)
+    jobs = score.folded(listed)
     filings = sponsors.index()
-    markets = [market(name, jobs, filings) for name in user.markets()]
+    markets = [market(name, listed, filings) for name in user.markets()]
     line, names = user.current()['pay']['floor'], set(user.markets())
     return dict(checked=checked, roles=len(jobs), scanned=len(scored.current(now)['live']), strong=config['strong'], markets=markets,
                 multiMarket=sum(len(names & set(job.get('cities') or ())) > 1 for job in jobs),
                 recommendation=recommend(markets, immigration.current()['sponsored']),
-                pay=dict(pay_view(jobs, line), floor=line), families=families(jobs), skills=skills(jobs),
-                reference=dict(reference, baseline=user.current()['baseline'], markets=user.places(), homes=homes()), inputs=dict(move=load()['move']), results=calculate(load()['move']))
+                pay=dict(pay_view(jobs, line), floor=line), families=families(listed), skills=skills(jobs),
+                reference=dict(reference, baseline=user.current()['baseline'], markets={name: places(name) for name in user.markets()}, homes=homes()), inputs=dict(move=load()['move']), results=calculate(load()['move']))
 
 
 def load():

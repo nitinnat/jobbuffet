@@ -14,6 +14,7 @@ import Dictation from './voice/Dictation'
 import useWide from './useWide'
 import { agreedToClose, destinationOf, destinations, hrefOf, settingsOf, viewOf } from './routes'
 import { Segmented } from './ui/bento'
+import './place'
 
 const pages = {
   Roles: () => import('./Roles'),

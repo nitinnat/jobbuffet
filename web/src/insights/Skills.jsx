@@ -41,7 +41,7 @@ export default function Skills({ skills }) {
                     <span className="h-1.5 flex-1 rounded-full bg-line">
                       <i className="block h-1.5 min-w-1 rounded-full bg-ink" style={{ width: `${(100 * row.postings) / most}%` }} />
                     </span>
-                    <span className="w-16 text-right text-[11.5px] text-muted tabular-nums">{row.postings} postings</span>
+                    <span className="w-20 text-right text-[11.5px] whitespace-nowrap text-muted tabular-nums">{row.postings} postings</span>
                   </span>
                 </li>
               ))}

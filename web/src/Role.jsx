@@ -128,8 +128,7 @@ function Overview({ job }) {
   )
 }
 
-function Who({ job, onChange }) {
-  const overview = useResource('/people')
+function Who({ job, people, onChange }) {
   return (
     <div className="flex flex-col gap-3">
       <Tile className="flex flex-col gap-3">
@@ -143,14 +142,11 @@ function Who({ job, onChange }) {
             </a>
           )}
         </p>
-        {overview.data && <Summary overview={overview.data} />}
+        <Summary people={people?.people ?? []} />
       </Tile>
       <WhoToAsk
         id={job.id}
-        onChange={() => {
-          overview.reload()
-          onChange()
-        }}
+        onChange={onChange}
       />
     </div>
   )
@@ -245,13 +241,13 @@ function Side({ job, people, vetted }) {
   const found = people?.people ?? []
   const key = job.referral?.key ?? job.company
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Tile tone="progress">
         <Label>Match</Label>
         <BigNumber value={job.score ?? '–'} className="mt-2" />
         <p className="mt-2 font-bold">{job.judge ? `AI fit: ${job.judge.fit}` : 'No AI read yet'}</p>
       </Tile>
-      <Tile className="lg:order-last">
+      <Tile>
         <Label>Company</Label>
         <p className="mt-2 text-title font-black tracking-[-0.02em]">{vetted ? `Trust: ${trust[vetted.level] ?? 'not enough to check'}` : 'Background not checked'}</p>
         {sponsored && <p className="mt-1">H-1B: {tierChips[tierOf(job.sponsor)]}</p>}
@@ -259,7 +255,7 @@ function Side({ job, people, vetted }) {
           Full company page
         </a>
       </Tile>
-      <Tile tone="people" className="col-span-2 lg:col-span-1">
+      <Tile tone="people" className="col-span-2">
         <Label>Who to ask</Label>
         {people ? (
           found.length ? (
@@ -302,7 +298,7 @@ export default function Role({ id, onClose, onApply, recording = false }) {
     leads.reload()
     people.reload()
   }
-  const { done, toasts, act, undo, dismiss, reason, reopen } = useVerdicts({ where: 'this role', onChange: refresh })
+  const { done, toasts, act, undo, unsave, dismiss, reason, reopen } = useVerdicts({ where: 'this role', onChange: refresh })
   useEffect(() => {
     const sync = () => {
       setSection(sectionOf())
@@ -312,6 +308,8 @@ export default function Role({ id, onClose, onApply, recording = false }) {
     return () => removeEventListener('hashchange', sync)
   }, [])
   useEffect(() => void (role.data && (document.title = `${role.data.title} · ${role.data.company} · Jobbuffet`)), [role.data])
+  // people found on LinkedIn, in another tab, are for this role unless another is picked
+  useEffect(() => void (role.data && localStorage.setItem('role-on-screen', JSON.stringify({ id, company: role.data.company, title: role.data.title }))), [id, role.data])
   const pick = (name) => {
     history.replaceState(history.state, '', `#role/${encodeURIComponent(id)}${name === 'overview' ? '' : '?tab=' + name}`)
     setSection(name)
@@ -332,13 +330,12 @@ export default function Role({ id, onClose, onApply, recording = false }) {
       <Failure what="this role" retry={role.retry} />
     </Tile>
   ) : !job ? (
-    <div aria-busy="true" aria-label="Loading the role" className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div aria-busy="true" aria-label="Loading the role" className="grid gap-3">
       <Tile tone="decide" className="h-64 animate-pulse" />
       <Tile className="skeleton h-64" />
     </div>
   ) : (
     <div className="flex flex-col gap-3">
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
         <Tile tone="decide" className="flex flex-col gap-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -402,13 +399,14 @@ export default function Role({ id, onClose, onApply, recording = false }) {
                   Decide
                 </Button>
               )}
-              {fresh || (open && form) ? (
+              {fresh || stage === 'Saved' || (open && form) ? (
                 <Menu
                   label="Options for this role"
                   className="text-[#c8c8c2] hover:bg-page hover:text-ink"
                   items={[
                     form && { text: 'Record applied', onSelect: () => setApplying(true) },
                     fresh && { text: 'Pass', onSelect: () => act('pass', job) },
+                    stage === 'Saved' && { text: 'Unsave', onSelect: () => unsave(job) },
                     job.url && { text: 'Open posting', href: job.url, external: true },
                   ]}
                 />
@@ -424,12 +422,15 @@ export default function Role({ id, onClose, onApply, recording = false }) {
             </div>
           )}
         </Tile>
-        <Side job={job} people={people.data} vetted={vetted} />
-      </div>
       <Suspense fallback={loading}>
-        {section === 'overview' && <Overview job={job} />}
+        {section === 'overview' && (
+          <>
+            <Side job={job} people={people.data} vetted={vetted} />
+            <Overview job={job} />
+          </>
+        )}
         {section === 'tailor' && <Tailor key={visit} inline id={id} job={job} status={applied ? 'Applied' : stage} onDownload={() => setDownloaded(true)} />}
-        {section === 'who' && <Who job={job} onChange={people.reload} />}
+        {section === 'who' && <Who job={job} people={people.data} onChange={people.reload} />}
         {section === 'prep' && <RolePrep id={id} />}
         {section === 'notes' && <Notes lead={lead} onChange={leads.reload} />}
       </Suspense>

@@ -62,9 +62,18 @@ def terms(text):
     return set(re.findall(r'[a-z0-9+#]{3,}',text.lower())) - set('and the with for this that you our are have who from build work team will your their they all across into using built can how when over'.split())
 
 
+# "go" is the language in a list, next to another language, or where only a language can stand
+languages = r'(?:python|java|kotlin|scala|rust|typescript|javascript|node(?:\.js)?|ruby|php|swift|elixir|sql|bash|c\+\+|c#|c)'
+joined = r'(?:\s*[,/&]\s*|\s+(?=and\b|or\b))(?:(?:and/or|and|or)\s+)?'
+go = re.compile(rf'\bgolang\b|\bgo (?:programming|language|engineer|developer|services?|microservices)\b'
+                rf'|(?:(?<!\w){languages}{joined}|\b(?:proficien(?:t|cy)|experienced?|fluen(?:t|cy)|knowledge|expertise|skills|written|coding|programming) (?:in|with|of|using) )'
+                r'go\b(?!-|/no| (?:to|live|beyond|above|deep|deeper|further|back|through)\b)'
+                rf'|\bgo{joined}{languages}(?!\w)|(?:^|[,;:/|(]\s*)go(?=\s*(?:[,;|)]|$))')
+
+
 def mentions(value,text):
     if value=='Go':
-        return re.search(r'\bgolang\b|\bgo (?:programming|language|engineer|developer)|(?:python|java|rust|typescript|c\+\+)[, /]+(?:or )?go\b|\bgo[, /]+(?:python|java|rust|typescript|c\+\+)',text)
+        return go.search(text)
     if value=='REST':
         return re.search(r'\brest(?:ful)? (?:apis?|services?|endpoints?)|\brest[/,]',text)
     if value=='planning':
@@ -282,7 +291,9 @@ def coverage(text, doc, cut=False):
 
     def shows(name, low):
         concept = next((c for c in concepts if c['name'] == name), None)
-        return any(mentions(phrase, low) for phrase in concept['shows']) if concept else says(name, low)
+        # the résumé can also say it as a posting would, unless that is only part of what is asked
+        return (any(mentions(phrase, low) for phrase in concept['shows']) or not concept.get('exact') and bool(concept['ask'].search(low))
+                if concept else says(name, low))
 
     items = []
     for line, kind in rows:

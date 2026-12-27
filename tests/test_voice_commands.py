@@ -120,6 +120,20 @@ class Rules(Store):
             self.assertEqual((found['action'], found['slots']['pay'], found['slots']['query'], found['confirm']), ('search_roles', pay, None, False), text)
         self.assertIn('paying $200K or more', self.say('show remote roles over 200k')['summary'])
 
+    def test_everything_the_list_can_show_is_applied(self):
+        for text, slots, said in (('roles paying over 250k', dict(pay=250), 'paying $250K or more'), ('newest roles', dict(sort='age'), 'newest first'),
+                                  ('show new jobs in New York', dict(sort='age', city='NYC'), 'in NYC, newest first'), ('find new grad roles', dict(ignored=['new', 'grad']), 'left out'),
+                                  ('find strong sponsor roles', dict(tier='strong'), 'from likely sponsors'), ('show passed roles', dict(view='passed'), 'Show passed roles.'),
+                                  ('jobs I passed on in Seattle', dict(view='passed', city='Seattle'), 'Show passed roles in Seattle.'),
+                                  ('founding roles over $180k, best match first', dict(view='lead', pay=180, sort='score'), 'Show founding and lead roles paying $180K')):
+            found = self.say(text)
+            self.assertEqual((found['action'], {name: value for name, value in found['slots'].items() if value}), ('search_roles', slots), text)
+            self.assertIn(said, found['summary'], text)
+
+    def test_a_tab_opened_says_what_else_was_asked(self):
+        self.assertIn('“seattle”', self.say('show companies in Seattle')['summary'])
+        self.assertFalse(self.say('open the roles tab please')['confirm'])
+
     def test_what_a_command_cannot_do_is_said_before_it_runs(self):
         for text, words in (('find remote roles under 200k', 'under 200k'), ('find payments roles posted yesterday', 'posted yesterday'),
                             ('reject Fabrikam because of the commute and email them', None), ('remind me to call Fabrikam on Friday', 'remind call friday')):

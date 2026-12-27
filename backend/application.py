@@ -93,10 +93,8 @@ def facts(job):
 
 
 def last(posting_id):
-    """The résumé last picked or shown for a role: its target (None is the suggested one, also in place of a target that is
-    gone), its length and what it held."""
-    found = importer.document('resume-choices', {}).get(posting_id, {})
-    return found if found.get('target') in (None, 'master', *kit.profiles) else dict(found, target=None)
+    """The résumé last picked or shown for a role: its target (None is the suggested one), its length and what it held."""
+    return importer.document('resume-choices', {}).get(posting_id, {})
 
 
 @store.locked
@@ -110,7 +108,7 @@ def choose(posting_id, target, length):
 def showed(posting_id, target, length, held):
     """Notes what the résumé shown held, unless another was picked while it was drawn."""
     found = importer.document('resume-choices', {})
-    now, entry = last(posting_id), dict(target=target, length=length, held=held)
+    now, entry = found.get(posting_id, {}), dict(target=target, length=length, held=held)
     if now != entry and (now.get('target'), now.get('length', 'short')) == (target, length):
         db.put_document('resume-choices', {**found, posting_id: entry})
 
@@ -125,7 +123,7 @@ def panel(item):
         choose(item['id'], item.get('target'), item.get('length') or 'short')
         return item
     found = last(item['id'])
-    return dict(item, target=found.get('target') if found.get('target') in kit.profiles else None, length=found.get('length', 'short'))
+    return dict(item, target=found.get('target') if kit.usable(found.get('target'), item['id']) else None, length=found.get('length', 'short'))
 
 
 def offer(job, seen=False):

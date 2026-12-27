@@ -329,6 +329,7 @@ def ruled(kind, content):
             for item in document['contact']:
                 if resume.contact_width(document['contact']) > 534 and re.search(rf'\b{site}\.com/', item[1], re.I):
                     item[0] = site
+        found['document'] = resume.imported(document)
     return found
 
 
@@ -366,7 +367,7 @@ def parse(item):
         if section['title'] == 'TECHNICAL SKILLS':
             section['blocks'] = [dict(block, text=resume_json.skill(block['text'])) for block in labelled(section['blocks'], text)]
     print('[setup] parsed résumé', len(document['sections']), 'sections', sum(len(s['blocks']) for s in document['sections']), 'blocks', found['provider'])
-    return dict(document=document), 200
+    return dict(document=resume.imported(document)), 200
 
 
 def post(url, item):

@@ -39,10 +39,12 @@ export function Hints({ id, hints, onDismiss }) {
   )
 }
 
-export default function Field({ name, value, label, onChange, bold, issues, hints, changed, marked, unsure, onSeen, onEnter, onKeyDown, placeholder, className = '', inline }) {
+export default function Field({ name, value, label, onChange, bold, issues, hints, changed, marked, unsure, onSeen, onEnter, onKeyDown, placeholder, className = '', inline, upper }) {
   const ref = useRef(null)
+  // upper: kept in capitals however it is typed, and shown so by its style
+  const written = () => (upper ? toMarkup(ref.current).toUpperCase() : toMarkup(ref.current))
   useLayoutEffect(() => {
-    if (toMarkup(ref.current) !== value) ref.current.innerHTML = toHtml(value)
+    if (written() !== value) ref.current.innerHTML = toHtml(value)
   }, [value])
   const Tag = inline ? 'span' : 'div'
   return (
@@ -60,7 +62,7 @@ export default function Field({ name, value, label, onChange, bold, issues, hint
       data-bold={bold || undefined}
       data-placeholder={placeholder}
       spellCheck
-      onInput={() => onChange(toMarkup(ref.current))}
+      onInput={() => onChange(written())}
       onBlur={unsure ? onSeen : undefined}
       onPaste={(event) => {
         event.preventDefault()

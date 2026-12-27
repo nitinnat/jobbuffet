@@ -91,7 +91,7 @@ def consistent(persona, families, titles=(), skills=()):
 
 def file_stem(*parts):
     """A file name that starts with the person's: the profile's name, or the résumé's while setup has not asked for one."""
-    name = current()['name'] or next((row['document']['name'] for row in db.rows('resume_versions', 'ORDER BY number DESC LIMIT 1')), '')
+    name = current()['name'] or next((row['document'].get('name', '') for row in db.rows('resume_versions', 'ORDER BY number DESC LIMIT 1')), '')
     return '-'.join([*re.sub(r'[\\/:*?"<>|]', ' ', name).split(), *parts])
 
 

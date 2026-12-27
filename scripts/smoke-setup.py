@@ -76,6 +76,7 @@ with sync_playwright() as playwright:
     give('tomas.json', other)
     expect(text).to_contain_text('tomas@example.com')
     expect(text).not_to_contain_text('maya@example.com')
+    expect(name).to_have_text('Tomás Sample')
     page.reload()
     expect(name).to_have_text('Tomás Sample')
     expect(text).to_contain_text('tomas@example.com')

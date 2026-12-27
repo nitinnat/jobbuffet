@@ -549,7 +549,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
         },
         () => sent === sequence.current && setCheck((previous) => ({ ...previous, doc, failed: true, room: null, issues: {}, hints: {} })),
       )
-    }, check ? 400 : 0)
+    }, sequence.current ? 400 : 0)
     return () => clearTimeout(timer)
   }, [doc, stamp, round])
 

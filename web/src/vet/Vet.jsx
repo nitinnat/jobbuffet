@@ -1,14 +1,13 @@
 import mascot from '../brand/mascot.svg'
 import { useEffect, useState } from 'react'
 import { get, post, useResource, useSponsored } from '../api'
-import { Notice, quiet } from '../Modal'
+import { input, Notice, quiet } from '../Modal'
 import { short } from '../stages'
 import { Card, Failure } from '../ui'
 import Dossier from './Dossier'
 import { home } from './match'
 import { status } from './charts'
 import { useCommands } from '../voice/commands'
-import { openPalette } from '../voice/Talk'
 import { button } from '../ui/bento'
 
 const dots = { green: [status.good[0], 'Looks genuine'], amber: [status.warning[0], 'Check before replying'], red: [status.critical[0], 'Red flags'] }
@@ -101,6 +100,7 @@ export default function Vet() {
   const [key, setKey] = useState(opened)
   const [error, setError] = useState(null)
   const [sending, setSending] = useState(false)
+  const [text, setText] = useState('')
   const [choices, setChoices] = useState(null)
   const [another, setAnother] = useState(false)
   const list = useResource('/vet')
@@ -157,10 +157,30 @@ export default function Vet() {
         )}
         <Card className={compact ? 'max-lg:hidden' : ''}>
           <h1 className="text-[18px] font-semibold tracking-[-0.01em]">Vet a company</h1>
-          <p className="mt-1 text-[12px] text-muted">Paste a company name, its website, the recruiter’s email address or the whole message.</p>
-          <button type="button" onClick={() => openPalette()} disabled={sending} className={`${button('primary')} mt-3 w-full`}>
-            {sending ? 'Searching the web…' : 'Paste or type it in ⌘K'}
-          </button>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (text.trim() && !sending) start({ text: text.trim() })
+            }}
+          >
+            <textarea
+              autoFocus={!key && matchMedia('(pointer: fine)').matches}
+              rows={2}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                event.currentTarget.form.requestSubmit()
+              }}
+              aria-label="Company name, website, recruiter’s email or message"
+              placeholder="Company name, website, recruiter’s email or message"
+              className={`${input} mt-3 max-h-[40vh] resize-none [field-sizing:content]`}
+            />
+            <button disabled={sending || !text.trim()} className={`${button('primary')} mt-2 w-full disabled:opacity-40`}>
+              {sending ? 'Searching the web…' : 'Check'}
+            </button>
+          </form>
           {error && (
             <div className="mt-2">
               <Notice>{error}</Notice>

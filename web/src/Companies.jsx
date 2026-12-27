@@ -14,7 +14,6 @@ import { trust, vetOf } from './vet/match'
 import { Choices } from './vet/Vet'
 import { ago, daysSince, disclosed, short, tierChips, tiers } from './stages'
 import { useCommands } from './voice/commands'
-import { openPalette } from './voice/Talk'
 
 const flags = {
   roles: ['Open roles', (company) => company.openRoles.count > 0],
@@ -310,7 +309,8 @@ function Disclosures({ dol }) {
 
 const year = 365 * 864e5
 
-function Background({ company, vetted, onBuilt }) {
+// `begin` starts the check at once, for a button that asked for it
+function Background({ company, vetted, loading, begin, onBuilt }) {
   const [key, setKey] = useState(vetted?.key)
   const [choices, setChoices] = useState(null)
   const [error, setError] = useState(null)
@@ -331,6 +331,7 @@ function Background({ company, vetted, onBuilt }) {
       )
       .finally(() => setSending(false))
   }
+  useEffect(() => void (begin && !loading && !vetted && start({ text: company.name })), [])
   if (choices)
     return (
       <Choices
@@ -344,6 +345,7 @@ function Background({ company, vetted, onBuilt }) {
       />
     )
   if (key) return <Dossier key={key} id={key} onChange={onBuilt} />
+  if (loading) return <div aria-busy="true" aria-label="Loading the background check" className="skeleton h-96 rounded-[20px]" />
   return (
     <Tile className="flex flex-col items-start gap-3 py-8">
       <h3 className="text-title font-black tracking-[-0.02em]">No background check yet</h3>
@@ -355,9 +357,9 @@ function Background({ company, vetted, onBuilt }) {
         <Button disabled={sending} onClick={() => start({ text: company.name })}>
           {sending ? 'Searching the web…' : `Check ${company.name}`}
         </Button>
-        <button onClick={() => openPalette()} className={`text-meta ${link}`}>
+        <a href="#vet" className={`text-meta ${link}`}>
           Paste a recruiter message instead
-        </button>
+        </a>
       </div>
     </Tile>
   )
@@ -451,6 +453,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
   const [all, setAll] = useState(false)
   const [expanded, setExpanded] = useState(null)
   const [tab, setTab] = useState(tabOf)
+  const [begin, setBegin] = useState(false)
   const sponsored = useSponsored()
   const [markets, home] = useRegions()
   const vet = useResource('/vet')
@@ -479,7 +482,8 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
     return () => removeEventListener('hashchange', sync)
   }, [])
   useEffect(() => void (document.title = `${company.name} · Companies · Jobbuffet`), [company.name])
-  const pick = (name) => {
+  const pick = (name, begin = false) => {
+    setBegin(begin)
     history.replaceState(history.state, '', `#companies/${encodeURIComponent(company.key)}${name === 'overview' ? '' : '?tab=' + name}`)
     setTab(name)
   }
@@ -514,7 +518,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
         <Segmented
           label="Sections"
           value={tab}
-          onChange={pick}
+          onChange={(name) => pick(name)}
           options={Object.entries(tabs).map(([value, label]) => ({ value, label: counts[value] ? `${label} · ${count(counts[value])}` : label }))}
         />
       </Tile>
@@ -524,10 +528,10 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
         <>
           {vetted ? (
             <Loaded key={vetted.key} path={`/vet/${vetted.key}`}>
-              {(dossier) => <Headlines company={company} dossier={dossier} onBackground={() => pick('background')} />}
+              {(dossier) => <Headlines company={company} dossier={dossier} onBackground={() => pick('background', true)} />}
             </Loaded>
           ) : (
-            <Headlines company={company} onBackground={() => pick('background')} />
+            <Headlines company={company} onBackground={() => pick('background', true)} />
           )}
           <div className="grid items-start gap-3 lg:grid-cols-2">
             {sponsored && (
@@ -716,7 +720,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
         </div>
       )}
 
-      {tab === 'background' && <Background company={company} vetted={latest} onBuilt={vet.reload} />}
+      {tab === 'background' && <Background company={company} vetted={latest} loading={vet.loading} begin={begin} onBuilt={vet.reload} />}
     </div>
   )
 }
@@ -878,9 +882,8 @@ export default function Companies() {
                     { value: 'all', label: `All ${count(rows.length)}` },
                   ]}
                 />
-                <Button variant="decide" onClick={() => openPalette()}>
+                <Button as="a" variant="decide" href="#vet">
                   Vet a company
-                  <kbd className="text-meta opacity-70 pointer-coarse:hidden">⌘K</kbd>
                 </Button>
               </div>
             </div>

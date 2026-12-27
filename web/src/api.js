@@ -26,6 +26,14 @@ const now = (path) => (own.test(path) ? epoch.own : epoch.any)
 
 export const kept = (path) => (answers.get(path)?.epoch === now(path) ? answers.get(path).data : undefined)
 
+// a role's answers hold its PDF and pages, so only the last few of what is not a view's own are held
+function hold(path, answer) {
+  answers.delete(path)
+  answers.set(path, answer)
+  const others = [...answers.keys()].filter((key) => !atOnce.has(key))
+  if (others.length > 24) answers.delete(others[0])
+}
+
 async function ask(path, from) {
   const response = await fetch(path)
   if (!response.ok) throw await failure(path, response)
@@ -37,12 +45,12 @@ async function ask(path, from) {
   const data = same ? last.data : await response.json()
   const newer = answers.get(path)
   if (newer?.epoch > from) return newer.data
-  answers.set(path, { data, tag, epoch: from, at: Date.now() })
+  hold(path, { data, tag, epoch: from, at: Date.now() })
   return data
 }
 
 // keeps an answer that was not a plain GET
-export const keep = (key, data) => void answers.set(key, { data, epoch: now(key) })
+export const keep = (key, data) => hold(key, { data, epoch: now(key) })
 
 // a fresh copy, or one at most `age` ms old; views that ask for the same one together share the request
 export function renew(path, age = 0) {

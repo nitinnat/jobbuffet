@@ -85,7 +85,7 @@ class Draft(Editing):
         found = self.request('/document/draft', dict(document=doc))[1]
         self.assertEqual((found['images'], found['violations']), (None, [dict(at='summary', text='A bold tag is not closed')]))
         doc = master()
-        doc['contact'][2][0] = 'a-very-long-address-for-the-contact-row@example.com ' * 2
+        doc['contact'][2][0] = 'a-very-long-address-for-the-contact-row@example.com ' * 3
         found = self.request('/document/draft', dict(document=doc))[1]
         self.assertEqual((found['images'], found['problem']), (None, 'Contact row exceeds page width'))
 
@@ -98,7 +98,7 @@ class Draft(Editing):
         self.assertEqual(status, 200)
         self.assertEqual([v for v in found['violations'] if v['text'].startswith(('Too long', 'A link'))], [
             dict(at='0.0.date', text='Too long: 61 of 60 characters'),
-            dict(at='contact.2.url', text='A link must start with https://, mailto: or tel:')])
+            dict(at='contact.2.url', text='A link must be a web address, an email or a phone number')])
         self.assertIsNone(found['images'])
         status, refused = self.request('/document', dict(base=1, label='Long', document=doc))
         self.assertEqual(status, 422)
@@ -113,6 +113,53 @@ class Draft(Editing):
         self.assertEqual(self.request('/document/draft', dict(document=doc))[1]['violations'], [])
         doc['contact'][1][0] = '+1 (555) 010-0200'
         self.assertEqual(self.request('/document/draft', dict(document=doc))[1]['violations'], [])
+        doc['contact'][1], doc['contact'][2] = ['+44 (0)20 7946 0958', 'tel:+442079460958'], ["o'brien@example.com", "mailto:o'brien@example.com"]
+        self.assertEqual(self.request('/document/draft', dict(document=doc))[1]['violations'], [])
+
+    def test_a_resume_with_nothing_in_it_passes_no_check(self):
+        doc = master()
+        doc['name'] = ' '
+        for section in doc['sections']:
+            section['blocks'] = [dict(block, text='', date='') for block in section['blocks']]
+        found = self.request('/document/draft', dict(document=doc))[1]
+        self.assertEqual([v['at'] for v in found['violations']], ['name', '0.0'])
+        self.assertEqual(found['suggestions'], [])
+        self.assertEqual(self.request('/document', dict(base=1, label='Empty', document=doc))[0], 422)
+
+    def test_what_is_empty_is_not_printed(self):
+        doc = master()
+        full = resume.clean(doc)
+        doc['sections'][0]['blocks'].insert(1, bullet(' '))
+        doc['sections'].append(dict(title='PROJECTS', blocks=[dict(kind='role', text='', date='', bullet=False), bullet('')]))
+        doc['contact'].insert(1, ['', ''])
+        self.assertEqual(self.text(resume.clean(doc)), self.text(full))
+        self.assertEqual(resume.measured(resume.clean(doc))['rows'], resume.measured(full)['rows'])
+        self.assertEqual(self.request('/document', dict(base=1, label='Blanks', document=doc))[0], 200)
+        self.assertEqual([len(section['blocks']) for section in resume.read(2)['document']['sections']], [len(full['sections'][0]['blocks']), *(len(s['blocks']) for s in full['sections'][1:]), 0])
+
+    def test_a_contact_row_goes_on_when_it_is_full(self):
+        doc = master()
+        doc['contact'] += [[f'example.com/portfolio/{n}', f'https://example.com/portfolio/{n}'] for n in range(5)]
+        boxes = []
+        resume.draw(resume.clean(doc), boxes)
+        found = {box['line']: box['box'] for box in boxes}
+        row = [found[f'contact.{n}'] for n in range(8)]
+        self.assertEqual(len({box[1] for box in row}), 2)
+        self.assertEqual([box[0] for box in row].count(row[0][0]), 2)
+        self.assertLess(max(box[2] for box in row), 612 - 36)
+        self.assertLess(found['contact.7'][3], found['summary'][1])
+
+    def test_a_section_can_have_another_name(self):
+        doc = master()
+        doc['sections'][0]['name'] = 'CAREER'
+        self.assertIn('CAREER', self.text(resume.clean(doc)))
+        self.assertNotIn(doc['sections'][0]['title'], self.text(resume.clean(doc)))
+        doc['sections'][0]['name'] = ''
+        self.assertEqual(self.request('/document/draft', dict(document=doc))[1]['violations'], [dict(at='section.0', text='Name this section')])
+
+    def text(self, doc):
+        with resume.pdf_lock, resume.pdfium.PdfDocument(resume.draw(doc)[0]) as file:
+            return file[0].get_textpage().get_text_bounded()
 
     def test_bodies_must_match_the_route_schema(self):
         for path, body in [('/document/draft', dict(document=master(), extra=1)), ('/document/draft', dict(doc=master())),

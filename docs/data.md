@@ -30,7 +30,7 @@ Everything you create is in one folder, `DATA_DIR`. Almost all of it is in one S
 | Company reports | `reports` |
 | Résumé | `resume_versions`, `resume_layers`, `studio_edits`, `pdfs`, document `original` |
 | Job boards | document `sources`: `added` boards and the ones turned `off` (id prefixes), over the shipped list or your `sources.json`. The feed keeps the postings of a board that is off, unseen |
-| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs (the relocation figures, and the offers typed without an application), voice-settings, setup (the wizard's progress until it is finished), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), resume-choices (per role, the target and length last picked or shown, and a hash of what that résumé held), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
+| Settings | `documents`: preferences, profile, resume-targets, portfolio, insights-inputs (the relocation figures, and the offers typed without an application), voice-settings, setup (the wizard's progress until it is finished, with the saved answers it was typed over; one of a setup run again counts for an hour), retired-targets (the targets setup took away or replaced, which the role copies made for them are still drawn from), timezone (the browser's, until a profile is saved), searches (the filters saved in Find: at most 20, each with the scan its matches were last looked at from), resume-choices (per role, the target and length last picked or shown, and a hash of what that résumé held), dismissed-suggestions (the wording suggestions dismissed in the résumé editor, each by its text) |
 | Research (imported from its files) | `research_jobs`, `community_notes`; not shown yet: `research_sources`, `research_updates`, `feedback`, `opportunity_evidence` |
 
 An offer's base pay is the lead's `pay` and its deadline is `due`. `leads.offer` holds the rest (bonus, sign-on, equity, vesting, hours, place); `offers.py` reads and writes all three.
@@ -44,6 +44,8 @@ A row of `pdfs` names a file in `resumes/` and holds its SHA-256. `resume.keepin
 - A lead's `uploaded` is the résumé last given to its application form: the file, its name, target and master version. Recording the application copies it; another upload or deleting the role deletes it.
 
 Versions of a target's or a role's own edits are rows of `resume_layers`; their PDFs are rendered when asked for.
+
+A section's `title` is what tailoring and the edits of targets find it by, so it never changes. A section renamed in the editor has a `name` as well, which is what the page and the exports show. `blank` marks one with nothing in it, which is not printed.
 
 A document may have a `layout`: `pages`, 1 or 2, and `tight`, a step of `resume.looks` from 0 to the tightest (9 pt text, 0.44 in side margins). Without one it is drawn on one page at step 0, exactly as before layouts existed; `tests/fakes/golden.json` holds the hashes that prove it, so never change step 0. A layer keeps a layout only once that copy was given its own.
 

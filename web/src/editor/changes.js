@@ -12,7 +12,8 @@ function end(blocks, from, kind) {
   return index
 }
 const first = (change) => change.blocks?.[0].id ?? change.key
-const group = (blocks, index) => end(blocks, index + 1, blocks[index].kind)
+// where what a block heads ends: a role runs to the next role or employer line, an employer line to the next one
+export const extent = (blocks, index) => end(blocks, index + 1, blocks[index].kind)
 
 // line addresses become the ids of the document they were proposed for, which survive later edits
 export function local(changes, doc) {
@@ -54,7 +55,7 @@ function place(doc, change) {
   let moving = change.blocks
   if (from >= 0) {
     const index = sections[from].findIndex((block) => block.id === first(change))
-    moving = sections[from].splice(index, group(sections[from], index) - index)
+    moving = sections[from].splice(index, extent(sections[from], index) - index)
   }
   if (from !== target && 'bullet' in change) moving = [{ ...moving[0], bullet: change.bullet }, ...moving.slice(1)]
   const blocks = sections[target]

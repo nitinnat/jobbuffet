@@ -5,6 +5,7 @@ import { post, useResource, useSponsored } from './api'
 import { useForm } from './Apply'
 import Connections from './Connections'
 import { EventForm, TextForm, Timeline } from './LeadDrawer'
+import Menu from './Menu'
 import Modal, { Close, input } from './Modal'
 import { ReferralChip, warm } from './Referrals'
 import { Badge, Breakdown, explained } from './Score'
@@ -319,6 +320,8 @@ export default function Role({ id, onClose, onApply, recording = false }) {
   const status = job && (id in done ? done[id] : job.status)
   const applied = Boolean(lead?.appliedAt) || status === 'Applied'
   const stage = lead?.stage ?? status
+  const open = !applied && status !== 'Passed'
+  const fresh = open && !lead && !status
   const count = people.data?.people.length
 
   const body = !job && role.error && (leads.data || leads.error) ? (
@@ -379,51 +382,42 @@ export default function Role({ id, onClose, onApply, recording = false }) {
             />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              {status === 'Passed' ? (
+              {status === 'Passed' && (
                 <Button variant="quiet" onClick={() => reopen(job)}>
                   Restore
                 </Button>
-              ) : (
-                !lead &&
-                !status && (
-                  <>
-                    <Button variant="quiet" onClick={() => act('pass', job)}>
-                      Pass
-                    </Button>
-                    <Button variant="quiet" onClick={() => act('save', job)}>
-                      Save
-                    </Button>
-                  </>
-                )
               )}
-              {stage === 'Saved' && (
-                <Button variant="quiet" onClick={() => unsave(job)}>
-                  Unsave
+              {applied && <span className="font-semibold text-[#c8c8c2]">Applied{lead?.appliedAt && ` ${short(lead.appliedAt)}`}</span>}
+              {open && (form ? <Button onClick={() => onApply(job)}>Apply</Button> : <Button onClick={() => setApplying(true)}>Record applied</Button>)}
+              {fresh && (
+                <Button variant="quiet" onClick={() => act('save', job)}>
+                  Save
                 </Button>
-              )}
-              {applied ? (
-                <span className="font-semibold text-[#c8c8c2]">Applied{lead?.appliedAt && ` ${short(lead.appliedAt)}`}</span>
-              ) : (
-                status !== 'Passed' && (
-                  <>
-                    {form && <Button onClick={() => onApply(job)}>Apply</Button>}
-                    <Button variant={form ? 'quiet' : 'primary'} onClick={() => setApplying(true)}>
-                      Record applied
-                    </Button>
-                  </>
-                )
               )}
               {stage === 'Offer' && (
                 <Button as="a" href="#offers">
                   Decide
                 </Button>
               )}
-              {job.url && (
-                <Button as="a" variant="quiet" href={job.url} target="_blank" rel="noopener">
-                  Posting
-                  <Arrow />
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </Button>
+              {fresh || stage === 'Saved' || (open && form) ? (
+                <Menu
+                  label="Options for this role"
+                  className="text-[#c8c8c2] hover:bg-page hover:text-ink"
+                  items={[
+                    form && { text: 'Record applied', onSelect: () => setApplying(true) },
+                    fresh && { text: 'Pass', onSelect: () => act('pass', job) },
+                    stage === 'Saved' && { text: 'Unsave', onSelect: () => unsave(job) },
+                    job.url && { text: 'Open posting', href: job.url, external: true },
+                  ]}
+                />
+              ) : (
+                job.url && (
+                  <Button as="a" variant="quiet" href={job.url} target="_blank" rel="noopener">
+                    Posting
+                    <Arrow />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </Button>
+                )
               )}
             </div>
           )}

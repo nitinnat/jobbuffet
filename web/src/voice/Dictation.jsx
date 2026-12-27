@@ -38,7 +38,6 @@ export default function Dictation() {
   const recorder = useRecorder()
   const [field, setField] = useState(null)
   const [box, setBox] = useState(null)
-  const [setup, setSetup] = useState(false)
   const target = useRef(null)
   const actions = useRef(null)
   const busy = recorder.status === 'recording' || recorder.status === 'transcribing'
@@ -47,7 +46,6 @@ export default function Dictation() {
   const begin = () => {
     const element = document.activeElement
     if (!dictatable(element) || recorder.status === 'transcribing') return
-    if (!ready) return setSetup(true)
     target.current = {
       element,
       start: element.selectionStart,
@@ -60,26 +58,22 @@ export default function Dictation() {
     const text = await recorder.stop()
     if (text) insert(target.current, text)
   }
-  actions.current = { begin, finish, recorder, setup }
+  actions.current = { begin, finish, recorder }
 
   useEffect(() => {
-    if (!voice?.enabled) return
+    if (!ready) return setField(null)
     let held = null
-    const focus = (event) => {
-      setSetup(false)
-      setField(dictatable(event.target) ? event.target : null)
-    }
+    const focus = (event) => setField(dictatable(event.target) ? event.target : null)
     const down = (event) => {
-      const { begin, finish, recorder, setup } = actions.current
+      const { begin, finish, recorder } = actions.current
       const keys = voiceKeys()
       if (held && event.code !== keys.hold) {
         held = null
         recorder.cancel()
       }
-      if (event.key === 'Escape' && (recorder.status !== 'idle' || setup)) {
+      if (event.key === 'Escape' && recorder.status !== 'idle') {
         event.preventDefault()
         event.stopPropagation()
-        setSetup(false)
         return recorder.cancel()
       }
       if (event.repeat || !dictatable(document.activeElement)) return
@@ -112,10 +106,12 @@ export default function Dictation() {
       document.removeEventListener('keyup', up, true)
       removeEventListener('blur', blur)
     }
-  }, [voice?.enabled])
+  }, [ready])
 
   useEffect(() => {
     if (!shown) return setBox(null)
+    // the field makes room for the button, so it never covers what is typed
+    shown.dataset.mic = ''
     const place = () => setBox((shown.isConnected && document.activeElement === shown) || busy ? shown.getBoundingClientRect() : null)
     place()
     const observer = new ResizeObserver(place)
@@ -125,6 +121,7 @@ export default function Dictation() {
     document.addEventListener('focusout', place)
     document.addEventListener('focusin', place)
     return () => {
+      delete shown.dataset.mic
       observer.disconnect()
       removeEventListener('scroll', place, true)
       removeEventListener('resize', place)
@@ -139,27 +136,23 @@ export default function Dictation() {
     return () => clearTimeout(timer)
   }, [recorder.status, recorder.cancel])
 
-  if (!voice?.enabled) return null
+  if (!ready) return null
   const keys = voiceKeys()
   const shortcuts = `${keyName(keys.hold)} (hold), or ${keyName(keys.toggle)}`
-  const message = setup
-    ? 'setup'
-    : { recording: 'Listening… Esc cancels', transcribing: 'Transcribing…', error: recorder.error }[recorder.status]
+  const message = { recording: 'Listening… Esc cancels', transcribing: 'Transcribing…', error: recorder.error }[recorder.status]
   const status = (
     <p role="status" className="sr-only">
-      {setup ? 'Set up voice in Settings to dictate.' : message}
+      {message}
     </p>
   )
   if (!box) return createPortal(status, document.body)
 
-  const inside = box.height >= 28 && box.width >= 120
-  const size = 26
-  const top = inside ? (box.height > 48 ? box.bottom - size - 6 : box.top + (box.height - size) / 2) : box.top + (box.height - size) / 2
-  const left = inside ? box.right - size - 6 : box.right + 6
+  const size = Math.min(26, box.height)
+  const top = box.height > 48 ? box.bottom - size - 6 : box.top + (box.height - size) / 2
+  const left = getComputedStyle(shown).direction === 'rtl' ? box.left + 5 : box.right - size - 5
   const below = top < 44
-  const label = !ready
-    ? 'Set up voice in Settings'
-    : recorder.status === 'recording'
+  const label =
+    recorder.status === 'recording'
       ? 'Stop and insert dictation'
       : recorder.status === 'transcribing'
         ? 'Transcribing'
@@ -178,7 +171,7 @@ export default function Dictation() {
         disabled={recorder.status === 'transcribing'}
         onPointerDown={(event) => event.preventDefault()}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => (!ready ? setSetup((open) => !open) : recorder.status === 'recording' ? finish() : begin())}
+        onClick={() => (recorder.status === 'recording' ? finish() : begin())}
         style={{
           top,
           left,
@@ -191,9 +184,7 @@ export default function Dictation() {
             ? 'bg-red-500 text-white'
             : recorder.status === 'transcribing'
               ? 'bg-pill text-ink'
-              : ready
-                ? 'bg-white/90 text-muted shadow-[0_0_0_1px_#0000001a] hover:bg-white hover:text-ink'
-                : 'bg-white/90 text-muted/60 shadow-[0_0_0_1px_#0000001a] hover:text-muted'
+              : 'bg-white/90 text-muted shadow-[0_0_0_1px_#0000001a] hover:bg-white hover:text-ink'
         }`}
       >
         {recorder.status === 'transcribing' ? <i className="size-3 animate-spin rounded-full border-2 border-ink/25 border-t-ink" /> : <Mic />}
@@ -202,16 +193,10 @@ export default function Dictation() {
         <div
           style={{ top: below ? top + size + 8 : undefined, bottom: below ? undefined : innerHeight - top + 8, right: Math.max(8, innerWidth - left - size) }}
           className={`fixed z-[60] max-w-[min(320px,calc(100vw-16px))] rounded-xl px-3 py-1.5 text-[12px] font-medium shadow-[0_8px_24px_-8px_#0a0f1e40] ${
-            recorder.status === 'error' && !setup ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-ink text-white'
+            recorder.status === 'error' ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-ink text-white'
           }`}
         >
-          {setup ? (
-            <a href="#settings/voice" onMouseDown={(event) => event.preventDefault()} onClick={() => setSetup(false)} className="underline underline-offset-2">
-              Set up voice in Settings
-            </a>
-          ) : (
-            message
-          )}
+          {message}
         </div>
       )}
     </div>,

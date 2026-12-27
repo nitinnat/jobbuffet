@@ -38,6 +38,8 @@ export default function Modal({ label, onClose, mayClose = () => true, drawer, s
   const leave = () => (agreed.current = mayClose())
   useEffect(() => {
     ref.current.showModal()
+    // autoFocus acts before the dialog is open, when nothing in it can be focused
+    ref.current.querySelector('[data-focus]')?.focus()
     return () => (document.getElementById(opener.id) ?? opener).focus()
   }, [])
   return (

@@ -65,6 +65,7 @@
   html { background: var(--color-page); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
   /* what is typed runs from the right when its first letter does */
   input, textarea { unicode-bidi: plaintext; }
+  [data-mic] { padding-inline-end: 36px !important; }
   body { font-size: var(--text-body); line-height: 1.45; font-feature-settings: 'cv11', 'ss01'; }
   button, a { -webkit-tap-highlight-color: transparent; }
   button { cursor: pointer; }

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import changes
 import discover
 import kit
 import layers
@@ -153,6 +154,18 @@ class Copies(Editing):
         for body in [dict(target='nope', base=0, reset=True), dict(target='genai', base=0, reset=True, label='x'),
                      dict(target='genai', base=True, reset=True), dict(target='genai', base=0, restore=4), dict(target='genai', posting='gh-acme-9', base=0, reset=True)]:
             self.assertEqual(self.request('/document/copy', body)[0], 422, body)
+
+    def test_a_second_page_offers_the_master_lines_a_target_leaves_out(self):
+        doc = self.get('target=genai')['document']
+        gone = [doc['sections'][0]['blocks'].pop() for _ in range(2)][::-1]
+        ask = lambda **layout: self.request('/document/copy/draft', dict(target='genai', document=dict(doc, **layout)))[1]
+        self.assertEqual(ask()['left'], [])
+        left = ask(layout=dict(pages=2, tight=0))['left']
+        back = texts(changes.accept(doc, left))
+        for block in gone:
+            self.assertIn(block['text'], back)
+        self.assertEqual(len(back), len(set(back)))
+        self.assertEqual(self.request('/document/draft', dict(document=dict(doc, layout=dict(pages=2, tight=0))))[1]['left'], [])
 
     def test_a_posting_copy_is_what_the_panel_downloads_and_apply_records(self):
         found = self.get('target=platform&posting=gh-acme-1')

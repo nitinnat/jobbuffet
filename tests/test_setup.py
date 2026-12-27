@@ -264,6 +264,14 @@ class Import(Folder):
         self.assertEqual((found['document']['name'], found['check'], found['cut']), ('Jordan Sample', [], False))
         self.assertEqual(resume.clean(found['document']), found['document'])
 
+    def test_a_long_resume_arrives_allowed_the_pages_it_needs(self):
+        jobs = lambda count: ['Riley Example', 'Experience'] + [line for n in range(count) for line in (
+            f'Engineer, Contoso\tJan {2000 + n} – Dec {2000 + n}', *(f'• Built {n + 2} reports that {k + 3} teams read each week to plan their work.' for k in range(4)))]
+        for count, pages in ((2, 1), (13, 2)):
+            document = setup.ruled('text', '\n'.join(jobs(count)).encode())['document']
+            self.assertEqual((resume.layout(document)['pages'], resume.draw(document)[1] >= 0), (pages, True), count)
+        self.assertNotIn('layout', setup.ruled('text', '\n'.join(jobs(2)).encode())['document'])
+
     def test_a_json_resume_fills_the_same_form_and_other_json_is_refused(self):
         found = self.extract('Resume.JSON', json.dumps(dict(basics=dict(name='Riley Example'), work=[dict(name='Contoso', position='Engineer', startDate='2020', endDate='2021')])).encode())
         self.assertEqual(found['document']['sections'][0]['blocks'][0]['text'], 'Engineer, Contoso')

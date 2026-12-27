@@ -6,7 +6,6 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import db
 import discover
-import dol
 import importer
 import paths
 import people
@@ -97,9 +96,9 @@ def build(sponsor_rows, jobs, decisions, leads, saved, careers=(), sources=(), s
             rows[key(source['name'])]['boardUrl'] = boards[source['platform']].format(*source['slug'].split('/'))
     lookup = sponsors.index(sponsor_rows)
     for item in rows.values():
-        item['dol'] = dol.evidence(item['name'], lookup)
-        if item['tier'] in (None, 'unknown'):
-            item['tier'] = sponsors.filed(item['dol']) or item['tier']
+        sponsor, item['dol'] = sponsors.record(item['name'], lookup)
+        if sponsor and not item['tier']:
+            item.update(tier=sponsor['tier'], period=sponsor['period'])
         item['openRoles'].update(count=len(item['openRoles']['roles']), best=item['openRoles']['roles'][:3])
         item['referral'] = referrals.summary(item['name'], item['contacts'], schools)
     return sorted(rows.values(), key=lambda item: item['name'].lower())
@@ -139,7 +138,7 @@ def fetch(url):
         return dict(error='unknown company, contact or role'), 404
     if not (numbers := resume.versions()):
         return dict(error='no résumé on record to describe you from'), 404
-    return referrals.drafts(contact, role, company['name'], resume.read(numbers[0])['document']), 200
+    return referrals.drafts(dict(contact, kind=people.kind_of(contact)), role, company['name'], resume.read(numbers[0])['document']), 200
 
 
 @store.locked

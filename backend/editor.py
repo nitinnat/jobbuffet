@@ -117,7 +117,7 @@ def lines(doc):
 def draft(item, copy=None):
     doc = resume.clean(item.get('document'))
     problems = resume.problems(doc)
-    result = dict(latest=max(resume.versions(), default=None), images=None, room=None, over=0, pages=None, problem=None, suggestions=[],
+    result = dict(latest=max(resume.versions(), default=None), images=None, room=None, over=0, pages=None, problem=None, suggestions=[], left=[],
                   look=resume.described(doc), right=bool((speech := resume.spoken(doc)) and speech.right), violations=[{key: value for key, value in problem.items() if key != 'stops'} for problem in problems])
     if copy:
         made = kit.compose(copy, edited=doc)[1]
@@ -133,6 +133,8 @@ def draft(item, copy=None):
         return dict(result, problem=str(error))
     gone = quality.dismissed()
     result['suggestions'] += [dict(at=at, text=text, line=quality.line(doc, at)) for at, text in found['loose'] if text not in gone]
+    if copy and found['pages'] < resume.layout(doc)['pages']:
+        result['left'] = filling(doc)
     return dict(result, images=page(doc)[0], **{key: found[key] for key in ('room', 'over', 'pages')})
 
 
@@ -263,6 +265,30 @@ def left_out(doc):
                 whole['blocks'].append(block)
             elif not near(block['text']):
                 found[at] = dict(section=section['title'], under=under, blocks=[block])
+    return found
+
+
+def filling(doc):
+    """The lines the document leaves out of the newest master, as changes that put each back at the end of the job or section
+    it was in, as many as its pages hold."""
+    ends, proposed = {}, []
+    old = left_out(doc)
+    for at, entry in old.items():
+        s, blocks = next(((s, section['blocks']) for s, section in enumerate(doc['sections']) if section['title'] == entry['section']), (None, []))
+        if not blocks:
+            continue
+        head = entry['under'] or entry['section']
+        if head not in ends:
+            last = int(entry['under'].split('.')[1]) if entry['under'] else len(blocks) - 1
+            while entry['under'] and last + 1 < len(blocks) and blocks[last + 1]['kind'] == 'paragraph':
+                last += 1
+            ends[head] = f'{s}.{last}'
+        proposed.append(dict(op='add', line=at, text='', after=ends[head]))
+        ends[head] = at
+    found = []
+    for change in review(doc, proposed, '', old):
+        if not change['issues'] and resume.draw(revision.accept(doc, [*found, change]))[1] >= 0:
+            found.append(change)
     return found
 
 
@@ -567,8 +593,8 @@ def fit(doc):
 
 def copy(target, posting, stored):
     """The job a target or a posting copy is generated for, and where its edits are kept. A posting copy is made for one
-    target."""
-    if target not in kit.profiles or not isinstance(posting, (str, type(None))):
+    target, and stays open when the target is gone."""
+    if not isinstance(posting, (str, type(None))) or not kit.usable(target, posting):
         raise ValueError('copy')
     try:
         job = stored(posting) if posting else dict(title=kit.profiles[target]['name'])
@@ -590,7 +616,7 @@ def copies(stored):
             job = stored(entry['posting'])
         except KeyError:
             job = {}
-        found.append(dict(posting=entry['posting'], target=entry['target'], number=entry['number'], label=entry['label'],
+        found.append(dict(posting=entry['posting'], target=entry['target'], targetName=kit.profile_of(entry['target'])['name'], number=entry['number'], label=entry['label'],
                           created=entry['created'], company=job.get('company'), title=job.get('title')))
     return sorted(found, key=lambda entry: entry['created'], reverse=True)
 

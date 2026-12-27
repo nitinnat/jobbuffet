@@ -133,8 +133,13 @@ export default function Dictation() {
     place()
     const observer = new ResizeObserver(place)
     observer.observe(shown)
+    // a centred window moves its fields as it grows
+    const dialog = shown.closest('dialog')
+    if (dialog) observer.observe(dialog)
     addEventListener('scroll', place, true)
     addEventListener('resize', place)
+    // a window takes focus while it is still rising into view
+    addEventListener('animationend', place)
     document.addEventListener('focusout', place)
     document.addEventListener('focusin', place)
     return () => {
@@ -142,6 +147,7 @@ export default function Dictation() {
       observer.disconnect()
       removeEventListener('scroll', place, true)
       removeEventListener('resize', place)
+      removeEventListener('animationend', place)
       document.removeEventListener('focusout', place)
       document.removeEventListener('focusin', place)
     }

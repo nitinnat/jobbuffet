@@ -43,35 +43,28 @@ function sides({ op, before, after, text, blocks, look: next }) {
 function Change({ change, doc, onAccept, onReject }) {
   const runs = change.op === 'rewrite' && diff(plain(change.before), plain(change.after))
   const [now, proposed] = sides(change) ?? []
-  const stale = change.state === 'open' && !applies(doc, change)
+  const stale = !applies(doc, change)
   const blocked = change.issues.length > 0 || stale
   const paragraphs = (rows) => rows.map((row, index) => <span key={index} className={`block ${index ? 'mt-1' : ''}`}>{row}</span>)
   return (
-    <li className={`py-3.5 ${change.state === 'open' ? '' : 'opacity-60'}`}>
+    <li className="py-3.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p title={change.label} className="min-w-0 flex-1 truncate text-[12px] font-semibold">
           {change.label}
         </p>
-        {change.state === 'open' ? (
-          <span className="flex gap-1.5">
-            <button onClick={onReject} className={`${quiet} px-3 py-1 text-[12px]`} aria-label={`Reject: ${change.label}`}>
-              Reject
-            </button>
-            <button
-              onClick={onAccept}
-              disabled={blocked}
-              aria-label={`Accept: ${change.label}`}
-              className={`${primary} px-3 py-1 text-[12px] disabled:cursor-not-allowed disabled:bg-pill disabled:text-muted`}
-            >
-              Accept
-            </button>
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted">
-            <i className={`size-1.5 rounded-full ${change.state === 'accepted' ? 'bg-lime' : 'bg-pill'}`} />
-            {change.state === 'accepted' ? 'Accepted' : 'Rejected'}
-          </span>
-        )}
+        <span className="flex gap-1.5">
+          <button onClick={onReject} className={`${quiet} px-3 py-1 text-[12px]`} aria-label={`Reject: ${change.label}`}>
+            Reject
+          </button>
+          <button
+            onClick={onAccept}
+            disabled={blocked}
+            aria-label={`Accept: ${change.label}`}
+            className={`${primary} px-3 py-1 text-[12px] disabled:cursor-not-allowed disabled:bg-pill disabled:text-muted`}
+          >
+            Accept
+          </button>
+        </span>
       </div>
       <div className="mt-2 grid gap-2 text-[12.5px] leading-[1.5] sm:grid-cols-2">
         <p className="min-w-0 rounded-xl bg-page px-3 py-2 break-words">
@@ -83,10 +76,8 @@ function Change({ change, doc, onAccept, onReject }) {
           {runs ? <Runs runs={runs} hide="-" /> : paragraphs(proposed)}
         </p>
       </div>
-      {change.state === 'open' && (
-        <Issues issues={stale ? ['This line was edited after the proposal, so it can’t be applied'] : change.issues} />
-      )}
-      {change.state === 'open' && !stale && change.check && <p className="mt-2 text-[12.5px] font-medium text-amber-900">{change.check}</p>}
+      <Issues issues={stale ? ['This line was edited after the proposal, so it can’t be applied'] : change.issues} />
+      {!stale && change.check && <p className="mt-2 text-[12.5px] font-medium text-amber-900">{change.check}</p>}
     </li>
   )
 }
@@ -155,7 +146,9 @@ export default function Ask({
       const done = proposal.changes.filter((change) => change.state === 'accepted')
       onApply(accept(doc, targets, proposal.changes, done), targets.length === 1 ? targets[0].label : count(targets.length, 'change'), () => setState(marked('accepted', 'open')))
     }
-    setState(marked('open', outcome))
+    if (outcome === 'rejected') onApply(null, targets.length === 1 ? targets[0].label : count(targets.length, 'change'), () => setState(state))
+    const kept = proposal.changes.some((change) => !ids.has(change.id) && change.state !== 'rejected')
+    setState(outcome === 'rejected' && !kept ? {} : marked('open', outcome))
   }
 
   const open = proposal?.changes.filter((change) => change.state === 'open') ?? []
@@ -241,8 +234,13 @@ export default function Ask({
           <div className="mt-4 border-t border-line pt-3">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p role="status" className={heading}>
-                {proposal.changes.length === 0 ? 'No changes proposed' : count(proposal.changes.length, 'proposed change')}
+                {proposal.changes.length === 0 ? 'No changes proposed' : open.length ? count(open.length, 'proposed change') : `${count(proposal.changes.filter((change) => change.state === 'accepted').length, 'change')} accepted`}
               </p>
+              {open.length === 0 && (
+                <button type="button" onClick={() => setState({})} className={`${quiet} px-3 py-1 text-[12px]`}>
+                  Clear
+                </button>
+              )}
               {open.length > 0 && (
                 <span className="flex gap-1.5">
                   <button onClick={() => settle(open, 'rejected')} className={`${quiet} px-3 py-1 text-[12px]`}>
@@ -262,9 +260,9 @@ export default function Ask({
                 {proposal.more.label}
               </button>
             )}
-            {proposal.note && <p className="mt-1.5 text-[12.5px] text-muted">{proposal.note}</p>}
+            {open.length > 0 && proposal.note && <p className="mt-1.5 text-[12.5px] text-muted">{proposal.note}</p>}
             <ul className="divide-y divide-line">
-              {proposal.changes.map((change) => (
+              {open.map((change) => (
                 <Change
                   key={change.id}
                   change={change}

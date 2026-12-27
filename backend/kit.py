@@ -22,13 +22,28 @@ import shelves
 import user
 
 
-profiles, portfolio = {}, {}
+profiles, portfolio, retired = {}, {}, {}
+# the targets setup makes, for one it took away before it kept them
+shipped = {key: target for track in json.loads(paths.config('setup.json').read_text())['tracks'].values() for key, target in track['targets'].items()}
 
 
 def reload():
-    """The user's own résumé targets and projects, from the database (examples/ has a template of each)."""
-    global profiles, portfolio
-    profiles, portfolio = importer.document('resume-targets', {}), importer.document('portfolio', {})
+    """The user's own résumé targets and projects, from the database (examples/ has a template of each), and the targets setup
+    took away."""
+    global profiles, portfolio, retired
+    profiles, portfolio, retired = (importer.document(name, {}) for name in ('resume-targets', 'portfolio', 'retired-targets'))
+
+
+def usable(target, posting=None):
+    """Whether a résumé can be made for a target: one of the user's, or the one the role's own copy was made for."""
+    own = posting and layers.latest(layers.folder(posting=posting))
+    return target in profiles or bool(own and own['target'] == target)
+
+
+def profile_of(target):
+    """A target by its key. One the user no longer has still serves the role copies made for it."""
+    unknown = dict(name=target.replace('-', ' ').capitalize(), focus='', projects=[], question='Which part of this work would you want to own first, and why?')
+    return unknown | (profiles.get(target) or retired.get(target) or shipped.get(target) or {})
 
 
 catalog = json.loads(paths.config('skills.json').read_text())
@@ -47,9 +62,18 @@ def terms(text):
     return set(re.findall(r'[a-z0-9+#]{3,}',text.lower())) - set('and the with for this that you our are have who from build work team will your their they all across into using built can how when over'.split())
 
 
+# "go" is the language in a list, next to another language, or where only a language can stand
+languages = r'(?:python|java|kotlin|scala|rust|typescript|javascript|node(?:\.js)?|ruby|php|swift|elixir|sql|bash|c\+\+|c#|c)'
+joined = r'(?:\s*[,/&]\s*|\s+(?=and\b|or\b))(?:(?:and/or|and|or)\s+)?'
+go = re.compile(rf'\bgolang\b|\bgo (?:programming|language|engineer|developer|services?|microservices)\b'
+                rf'|(?:(?<!\w){languages}{joined}|\b(?:proficien(?:t|cy)|experienced?|fluen(?:t|cy)|knowledge|expertise|skills|written|coding|programming) (?:in|with|of|using) )'
+                r'go\b(?!-|/no| (?:to|live|beyond|above|deep|deeper|further|back|through)\b)'
+                rf'|\bgo{joined}{languages}(?!\w)|(?:^|[,;:/|(]\s*)go(?=\s*(?:[,;|)]|$))')
+
+
 def mentions(value,text):
     if value=='Go':
-        return re.search(r'\bgolang\b|\bgo (?:programming|language|engineer|developer)|(?:python|java|rust|typescript|c\+\+)[, /]+(?:or )?go\b|\bgo[, /]+(?:python|java|rust|typescript|c\+\+)',text)
+        return go.search(text)
     if value=='REST':
         return re.search(r'\brest(?:ful)? (?:apis?|services?|endpoints?)|\brest[/,]',text)
     if value=='planning':
@@ -267,7 +291,9 @@ def coverage(text, doc, cut=False):
 
     def shows(name, low):
         concept = next((c for c in concepts if c['name'] == name), None)
-        return any(mentions(phrase, low) for phrase in concept['shows']) if concept else says(name, low)
+        # the résumé can also say it as a posting would, unless that is only part of what is asked
+        return (any(mentions(phrase, low) for phrase in concept['shows']) or not concept.get('exact') and bool(concept['ask'].search(low))
+                if concept else says(name, low))
 
     items = []
     for line, kind in rows:
@@ -330,7 +356,7 @@ def library():
     latest = resume.latest()
     entry = resume.read(latest)
     items = [dict(key='master', name='Master résumé', detail=entry['label'], version=latest, created=entry['created'], fileName=user.file_stem('Resume') + '.pdf',
-                  pages=pages(resume.pdf(latest)), gate=gate([], lines=[], suggestions=quality.suggestions(entry['document'])))]
+                  pages=pages(resume.pdf(latest)), gate=gate([problem['text'] for problem in resume.missing(entry['document'])], lines=[], suggestions=quality.suggestions(entry['document'])))]
     for key, profile in profiles.items():
         suggestions = []
         item, found, lines = dict(key=key, name=profile['name'], detail=profile['detail'], version=latest), [], []
@@ -402,7 +428,9 @@ def compose(job, version=None, edited=None, layer=None):
     own = job.get('id') and layers.latest(layers.folder(posting=job['id']))
     target, reason = ((job['target'], 'Chosen in the request') if job.get('target') else
                       (own['target'], 'Your edited copy') if own else target_for(title))
-    profile = profiles[target]
+    if not usable(target, job.get('id')):
+        raise KeyError(target)
+    profile = profile_of(target)
     focus = terms(title+' '+profile['focus'])
     words = terms(text)
 

@@ -57,7 +57,7 @@ export default function Tiles({ today }) {
                       <span className="text-right text-muted tabular-nums">{number(job.dol.h1b)}</span>
                     </>
                   ) : (
-                    <span className="col-span-2 text-muted">No H-1B filings on record</span>
+                    <span className="col-span-2 text-muted">No H-1B filings</span>
                   )}
                 </li>
               ))}

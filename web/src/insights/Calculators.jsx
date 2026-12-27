@@ -1,23 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
+import { amountOf } from '../amount'
+import Info from '../Info'
 import { post } from '../api'
 import { label, money, signed } from './shared'
 import { Button, Label, Tile } from '../ui/bento'
 
 const field = 'w-full rounded-xl border border-line bg-page px-3 py-2 text-[14px] tabular-nums transition-colors outline-none focus:border-ink focus:bg-white'
 
-function Amount({ name, value, onChange }) {
+function Amount({ name, value, onChange, about }) {
+  // what is being typed, such as "200k", stays as typed until the field is left
+  const [typed, setTyped] = useState(null)
   return (
     <label className="flex flex-col gap-1">
-      <span className={label}>{name}</span>
+      <span className={label}>
+        {name}
+        {about && <Info label={name}>{about}</Info>}
+      </span>
       <span className="relative">
         <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span>
         <input
-          inputMode="numeric"
-          value={value == null ? '' : value.toLocaleString('en-US')}
+          data-no-dictation
+          inputMode="decimal"
+          value={typed ?? (value == null ? '' : value.toLocaleString('en-US'))}
           onChange={(event) => {
-            const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 8)
-            onChange(digits ? Number(digits) * (/k/i.test(event.target.value) ? 1000 : 1) : null)
+            setTyped(event.target.value)
+            const amount = amountOf(event.target.value)
+            onChange(amount && Math.min(amount, 100_000_000))
           }}
+          onBlur={() => setTyped(null)}
           className={`${field} pl-6`}
         />
       </span>
@@ -99,7 +109,7 @@ function Move({ inputs, setInputs, results, reference }) {
         <Amount name="Pay now" value={move.current} onChange={(value) => set('current', value)} />
         <Amount name="Pay there" value={move.offered} onChange={(value) => set('offered', value)} />
         <Amount name="Monthly spending now" value={move.spending} onChange={(value) => set('spending', value)} />
-        <Amount name="Moving cost, net" value={move.cost} onChange={(value) => set('cost', value)} />
+        <Amount name="Moving cost you pay" about="After what the new employer covers." value={move.cost} onChange={(value) => set('cost', value)} />
       </div>
       <dl className="mt-4 border-t border-line pt-2 text-[13px]">
         {result ? (

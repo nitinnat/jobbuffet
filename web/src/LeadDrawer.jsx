@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { useSponsored } from './api'
 import Confirm from './Confirm'
 import { RoundLog } from './Interviews'
+import Menu from './Menu'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { Initial, copyText, heading, link } from './ui'
-import { dayOf, labels, short, stages, tiers, today } from './stages'
+import { dayOf, labels, short, stages, tierLabel, today } from './stages'
 import { useDraft } from './useUnsaved'
 
 const dots = {
@@ -16,12 +17,15 @@ const dots = {
   inbound: 'warm-gradient',
 }
 const ordinal = ['1st', '2nd', '3rd']
+// a menu on a grey panel
+const bare = 'text-muted hover:bg-pill hover:text-ink'
 
-export function Due({ row }) {
+export function Due({ row, brief }) {
+  const late = row.daysOverdue && `${row.daysOverdue}d overdue`
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-orange-800 ring-1 ring-orange-200">
       <i className="warm-gradient size-1.5 rounded-full" />
-      {row.daysOverdue ? `Follow-up ${row.daysOverdue}d overdue` : 'Follow-up due'}
+      {brief ? late || 'Due today' : late ? `Follow-up ${late}` : 'Follow-up due'}
     </span>
   )
 }
@@ -81,9 +85,24 @@ export function Timeline({ lead, listed, onWithdraw }) {
               {labels[event.type]}
               {event.stage && event.stage !== labels[event.type] && <span className="font-normal text-muted"> · moved to {event.stage}</span>}
             </b>
-            <time dateTime={event.at ?? undefined} className="flex-none text-[12px] text-muted tabular-nums">
-              {event.at ? short(event.at) : 'Earlier'}
-            </time>
+            <span className="flex flex-none items-center gap-1">
+              <time dateTime={event.at ?? undefined} className="text-[12px] text-muted tabular-nums">
+                {event.at ? short(event.at) : 'Earlier'}
+              </time>
+              {events.length > 1 && !(event.recorded === 0 && event.type === 'saved') && (
+                <Menu
+                  label={`Options for the ${labels[event.type].toLowerCase()} entry${event.at ? ` of ${short(event.at)}` : ''}`}
+                  items={[
+                    {
+                      text: 'Delete',
+                      danger: true,
+                      confirm: `Delete this entry${loses(lead, event) && ` ${loses(lead, event)}`}?`,
+                      onSelect: () => onWithdraw(lead, { entry: event.recorded, type: event.type, ...(loses(lead, event).includes('résumé') && { resume: true }) }),
+                    },
+                  ]}
+                />
+              )}
+            </span>
           </div>
           {event.note && <Clamp text={event.note} className="mt-0.5 text-[12.5px] text-muted" />}
           {event.resumePdf && !listed && (
@@ -91,18 +110,6 @@ export function Timeline({ lead, listed, onWithdraw }) {
               Résumé you sent
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
-          )}
-          {events.length > 1 && !(event.recorded === 0 && event.type === 'saved') && (
-            <span className="mt-0.5 block text-[12px]">
-              <Confirm
-                question={`Delete this entry${loses(lead, event) && ` ${loses(lead, event)}`}?`}
-                action="Delete"
-                label={`Delete the ${labels[event.type].toLowerCase()} entry${event.at ? ` of ${short(event.at)}` : ''}`}
-                onConfirm={() => onWithdraw(lead, { entry: event.recorded, type: event.type, ...(loses(lead, event).includes('résumé') && { resume: true }) })}
-              >
-                Delete
-              </Confirm>
-            </span>
           )}
         </li>
       ))}
@@ -122,24 +129,16 @@ export function EventForm({ lead, onRecord }) {
         onRecord(lead, { type, at: at === today() ? undefined : at, note: note.value }).then((saved) => saved && note.discard())
       }}
     >
-      <div role="group" aria-label="Event type" className="flex flex-wrap gap-1.5">
-        {Object.keys(labels)
-          .filter((kind) => kind !== 'saved')
-          .map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={kind === type}
-              onClick={() => setType(kind)}
-              className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                kind === type ? 'bg-ink text-white' : 'bg-page text-muted hover:bg-pill hover:text-ink'
-              }`}
-            >
-              {labels[kind]}
-            </button>
-          ))}
-      </div>
-      <div className="mt-2.5 grid grid-cols-[auto_1fr] gap-2">
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <select aria-label="Event type" value={type} onChange={(event) => setType(event.target.value)} className={input}>
+          {Object.entries(labels)
+            .filter(([kind]) => kind !== 'saved')
+            .map(([kind, text]) => (
+              <option key={kind} value={kind}>
+                {text}
+              </option>
+            ))}
+        </select>
         <input type="date" required aria-label="Event date" max={today()} value={at} onChange={(event) => setAt(event.target.value)} className={`${input} w-[136px]`} />
         <input
           aria-label="Note"
@@ -148,7 +147,7 @@ export function EventForm({ lead, onRecord }) {
           value={note.value}
           onChange={(event) => note.set(event.target.value)}
           placeholder={type === 'note' ? 'What happened?' : 'Note (optional)'}
-          className={input}
+          className={`${input} col-span-2`}
         />
       </div>
       <button className={`mt-2.5 w-full ${primary}`}>{type === 'note' ? 'Add note' : `Record ${labels[type].toLowerCase()}`}</button>
@@ -328,7 +327,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
     ['Applied', lead.appliedAt && short(lead.appliedAt)],
     ['Source', lead.source],
     ['Follow up on', lead.due && short(lead.due)],
-    sponsored && ['H-1B record', sponsor ? `${tiers[sponsor.tier]?.[0] ?? 'No filing data'}${sponsor.filings ? ` · ${sponsor.filings.toLocaleString('en-US')} filings, ${sponsor.aiFilings.toLocaleString('en-US')} AI roles` : sponsor.approvals ? ` · ${sponsor.approvals.total.toLocaleString('en-US')} approved petitions, ${sponsor.approvals.period}` : ''}` : 'Not in the filing data', true],
+    sponsored && ['H-1B record', sponsor ? `${tierLabel(sponsor.tier)}${sponsor.filings ? ` · ${sponsor.filings.toLocaleString('en-US')} filings, ${sponsor.aiFilings.toLocaleString('en-US')} AI roles` : sponsor.approvals ? ` · ${sponsor.approvals.total.toLocaleString('en-US')} approved petitions, ${sponsor.approvals.period}` : ''}` : tierLabel(), true],
     sponsored && ['Work authorization note', lead.visa, true],
     ['Next step', lead.next, true],
   ].filter((fact) => fact?.[1])
@@ -382,16 +381,18 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-page px-3 py-2.5">
                 {due ? <Due row={due} /> : <span className="font-medium">{ordinal[reminder.reminder - 1]} follow-up · due {short(reminder.due)}</span>}
                 {due && <span className="text-[12px] text-muted">{ordinal[due.reminder - 1]} follow-up of 2, due {short(due.due)}</span>}
-                <span className="ml-auto flex gap-3 text-[12px]">
+                <span className="ml-auto flex items-center gap-2 text-[12px]">
                   <button onClick={() => onRecord(lead, { type: 'follow_up_sent' })} className={link}>
                     Mark sent
                   </button>
-                  <button onClick={() => onDefer(lead, 'snooze')} className={link}>
-                    Snooze
-                  </button>
-                  <button onClick={() => onDefer(lead, 'dismiss')} className={link}>
-                    Dismiss
-                  </button>
+                  <Menu
+                    label="Options for the follow-up"
+                    className={bare}
+                    items={[
+                      { text: 'Snooze 3 days', onSelect: () => onDefer(lead, 'snooze') },
+                      { text: 'Dismiss', onSelect: () => onDefer(lead, 'dismiss') },
+                    ]}
+                  />
                 </span>
               </div>
             )}
@@ -404,7 +405,7 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
                     Done
                   </button>
                   <button onClick={() => onDefer(lead, 'snooze', 'planned')} className={link}>
-                    Snooze 3 days
+                    Snooze
                   </button>
                 </span>
               </div>
@@ -454,12 +455,14 @@ export default function LeadDrawer({ lead, due, planned, upcoming, notice, statu
               <a href={`#resume?job=${encodeURIComponent(lead.id)}`} className={quiet}>
                 Tailor résumé
               </a>
-              <a href={`#people?job=${encodeURIComponent(lead.id)}`} className={quiet}>
-                Who to ask
-              </a>
-              <a href={`#prep?job=${encodeURIComponent(lead.id)}`} className={quiet}>
-                Prepare for the interview
-              </a>
+              <Menu
+                label="More for this role"
+                items={[
+                  { text: 'Role page', href: `#role/${encodeURIComponent(lead.link?.live ? lead.link.id : lead.id)}` },
+                  { text: 'Who to ask', href: `#people?job=${encodeURIComponent(lead.id)}` },
+                  { text: 'Prepare for the interview', href: `#prep?job=${encodeURIComponent(lead.id)}` },
+                ]}
+              />
             </div>
           </Section>
 

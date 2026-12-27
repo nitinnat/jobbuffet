@@ -1,4 +1,4 @@
-"""Prints what /feed answers over the demo and over the persona's fixtures, with the markets, for web/src/search.test.js."""
+"""Prints what /feed and /insights answer over the demo and over the persona's fixtures, with the markets, for web/src/search.test.js."""
 import contextlib
 import json
 import sys
@@ -23,7 +23,7 @@ def answers(build):
         Thread(target=httpd.serve_forever, daemon=True).start()
         try:
             profile = ask(httpd, '/profile')['profile']
-            return dict(feed=ask(httpd, '/feed'), searches=ask(httpd, '/searches'),
+            return dict(feed=ask(httpd, '/feed'), searches=ask(httpd, '/searches'), insights=ask(httpd, '/insights'),
                         markets=[*(['Remote'] if profile['remote'] else []), *(market['name'] for market in profile['markets'])])
         finally:
             httpd.shutdown()

@@ -198,11 +198,11 @@ class Resolver(unittest.TestCase):
         user = self.prompts[0][0]
         self.assertEqual((user.count('<input>'), user.count('</input>')), (1, 1))
 
-    def test_without_a_model_the_heuristics_answer_and_say_so(self):
+    def test_without_a_model_the_heuristics_answer(self):
         with mock.patch.object(vet.llm, 'ask', mock.Mock(side_effect=vet.llm.Unavailable('No provider is configured.'))), \
                 mock.patch.object(vet, 'heuristic', lambda name: [dict(domain='timely.com', sources=['its home page'])]):
             found = vet.resolve(vet.identify('Timely'), 'Timely')
-        self.assertEqual((found['resolver'], found['note']), ('Wikidata, your roles and site checks', 'AI web search unavailable: No provider is configured.'))
+        self.assertEqual((found['resolver'], found['note']), ('Wikidata, your roles and site checks', None))
 
 
 class Gdelt(unittest.TestCase):
@@ -220,6 +220,54 @@ class Gdelt(unittest.TestCase):
         with mock.patch.object(vet, 'http', lambda url, **_: outbound.Response(429, url, {}, b'')), \
                 mock.patch.dict(vet.config, gdelt_gap=0, gdelt_waits=(0, 0)), self.assertRaisesRegex(vet.Limited, 'rate limited 3 times'):
             vet.gdelt(dict(name='Acme', domain=None, ambiguous=False), vet.Ledger(), reports.append)
+
+
+class Patience(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_a_source_that_does_not_answer_is_left_behind_and_said_so(self):
+        release, part = Event(), lambda *_: dict(status='empty')
+        self.addCleanup(release.set)
+
+        def stuck(case, ledger, report, early):
+            early(dict(status='retrying', note='waiting'))
+            release.wait(20)
+            early(dict(status='ok', articles=[]))
+            return dict(status='ok')
+        with mock.patch.multiple(vet, wiki=lambda *_: release.wait(20) or dict(status='empty'), trust=lambda *_: (dict(status='empty'), None, None), gdelt=stuck,
+                                 google_news=part, hacker_news=part, sec=part, github=part, blog=part, contact=lambda: None), \
+                mock.patch.dict(vet.config, head=0.2, patience=1):
+            vet.build('acme', 'Acme')
+            found = vet.load('acme')
+            self.assertEqual(found['status'], 'done')
+            self.assertEqual({name: row['status'] for name, row in found['sections'].items()},
+                             dict(dict.fromkeys(('trust', 'sec', 'gnews', 'hn', 'github', 'blog'), 'empty'), wiki='error', news='error'))
+            self.assertEqual(found['sections']['news']['error'], 'no answer in 1 s')
+            release.set()
+            vet.sleep(0.3)
+            self.assertEqual(vet.load('acme')['sections']['news']['status'], 'error')
+
+    def test_headlines_are_kept_when_the_counts_after_them_are_refused(self):
+        article = dict(title='Acme raises $5M', url='https://news.example/1', domain='news.example', seendate='20261201T000000Z')
+        early = []
+        answers = iter([(200, json.dumps(dict(articles=[article])).encode()), (429, b''), (429, b'')])
+
+        def get(url, **_):
+            status, body = next(answers)
+            return outbound.Response(status, url, {}, body)
+        with mock.patch.object(vet, 'http', get), mock.patch.dict(vet.config, gdelt_gap=0, gdelt_waits=(0,)):
+            found = vet.gdelt(dict(name='Acme', domain=None, ambiguous=False), vet.Ledger(), lambda note: None, early.append)
+        self.assertEqual(([row['title'] for row in early[0]['articles']], found['status'], len(found['articles'])), (['Acme raises $5M'], 'ok', 1))
+        self.assertIn('not the weekly counts', found['note'])
+
+    def test_old_news_and_cut_off_text(self):
+        self.assertTrue(vet.layoff.search('Twilio is laying off 17% of workforce'))
+        self.assertTrue(vet.layoff.search('Acme lays off 40'))
+        text = 'Acme makes anvils. Its founder left in 2020 when he resigned over a dispute.'
+        self.assertEqual(vet.sentences(text, 40), 'Acme makes anvils.')
+        self.assertEqual(vet.sentences(text, 500), text)
 
 
 class Stored(unittest.TestCase):
@@ -346,6 +394,16 @@ class Trust(unittest.TestCase):
         self.assertEqual(found['level'], 'red')
         self.assertIn('Sender domain acme-careers.com imitates acme.com', {check['text'] for check in found['checks']})
 
+    def test_a_site_that_could_not_be_read_is_not_a_warning(self):
+        def large(url, **_):
+            raise outbound.TooLarge(url)
+        for http, reason in ((large, 'its page is too large to read'), (player(), 'no answer from here')):
+            with mock.patch.object(vet, 'http', http):
+                found, response = vet.site('acme.com', vet.Ledger())
+            self.assertEqual((found['level'], found['text'], response), ('info', f'Could not check acme.com: {reason}', None))
+        with mock.patch.object(vet, 'site', lambda domain, ledger: (found, None)), mock.patch.object(vet, 'domain_checks', lambda *_: []):
+            self.assertEqual(vet.trust(self.case(domain='acme.com'), self.ledger, now)[0]['level'], 'unknown')
+
     def test_an_ordinary_message_from_a_hiring_service_raises_nothing(self):
         found, _, _ = vet.trust(self.case(sender='greenhouse.io', message='We are hiring a senior engineer. Would you like to talk this week?'),
                                 self.ledger, now)
@@ -393,7 +451,7 @@ class Routes(test_prep.Server):
         self.assertEqual(self.request('/vet', dict(text='')), (422, None))
         self.assertEqual(self.request('/vet', dict(text='x' * 9000)), (422, None))
         self.assertEqual(self.request('/vet', dict(text='jane@acme-labs.io')), (202, dict(key='acme-labs-io')))
-        self.assertEqual(self.started, [('acme-labs-io', 'jane@acme-labs.io', None)])
+        self.assertEqual(self.started, [('acme-labs-io', 'jane@acme-labs.io', dict(domain='acme-labs.io', origin='sender'))])
         status, found = self.request('/vet')
         self.assertEqual((status, found['history'], found['secContact']), (200, [], False))
         self.assertEqual(self.request('/vet/nothing-here'), (404, None))
@@ -415,9 +473,49 @@ class Routes(test_prep.Server):
         answer = json.loads((fixtures / 'resolver.json').read_text())['resolver']['<input>\nTimely\n</input>']
         self.enterContext(mock.patch.object(vet.llm, 'ask', lambda *args, **options: dict(data=answer, provider='codex')))
         text = 'Hi,\nI lead recruiting at Timely and we are hiring a Staff Engineer.\nBest, Jane\njane@gettimely.com'
-        self.assertEqual(self.request('/vet', dict(text=text)), (202, dict(key='gettimely-com')))
+        status, found = self.request('/vet', dict(text=text))
+        self.assertEqual(status, 202)
+        self.assertRegex(found['key'], r'^message-[0-9a-f]{12}$')
         self.assertEqual(self.started[0][2], dict(domain='gettimely.com', origin='AI web search (Codex CLI)', resolver='AI web search (Codex CLI)',
                                                   description='Provides appointment scheduling and business management software for salons and beauty professionals.'))
+
+    def test_a_message_is_kept_apart_from_the_company_it_names(self):
+        scam = 'Hello,\nStripe selected you. Send your bank account details to start.\nstripe.hr.team@gmail.com'
+        with mock.patch.object(vet, 'resolve', lambda case, text: dict(resolver='site checks', note=None, candidates=[dict(domain='stripe.com', sources=[], sender=False)])):
+            key = vet.post('/vet', dict(text=scam))[0]['key']
+            self.assertEqual(vet.post('/vet', dict(text=scam + '  '))[0]['key'], key)
+            self.assertEqual(vet.post('/vet', dict(text='Stripe'))[0], dict(key='stripe-com'))
+        self.assertTrue(key.startswith('message-'))
+        self.assertEqual([args[2]['domain'] for args in self.started], ['stripe.com'] * 3)
+        for name, text in ((key, scam), ('stripe-com', 'Stripe')):
+            vet.draft(name, text, dict(domain='stripe.com', origin='chosen'))
+        self.assertEqual({row['key']: row['message'] for row in vet.history()}, {key: True, 'stripe-com': False})
+        self.assertTrue(vet.get(f'/vet/{key}')[0]['message'])
+        # an address at the company's own site is a check of that company; one elsewhere is not
+        self.assertFalse(vet.apart(dict(vet.identify('dana@stripe.com'), domain='stripe.com')))
+        self.assertTrue(vet.apart(dict(vet.identify('Stripe dana@stripe-careers.com'), domain='stripe.com')))
+
+    def test_an_address_that_names_no_company_says_so(self):
+        for address, reason in (('jobs.talent.recruiter@gmail.com', 'gmail.com is free mail'), ('no-reply@greenhouse.io', 'greenhouse.io sends mail for many employers')):
+            found, status = vet.post('/vet', dict(text=address))
+            self.assertEqual(status, 422)
+            self.assertIn(reason, found['error'])
+            self.assertIn('paste the whole message', found['error'])
+        self.assertEqual(self.started, [])
+
+    def test_a_check_from_a_company_s_page_never_asks_which_one(self):
+        self.enterContext(mock.patch.object(vet, 'http', player('podium')))
+        self.assertEqual(self.request('/vet', dict(text='Podium', known=True)), (202, dict(key='podium-com')))
+        self.assertEqual(self.started[0][2]['domain'], 'podium.com')
+        rows = [dict(domain='authy.com', sources=['Wikidata']), dict(domain='twilio.com', sources=['Wikidata'])]
+        self.assertEqual(vet.own(rows, 'Twilio')['domain'], 'twilio.com')
+        self.assertEqual(vet.own([dict(domain='example.com', sources=['your roles']), *rows], 'Twilio')['domain'], 'twilio.com')
+        self.assertEqual(vet.own([rows[0], dict(domain='sendgrid.com', sources=['your roles'])], 'Twilio')['domain'], 'sendgrid.com')
+
+    def test_a_name_that_only_contains_a_known_company_s_name_is_checked_as_typed(self):
+        self.enterContext(mock.patch.object(vet, 'http', player('podium')))
+        self.assertEqual(self.request('/vet', dict(text='Podium Recruiting Agency')), (202, dict(key='podium-recruiting-agency')))
+        self.assertEqual(self.started, [('podium-recruiting-agency', 'Podium Recruiting Agency', None)])
 
     def test_a_cross_site_post_is_refused(self):
         response = self.call('/vet', dict(text='Acme'), Origin='http://evil.example')

@@ -209,7 +209,7 @@ def sponsor(job, status=None):
         start, _, end = record['period'].removeprefix('CY').partition('-')
         reason = f"{record['filings']:,} H-1B filings in {start}-{end[2:]}, {record['aiFilings']:,} for AI or ML roles"
     elif record.get('approvals'):
-        reason = f"{record['approvals']['total']:,} approved H-1B petitions in {record['approvals']['period']}, LCA filings missing from the data"
+        reason = f"{record['approvals']['total']:,} approved H-1B petitions in {record['approvals']['period']}, no filings in the data"
     else:
         reason = (None if filed else f"{job['dol']['h1b']:,} H-1B filings in {job['dol']['year']}" if record and job.get('dol')
                   else 'No H-1B filings on record' if record else 'Not in the H-1B filing data, sponsorship unknown')
@@ -540,6 +540,20 @@ def rows(jobs, decisions, leads):
                    status=next((stages[name] for name in known if name in stages), decided and 'Passed'),
                    reason=decided and passed[decided],
                    **(dict(research=True) if job.get('researchId') else {}), **(dict(closed=True) if job.get('researchClosed') else {}))
+
+
+def listed(jobs, decisions, leads):
+    """The roles Find's Open view holds before similar ones are grouped: every live role that is not passed on."""
+    passed = set(decisions) | {name for decision in decisions.values() for name in decision.get('keys') or []}
+    held = {name for lead in leads for name in (lead.get('id'), (lead.get('link') or {}).get('id'), canonical(lead.get('url'))) if name}
+    names = lambda job: {job['id'], key(job), *copies(job)}
+    return [job for job in jobs if not names(job) & passed or names(job) & held]
+
+
+def folded(jobs):
+    """One role per group of similar ones, as search.js folds a list: a role goes when the one it resembles is in the list."""
+    leaders = {job['id'] for job in jobs if not job.get('similarTo')}
+    return [job for job in jobs if job.get('similarTo') not in leaders]
 
 
 def today(jobs, decisions, leads, now=None):

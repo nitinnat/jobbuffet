@@ -293,7 +293,7 @@ lengths = (('one-page', 'short'), ('with-projects', 'long'))
 port = os.environ.get('PORT') or '8741'
 hosts = os.environ.get('ALLOWED_HOSTS', f'localhost:{port},127.0.0.1:{port},dashboard:8000').split(',')
 no_master = dict(error='no_master', reason='There is no résumé yet. Add one on the Résumé tab.')
-demo_reads = ('/kit', '/document/draft', '/document/fit', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
+demo_reads = ('/kit', '/document/draft', '/document/copy/draft', '/document/fit', '/studio/layout', '/setup/demo', '/triage', '/triage/gate', voice.transcribe_path, voice_commands.path)
 web = Path(os.environ.get('WEB_ROOT','/srv/web'))
 web_files = {'/'+path.relative_to(web).as_posix(): path for path in web.rglob('*') if path.is_file()}
 web_files['/'] = web/'index.html'

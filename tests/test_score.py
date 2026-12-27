@@ -234,7 +234,7 @@ class Sponsor(unittest.TestCase):
         amazon = dict(name='Amazon', tier='some', filings=None, aiFilings=None, period='CY2025-2026',
                       approvals=dict(period='FY2023', total=4983, entities={}))
         self.assertEqual(score.sponsor(job('AI Engineer', sponsor=amazon)),
-                         (14, '4,983 approved H-1B petitions in FY2023, LCA filings missing from the data'))
+                         (14, '4,983 approved H-1B petitions in FY2023, no filings in the data'))
 
     def test_reason_names_filings(self):
         reason = score.sponsor(job('AI Engineer', sponsor=STRONG))[1]

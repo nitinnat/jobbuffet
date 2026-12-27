@@ -12,7 +12,7 @@ export const views = {
   passed: (job, status) => status === 'Passed',
 }
 
-export const defaults = { q: '', market: null, family: null, tier: null, fit: null, pay: null, research: null, since: null, sort: 'score', view: 'open' }
+export const defaults = { q: '', market: null, family: null, company: null, tier: null, fit: null, pay: null, research: null, since: null, sort: 'score', view: 'open' }
 const at = (time) => Date.parse(time) || 0
 const words = (text) => plain(text).split(/\s+/).filter(Boolean)
 export const says = (job, query) => {
@@ -26,6 +26,7 @@ const tests = {
     return named.length ? named.includes(market) : market === elsewhere
   },
   family: (job, family) => job.families?.includes(family),
+  company: (job, company) => job.company === company,
   tier: (job, tier) => tierOf(job.sponsor) === tier,
   fit: (job, fit) => fitOf(job) === fit,
   // the most a posting says it pays, in thousands; one that says nothing is not found
@@ -46,6 +47,8 @@ export const fold = (jobs) => {
   const leaders = new Set(jobs.filter((job) => !job.similarTo).map((job) => job.id))
   return jobs.filter((job) => !leaders.has(job.similarTo))
 }
+// how many rows a set of filters lists: Find's counts and every number in Market that opens a list
+export const count = (jobs, filters, markets, statusOf) => fold(find(jobs, { ...defaults, ...filters }, markets, statusOf)).length
 // new: first seen after the scan the search was last looked at from and after the first scan under the current targets, and not
 // passed on, saved or applied to
 export const newSince = (feed, seen, statusOf = own) => {

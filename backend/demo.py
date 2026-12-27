@@ -16,6 +16,7 @@ import kit
 import paths
 import pipeline
 import research
+import vet
 
 # fictional companies and roles for the demo feed; the persona in backend/fixtures/persona is the person searching
 companies = ('Contoso', 'Fabrikam', 'Litware', 'Proseware', 'Woodgrove Bank', 'Alpine Ski House', 'Coho Winery', 'Lucerne Publishing',
@@ -140,8 +141,44 @@ def build(now):
     db.put_document('searches', [dict(id=f'{n:016x}', name=name, filters=filters, seen=day(back)) for n, (name, back, filters) in enumerate(saved)])
     db.put_document('insights-inputs', dict(offers=[dict(typed, due=day(-8)[:10])], move={}))
     kit.reload()
+    vetted(now)
     sent = jobs[-len(moved) - 1]
     pipeline.post(f'/leads/{sent["id"]}/apply', dict(requestId='demo', job=sent, at=day(2)[:10], resume='auto'), now, sent=application)
+
+
+def vetted(now):
+    """A finished check of the first demo company, so the demo shows one. Every fact is invented and links to example.com."""
+    name, site, ledger = companies[0], f'{companies[0].lower()}.example.com', vet.Ledger()
+    day = lambda back: (now - timedelta(days=back)).date().isoformat()
+    page = f'https://{site}/'
+    fact = lambda source, label, path='': ledger.add(source, label, page + path)
+    checks = [dict(level='good', text=text, id=fact('trust', text)) for text in (
+        f'Domain {site} was registered {day(4200)} (11 years ago)', f'{site} receives mail (MX records)', f'{site} publishes SPF sender policy',
+        f'{site} DMARC policy: reject', f'{site} is up over TLSv1.3, certificate from a public CA')]
+    rounds = [dict(form='D', date=day(back), sold=sold, offered=sold, firstSale=day(back + 20), industry='Other Technology', url=page + f'filings/{n}',
+                   id=fact('sec', f'Form D: ${sold // 10**6}M sold', f'filings/{n}')) for n, (back, sold) in enumerate(((240, 60_000_000), (980, 18_000_000)))]
+    stories = [dict(title=title, url=page + f'news/{n}', source='news.example.com', date=day(back), tone=dict(label=tone, by='headline words'), via='Google News',
+                    id=fact('gnews', f'Headline: {title}', f'news/{n}'))
+               for n, (back, tone, title) in enumerate(((12, 'positive', f'{name} opens a search lab in New York'), (95, 'neutral', f'{name} names a new head of engineering'),
+                                                        (240, 'positive', f'{name} raises $60M to rebuild product search')))]
+    launch = dict(title=f'Show HN: {name} open-sources its ranking evaluation kit', url=page + 'blog/eval-kit', thread=page + 'hn/1', points=212, comments=64,
+                  date=day(150), kind='launch', id=fact('hn', 'Hacker News launch: ranking evaluation kit', 'hn/1'))
+    posts = [dict(title=title, url=page + f'blog/{n}', date=day(back), id=fact('blog', f'Company blog post: {title}', f'blog/{n}'))
+             for n, (back, title) in enumerate(((9, 'How we measure ranking changes'), (40, 'Moving search to hybrid retrieval')))]
+    sections = dict(
+        wiki=dict(status='ok', id='Q0', url=page + 'about', label=name, ambiguous=False, description='maker of product search software',
+                  founded=dict(value=str(now.year - 11), date=day(4200), id=fact('wiki', f'Founded {now.year - 11}', 'about')),
+                  hq=dict(value='New York', id=fact('wiki', 'Headquarters: New York', 'about')),
+                  employees=dict(value=420, date=str(now.year - 1), id=fact('wiki', 'Employees: 420', 'about'))),
+        trust=dict(status='ok', level='green', score=100, checks=checks, note=None),
+        sec=dict(status='ok', public=False, cik=0, name=f'{name} Inc.', formD=rounds, filings=[], series={}, sic=None, state='DE', website=None),
+        news=dict(status='empty', articles=[], volume=[], spikes=[], note=None), gnews=dict(status='ok', articles=stories),
+        hn=dict(status='ok', stories=[launch]), github=dict(status='empty'), blog=dict(status='ok', feed=page + 'blog/feed.xml', posts=posts))
+    dossier = dict(key=vet.slug(site), input=name, resolved=dict(domain=site, origin='input'), status='done', started=now.isoformat(), finished=now.isoformat(),
+                   identity=dict(name=name, named='input', site=site, sender=None, senderAddress=None, links=[], message='', domain=site, domainFrom='input',
+                                 resolver=None, description=None, ambiguous=False),
+                   sections=sections, evidence=ledger.rows, read=None)
+    vet.save(dict(dossier, timeline=vet.timeline(dossier)))
 
 
 def switch(on):

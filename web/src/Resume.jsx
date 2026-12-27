@@ -11,10 +11,8 @@ import Versions from './Versions'
 import Editor from './editor/Editor'
 import { Resume as Import } from './Setup'
 
-const lengths = (item) => [
-  ['one-page', item.pages > 1 ? 'Two pages' : 'One page'],
-  ['with-projects', 'With projects'],
-]
+const projects = (item) => item?.longPages > item?.pages
+const lengths = (item) => [['one-page', item.pages > 1 ? 'Two pages' : 'One page'], ...(projects(item) ? [['with-projects', 'With projects']] : [])]
 const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 const source = (item, length) => (item.key === 'master' ? '/resume' : `/resume-target/${item.key}.pdf?length=${length}`)
 const lineLink = (item, violation) => {
@@ -54,7 +52,7 @@ function Preview({ item, onClose }) {
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-5 py-3.5">
           <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{item.name}</h2>
           <div className="order-last flex w-full items-center justify-between gap-3 sm:order-none sm:w-auto">
-            {item.key !== 'master' && <Segmented label="Length" value={length} options={lengths(item)} onChange={setLength} />}
+            {lengths(item).length > 1 && <Segmented label="Length" value={length} options={lengths(item)} onChange={setLength} />}
             {item.gate.passed && (
               <a href={source(item, length)} download className={button('primary')}>
                 Download
@@ -146,7 +144,7 @@ function Item({ item, marked, onPreview, onEdit }) {
       <div className="mt-auto pt-4 max-sm:pt-3">
         <div className="flex flex-wrap items-center gap-2 border-t border-tile-line pt-3.5 max-sm:pt-3">
           <span className="mr-auto text-[12px] text-muted tabular-nums">
-            {item.pages ? `${lengths(item)[0][1]}: ${pages(item.pages)}${item.longPages ? ` · With projects: ${pages(item.longPages)}` : ''}` : 'Not rendered'}
+            {item.pages ? `${pages(item.pages)}${projects(item) ? ` · ${item.longPages} with projects` : ''}` : 'Not rendered'}
           </span>
           <Button variant="quiet" onClick={onPreview} className="sm:hidden">
             Preview
@@ -197,6 +195,9 @@ function Overview({ library, editing, onEdit }) {
           <Button onClick={() => onEdit('master')} aria-pressed={editing === 'master'}>
             Edit
           </Button>
+          <Button as="a" href="#resume?start=add" variant="quiet" onClick={() => jump('editor')}>
+            Upload new
+          </Button>
           <Button variant="quiet" onClick={() => jump('versions')}>
             Versions
           </Button>
@@ -238,9 +239,8 @@ function Overview({ library, editing, onEdit }) {
   )
 }
 
-function Copies({ library }) {
+function Copies() {
   const copies = useResource('/document/copies')
-  const names = Object.fromEntries((library ?? []).map((item) => [item.key, item.name]))
   if (!copies.data?.length) return null
   return (
     <section aria-labelledby="copies-title" className="mt-8">
@@ -252,7 +252,7 @@ function Copies({ library }) {
               <div className="min-w-0 flex-1 basis-56">
                 <p className="truncate font-semibold">{entry.company ? `${entry.company} · ${entry.title}` : 'A role no longer in your feed'}</p>
                 <p className="text-[12px] text-muted">
-                  From the {names[entry.target] ?? entry.target} target · v{entry.number}, {entry.label} · {short(entry.created)}
+                  From the {entry.targetName} target · v{entry.number}, {entry.label} · {short(entry.created)}
                 </p>
               </div>
               {entry.company && (
@@ -291,7 +291,7 @@ export default function Resume() {
   }, [])
   const person = useProfile()?.profile.name ?? ''
   const [added, setAdded] = useState({})
-  const adding = params.get('start') === 'add' && library.data?.length === 0
+  const adding = params.get('start') === 'add' && Boolean(library.data)
   const job = params.get('job')
   const marked = params.get('target')
   const master = library.data?.[0]
@@ -337,7 +337,6 @@ export default function Resume() {
       <div id="editor" className="scroll-mt-4">
         {adding ? (
           <Import
-            first
             values={{ name: person, ...added }}
             set={(patch) => setAdded((previous) => ({ ...previous, ...patch }))}
             next={() => {
@@ -346,10 +345,17 @@ export default function Resume() {
             }}
           />
         ) : (
-          <Editor key={editing} copy={copy} stamp={stamp} onPublished={changed} goTo={params.get('line')} />
+          <Editor
+            key={editing}
+            copy={copy}
+            stamp={stamp}
+            onPublished={changed}
+            goTo={params.get('line')}
+            projects={projects(library.data?.find((item) => item.key === editing))}
+          />
         )}
       </div>
-      <Versions key={`versions-${editing}`} copy={copy} stamp={stamp} onRestored={restored} />
+      {library.data?.length !== 0 && <Versions key={`versions-${editing}`} copy={copy} stamp={stamp} onRestored={restored} />}
       {library.data?.length !== 0 && (
         <div className="mt-8">
           <Heading title="Targets" />
@@ -375,7 +381,7 @@ export default function Resume() {
               ))}
         </div>
       )}
-      <Copies key={stamp} library={library.data} />
+      <Copies key={stamp} />
       {preview && <Preview item={preview} onClose={() => setPreview(null)} />}
       {job && (
         <Tailor

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Label } from '../ui/bento'
 import { get, post, useAi, useSponsored } from '../api'
 import { Notice, quiet } from '../Modal'
 import { tierChips } from '../stages'
@@ -43,7 +44,7 @@ function Missing({ section, what }) {
   if (!section) return <div aria-busy="true" aria-label={`Loading ${what}`} className="skeleton mt-3 h-16" />
   const text =
     section.status === 'error'
-      ? `Couldn’t reach ${what} (${section.error}).`
+      ? `Could not check ${what} (${section.error}).`
       : section.status === 'skipped' || section.status === 'retrying'
         ? section.note
         : `Not found in ${what}.`
@@ -214,9 +215,7 @@ function Read({ dossier, onRead }) {
             </div>
           ))}
         </>
-      ) : (
-        <p className="mt-2 text-muted">A short verdict, strengths, risks and questions to ask, written only from the evidence on this page and citing it.</p>
-      )}
+      ) : null}
       <div className="mt-auto pt-4">
         <button onClick={ask} disabled={state.busy || dossier.status !== 'done' || ai === false} className={`${quiet} disabled:opacity-40`}>
           {state.busy ? 'Reading…' : read ? 'Read again' : 'Get AI read'}
@@ -256,7 +255,6 @@ function Events({ dossier }) {
       {events.length ? (
         <div className="mt-3">
           <Timeline events={events} from={from} to={now + 0.02 * (now - from)} />
-          <p className="mt-2 text-[11px] text-muted">Hover a dot for details; click it to open the source.</p>
         </div>
       ) : dossier.status === 'running' ? (
         <div aria-busy="true" aria-label="Loading timeline" className="skeleton mt-3 h-32" />
@@ -273,11 +271,10 @@ function Money({ sec, contact }) {
       <h2 className={heading}>Financials and funding</h2>
       {sec?.status === 'skipped' && !contact ? (
         <p className="mt-2 text-[12.5px] text-muted">
-          SEC filings need a contact email, which the SEC asks of every automated client.{' '}
-          <a href="#settings" className={link}>
-            Add one in Settings
-          </a>{' '}
-          to see filings, financials and Form D funding.
+          SEC lookups off ·{' '}
+          <a href="#settings/data" className={link}>
+            Add an SEC contact
+          </a>
         </p>
       ) : (
         <Missing section={sec} what="SEC EDGAR" />
@@ -538,7 +535,7 @@ function Engineering({ github, blog, name, finished }) {
   )
 }
 
-function InApp({ local, done }) {
+function InApp({ local, done, embedded }) {
   const sponsored = useSponsored()
   if (!local) return (
     <Card>
@@ -551,7 +548,7 @@ function InApp({ local, done }) {
     <Card className="flex flex-col">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className={heading}>In this app</h2>
-        {local.known && (
+        {local.known && !embedded && (
           <a href={`#companies/${encodeURIComponent(local.key)}`} className="text-[11px] font-medium text-muted hover:text-ink">
             Open in Companies
           </a>
@@ -633,13 +630,9 @@ function InApp({ local, done }) {
           {local.connections.imported ? (
             'No 1st-degree connections work here.'
           ) : (
-            <>
-              No LinkedIn export imported yet.{' '}
-              <a href="#people" className={link}>
-                Import it in People
-              </a>{' '}
-              to see who you know here.
-            </>
+            <a href="#settings/data" className={link}>
+              Import your LinkedIn connections
+            </a>
           )}
         </p>
       )}
@@ -717,13 +710,24 @@ function usePolled(id, onDone) {
   return [state, () => setAgain((count) => count + 1)]
 }
 
-export default function Dossier({ id, onChange }) {
+function Elapsed({ since }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <span className="tabular-nums">{Math.max(0, Math.round((now - Date.parse(since)) / 1000))} s</span>
+}
+
+// embedded: shown as a company page's Background, so it does not link to that page. onMissing: no check has this address
+export default function Dossier({ id, onChange, embedded, onMissing }) {
   const [state, reload] = usePolled(id, onChange)
   const [refreshing, setRefreshing] = useState(false)
-  if (state.error?.status === 404) return (
+  const missing = state.error?.status === 404
+  useEffect(() => void (missing && onMissing?.()), [missing])
+  if (missing) return (
     <Card className="py-10 text-center">
-      <p className="font-semibold">No dossier for “{id}”</p>
-      <p className="mt-1 text-muted">It may have been cleared. Vet the company again from the box.</p>
+      <p className="font-semibold">No check at “{id}”</p>
     </Card>
   )
   if (state.error) return (
@@ -736,6 +740,7 @@ export default function Dossier({ id, onChange }) {
   const dossier = state.data.status === 'stopped' ? { ...state.data, sections: { ...Object.fromEntries(Object.keys(sources).map((name) => [name, stopped])), ...state.data.sections } } : state.data
   const { identity, sections, evidence } = dossier
   const name = sections.wiki?.label ?? identity.name ?? identity.domain
+  const unchecked = Object.keys(sources).filter((key) => sections[key]?.status === 'error').map((key) => sources[key])
   const refresh = () => {
     setRefreshing(true)
     post(`/vet/${id}/refresh`, {})
@@ -750,7 +755,8 @@ export default function Dossier({ id, onChange }) {
       <Card className="!py-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[22px] font-bold tracking-[-0.02em]">{name}</h1>
+            {dossier.message && <Label>Message check</Label>}
+            <h1 className="truncate text-[22px] font-bold tracking-[-0.02em]">{name ?? 'No company named'}</h1>
             <p className="text-[12px] text-muted">
               {identity.domain ? (
                 <>
@@ -776,19 +782,22 @@ export default function Dossier({ id, onChange }) {
               <li key={key} className="inline-flex items-center gap-1.5 rounded-full bg-page px-2.5 py-1 text-[11px] text-muted">
                 <i
                   className={`size-1.5 rounded-full ${sections[key] ? '' : 'animate-pulse bg-[#c9cdd4]'}`}
-                  style={sections[key] ? { background: { error: status.critical[0], retrying: status.warning[0], ok: status.good[0] }[sections[key].status] ?? '#c9cdd4' } : undefined}
+                  style={sections[key] ? { background: { retrying: status.warning[0], ok: status.good[0] }[sections[key].status] ?? '#c9cdd4' } : undefined}
                 />
                 {label}
+                {sections[key]?.status === 'error' && <span className="sr-only"> could not be checked</span>}
               </li>
             ))}
             {dossier.status === 'running' && (
               <li className="self-center text-[12px] text-muted" role="status">
-                Building: {Object.keys(sources).filter((name) => sections[name] && sections[name].status !== 'retrying').length} of {Object.keys(sources).length} sources checked
+                {Object.keys(sources).filter((name) => sections[name] && sections[name].status !== 'retrying' && !sections[name].more).length} of {Object.keys(sources).length} sources ·{' '}
+                <Elapsed since={dossier.started} />
               </li>
             )}
             {dossier.status === 'stopped' && <li className="text-[12px] text-muted">The build stopped when the app restarted. Refresh to finish it.</li>}
           </ul>
         )}
+        {dossier.status === 'done' && unchecked.length > 0 && <p className="mt-2 text-[12px] text-muted">Could not check: {unchecked.join(', ')}</p>}
       </Card>
       <Scorecard dossier={dossier} evidence={evidence} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
@@ -809,7 +818,7 @@ export default function Dossier({ id, onChange }) {
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
         <Engineering github={sections.github} blog={sections.blog} name={name} finished={dossier.finished ?? dossier.started} />
-        <InApp local={dossier.local} done={dossier.status !== 'running'} />
+        <InApp local={dossier.local} done={dossier.status !== 'running'} embedded={embedded} />
       </div>
       <p className="text-center text-[11px] text-muted">
         Public sources only: SEC EDGAR, Wikidata and Wikipedia, GDELT, Google News, Hacker News, GitHub, RDAP and public DNS. {Object.keys(evidence).length} linked facts.

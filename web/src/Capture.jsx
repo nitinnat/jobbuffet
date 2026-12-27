@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { post, useMarkets, useProfile, useSponsored } from './api'
+import Info from './Info'
 import Modal, { Close, Notice, input, primary, quiet } from './Modal'
 import { today } from './stages'
 import { Arrow } from './ui'
@@ -88,8 +89,8 @@ function Anywhere() {
       {!window.applying && <section>
         <h3 className="text-[13px] font-semibold text-ink">Save from any page</h3>
         <p className="mt-1">
-          Drag this to your bookmarks bar. On a posting, select the description, or nothing to send the page, then click it. The role
-          opens here to check before it is saved.
+          Drag this to your bookmarks bar, then click it on a posting.
+          <Info label="the bookmark">It sends the text you selected, or the whole page. The role opens here to check before it is saved.</Info>
         </p>
         <a
           ref={(node) => node?.setAttribute('href', bookmarklet(location.origin))}
@@ -102,8 +103,10 @@ function Anywhere() {
         </a>
       </section>}
       {query && <section>
-        <h3 className="text-[13px] font-semibold text-ink">LinkedIn, past 24 hours</h3>
-        <p className="mt-1">Newest first, in your browser. The app sends nothing to LinkedIn.</p>
+        <h3 className="text-[13px] font-semibold text-ink">
+          LinkedIn, past 24 hours
+          <Info label="these searches">They open LinkedIn in your browser, newest first. The app sends it nothing.</Info>
+        </h3>
         <div role="group" aria-label="Search for" className="mt-2.5 flex flex-wrap gap-1.5">
           {searches.map((name) => (
             <button key={name} type="button" aria-pressed={name === query} onClick={() => setPicked(name)} className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${name === query ? 'bg-ink text-white' : 'bg-white text-muted shadow-card hover:text-ink'}`}>

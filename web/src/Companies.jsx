@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Info from './Info'
-import { get, post, useProfile, useResource, useSponsored } from './api'
+import { kept, post, renew, useParts, useProfile, useResource, useSponsored } from './api'
 import Known from './Known'
 import { Notice, input } from './Modal'
 import { AddRole, addRole } from './Pipeline'
@@ -449,7 +449,8 @@ const tabOf = () => {
 // a company in full at #companies/<key>: overview, its open roles, who you know there, and the background check (Vet's
 // dossier)
 function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
-  const [note, setNote] = useState(company.note)
+  const [edited, setNote] = useState(null)
+  const note = edited ?? company.note
   const [all, setAll] = useState(false)
   const [expanded, setExpanded] = useState(null)
   const [tab, setTab] = useState(tabOf)
@@ -488,7 +489,7 @@ function Page({ company, queue, notice, onSave, onToggle, onAdd, onReload }) {
   const counts = { roles: roles.length, people }
 
   return (
-    <div className="flex animate-rise flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <a href="#companies" className={`w-fit text-meta ${link}`}>
         All companies
       </a>
@@ -752,8 +753,10 @@ function Skeleton() {
   )
 }
 
+const listed = (rows, today) => ({ rows, today, queue: new Set(today.jobs.map((job) => job.id)) })
+
 export default function Companies() {
-  const [state, setState] = useState({ loading: true })
+  const [state, setState] = useState(() => (kept('/companies') && kept('/today') ? listed(kept('/companies'), kept('/today')) : { loading: true }))
   const [open, setOpen] = useState(opened)
   const [query, setQuery] = useState('')
   const [view, setView] = useState('targets')
@@ -767,11 +770,12 @@ export default function Companies() {
   const [notice, setNotice] = useState(null)
   const [filtering, setFiltering] = useState(false)
   const busy = useRef(false)
+  const drawn = useParts(state.rows?.length ?? 0, 12)
 
   const load = () =>
-    Promise.all([get('/companies'), get('/today').catch(() => ({ jobs: [] }))]).then(
+    Promise.all([renew('/companies'), renew('/today').catch(() => ({ jobs: [] }))]).then(
       ([rows, today]) => {
-        setState({ rows, queue: new Set(today.jobs.map((job) => job.id)) })
+        setState((previous) => (previous.rows === rows && previous.today === today ? previous : listed(rows, today)))
         return rows
       },
       (error) => setState((previous) => (previous.rows ? previous : { error })),
@@ -853,7 +857,7 @@ export default function Companies() {
         />
       ) : (
         <>
-          <Tile className="mb-3 animate-rise">
+          <Tile className="mb-3">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">
@@ -963,7 +967,7 @@ export default function Companies() {
 
           {shown.length ? (
             <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {shown.map((company) => (
+              {shown.slice(0, drawn).map((company) => (
                 <CompanyCard key={company.key} company={company} most={most} onToggle={toggle} onAdd={(item) => setAdding(item.name)} />
               ))}
             </ul>

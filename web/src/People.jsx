@@ -640,7 +640,7 @@ function Nearby({ role, onAdd }) {
 }
 
 export function WhoToAsk({ id, onChange }) {
-  const role = useResource(`/people/role/${encodeURIComponent(id)}`)
+  const role = useResource(`/people/role/${encodeURIComponent(id)}`, true)
   const [notice, setNotice] = useState(null)
   const queue = useRef(Promise.resolve())
   const data = role.data
@@ -678,7 +678,7 @@ export function WhoToAsk({ id, onChange }) {
       </Card>
     )
   return (
-    <div className="flex animate-rise flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <Card>
         <TeamRead role={data} reload={role.reload} />
       </Card>

@@ -5,7 +5,7 @@ import FormAnswers from './FormAnswers'
 import Copy from './editor/Copy'
 import Unpublished from './editor/Unpublished'
 import { useUnpublished } from './editor/unpublished'
-import { post, useResource } from './api'
+import { keep, kept, post, useResource } from './api'
 import Modal, { Close, Notice, primary, quiet } from './Modal'
 import { short, today } from './stages'
 import { useLatest } from './Saved'
@@ -142,7 +142,7 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
   // nothing picked here yet shows the target and length last seen for this role
   const [choice, setChoice] = useState({ ...(editing && { target: unpublished }) })
   const [attempt, setAttempt] = useState(0)
-  const [state, setState] = useState({ loading: true })
+  const [state, setState] = useState({ kit: editing ? undefined : kept(`kit ${id}`), loading: true })
   const [at, setAt] = useState(today)
   const [recording, setRecording] = useState(null)
   const [open, setOpen] = useState(false)
@@ -158,7 +158,11 @@ export default function Tailor({ id, job: known, status, onClose, onRecord, onDo
     let current = true
     setState((previous) => ({ kit: previous.kit, failed: previous.failed, loading: true }))
     last(() => post('/kit', { id, ...choice, preview: true })).then(
-      (kit) => current && kit && setState((previous) => ({ kit, failed: previous.failed })),
+      (kit) => {
+        if (!current || !kit) return
+        keep(`kit ${id}`, kit)
+        setState((previous) => ({ kit, failed: previous.failed }))
+      },
       (error) => current && setState(error.body?.gate ? { kit: error.body } : { error }),
     )
     return () => (current = false)

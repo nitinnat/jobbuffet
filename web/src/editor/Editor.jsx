@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { get, post, useAi } from '../api'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { kept, post, renew, useAi } from '../api'
 import Modal, { Close, Notice, input } from '../Modal'
 import Info from '../Info'
 import { Failure, Segmented, heading } from '../ui'
@@ -235,7 +235,7 @@ function Contact({ doc, base, issues, problem, update }) {
   )
 }
 
-function Preview({ check, current, doc, number, studio, ai, className, onApply, onLayout }) {
+function Preview({ check, pages, current, doc, number, studio, ai, className, onApply, onLayout }) {
   const [open, setOpen] = useState(false)
   const room = check?.room
   return (
@@ -269,7 +269,7 @@ function Preview({ check, current, doc, number, studio, ai, className, onApply, 
           </p>
         ) : (
           <div className={`relative ${open ? '' : 'max-lg:max-h-[340px] max-lg:overflow-hidden'}`}>
-            <Marked studio={studio} images={check?.images} stale={!current} tools={ai !== false} />
+            <Marked studio={studio} images={check ? check.images : pages} stale={check && !current} tools={ai !== false} />
             {room < 0 && (
               <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[8%] items-end justify-end bg-gradient-to-t from-rose-500/20 to-transparent p-2">
                 <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">Page ends here</span>
@@ -402,6 +402,10 @@ function Publish({ number, base, doc, copy, name, onClose, onSave }) {
   )
 }
 
+// the pages last drawn of each document, shown when it is opened again until the first check draws them
+const drawn = new Map()
+const content = (doc) => JSON.stringify(doc, (name, value) => (name === 'id' ? undefined : value))
+
 // copy: { target } for a target, { target, posting } for a posting's copy; none for the master
 export default function Editor({ stamp, onPublished, copy, start, goTo, name }) {
   const query = copy && new URLSearchParams(copy).toString()
@@ -413,6 +417,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const [doc, setDoc] = useState(null)
   const [failed, setFailed] = useState(false)
   const [check, setCheck] = useState(null)
+  const [pages, setPages] = useState(null)
   const [dragging, setDragging] = useState(null)
   const [publishing, setPublishing] = useState(false)
   // the first save of a first résumé, which asks nothing: whether it runs, and what stopped it for which document
@@ -479,30 +484,39 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     element?.focus({ preventScroll: true })
   }, [goTo, doc])
 
+  const address = copy ? `/document/copy?${query}` : '/document'
+  function open(found, keep) {
+    const saved = keep && JSON.parse(localStorage.getItem(saving) ?? 'null')
+    if (found.latest === null && !saved) return start ? begin() : setFailed('empty')
+    const fresh = found.latest === null ? { number: 0, doc: saved.original } : { number: found.number, doc: withIds(found.document) }
+    setSource(copy && { name: found.name, generated: found.generated })
+    setConflicts(found.conflicts ?? [])
+    setSettled(0)
+    if (saved && saved.base <= fresh.number) {
+      setBase({ number: saved.base, doc: saved.original })
+      setDoc(saved.doc)
+      setUnsure(saved.unsure ?? [])
+      setNotice({ text: saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
+    } else {
+      setBase(fresh)
+      setDoc(fresh.doc)
+      const last = drawn.get(saving)
+      setPages(last?.content === content(fresh.doc) ? last.images : found.images)
+    }
+  }
   function load(keep) {
     setFailed(false)
-    return get(copy ? `/document/copy?${query}` : '/document').then(
-      (found) => {
-        const saved = keep && JSON.parse(localStorage.getItem(saving) ?? 'null')
-        if (found.latest === null && !saved) return start ? begin() : setFailed('empty')
-        const fresh = found.latest === null ? { number: 0, doc: saved.original } : { number: found.number, doc: withIds(found.document) }
-        setSource(copy && { name: found.name, generated: found.generated })
-        setConflicts(found.conflicts ?? [])
-        setSettled(0)
-        if (saved && saved.base <= fresh.number) {
-          setBase({ number: saved.base, doc: saved.original })
-          setDoc(saved.doc)
-          setUnsure(saved.unsure ?? [])
-          setNotice({ text: saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
-        } else {
-          setBase(fresh)
-          setDoc(fresh.doc)
-        }
-      },
+    return renew(address).then(
+      (found) => open(found, keep),
       () => setFailed('error'),
     )
   }
-  useEffect(() => void load(true), [])
+  // a kept copy opens in the first frame; the check below reloads it if a newer version was saved elsewhere
+  useLayoutEffect(() => {
+    const found = kept(address)
+    if (found) open(found, true)
+    else load(true)
+  }, [])
 
   // a new résumé starts blank, or from an imported document, which is then the unsaved draft
   function begin() {
@@ -528,11 +542,12 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       post(copy ? '/document/copy/draft' : '/document/draft', { ...copy, document: doc }).then(
         (found) => {
           if (sent !== sequence.current) return
+          if (found.images) drawn.set(saving, { content: content(doc), images: found.images })
           setCheck({ ...found, doc, issues: keyed(found.violations, doc), hints: keyed(found.suggestions, doc) })
         },
         () => sent === sequence.current && setCheck((previous) => ({ ...previous, doc, failed: true, room: null, issues: {}, hints: {} })),
       )
-    }, 400)
+    }, check ? 400 : 0)
     return () => clearTimeout(timer)
   }, [doc, stamp, round])
 
@@ -1080,6 +1095,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       </div>
       <Preview
         check={check}
+        pages={pages}
         current={current}
         doc={doc}
         number={base.number}

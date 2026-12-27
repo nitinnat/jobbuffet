@@ -155,7 +155,7 @@ export default function Insights() {
           <Failure what="the market" retry={insights.retry} />
         </Tile>
       ) : (
-        <div className="animate-rise">
+        <div key={JSON.stringify([data.inputs, data.markets.map((market) => market.name)])}>
           <Numbers data={data} />
           <Heading
             id="locations"

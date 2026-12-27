@@ -360,7 +360,7 @@ function Expected({ role, prep, reload }) {
 }
 
 function Role({ id, prep, lead, onLead }) {
-  const role = useResource(`/prep/roles/${encodeURIComponent(id)}`)
+  const role = useResource(`/prep/roles/${encodeURIComponent(id)}`, true)
   const [notice, setNotice] = useState(null)
   const data = role.data
   const version = useRef(0)
@@ -403,7 +403,7 @@ function Role({ id, prep, lead, onLead }) {
   ].filter(([, value]) => value)
 
   return (
-    <div className="flex animate-rise flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <Card>
         <dl className="grid grid-cols-2 gap-x-5 gap-y-3 md:grid-cols-4">
           {facts.map(([label, value]) => (

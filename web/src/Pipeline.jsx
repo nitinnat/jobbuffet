@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { get, post, reasonOf, useResource, useSponsored } from './api'
+import { kept, post, reasonOf, renew, useResource, useSponsored } from './api'
 import { verbs } from './actions'
 import { AddRole, addRole, useCapture } from './Capture'
 import Confirm from './Confirm'
@@ -301,8 +301,11 @@ function Skeleton() {
   )
 }
 
+const parts = ['/leads', '/followups', '/pipeline/summary']
+const board = ([leads, followups, summary]) => ({ leads, followups, summary })
+
 export default function Pipeline() {
-  const [state, setState] = useState({ loading: true })
+  const [state, setState] = useState(() => (parts.every(kept) ? board(parts.map(kept)) : { loading: true }))
   const [query, setQuery] = useState('')
   const [dueOnly, setDueOnly] = useState(false)
   const [closedOpen, setClosedOpen] = useState(false)
@@ -331,8 +334,8 @@ export default function Pipeline() {
   }
 
   const load = () =>
-    Promise.all(['/leads', '/followups', '/pipeline/summary'].map(get)).then(
-      ([leads, followups, summary]) => setState({ leads, followups, summary }),
+    Promise.all(parts.map(renew)).then(
+      (found) => setState((previous) => (found.every((part) => Object.values(previous).includes(part)) ? previous : board(found))),
       (error) => setState((previous) => (previous.leads ? previous : { error })),
     )
   useEffect(() => {
@@ -455,7 +458,7 @@ export default function Pipeline() {
 
   return (
     <>
-      <Tile className="mt-1 mb-3 flex animate-rise flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <Tile className="mt-1 mb-3 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-[24px] leading-tight font-black tracking-[-0.03em]">Applications</h1>
         </div>

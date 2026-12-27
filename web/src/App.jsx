@@ -1,7 +1,7 @@
 import icon from './brand/icon.svg'
 import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { post, reloadProfile, switchDemo, useExtra, useProfile, useSetup, written } from './api'
+import { post, prepare, reloadProfile, switchDemo, useExtra, useProfile, useSetup, written } from './api'
 import Setup from './Setup'
 import Role from './Role'
 import Apply from './Apply'
@@ -27,11 +27,14 @@ const pages = {
   Vet: () => import('./vet/Vet'),
   Settings: () => import('./Settings'),
 }
+const idle = window.requestIdleCallback ?? setTimeout
 const views = { Today }
 // a tab whose code has loaded renders directly: a lazy one suspends on its first render, and React throttles the reveal
 // that follows by 300 ms
 const load = (name) => pages[name]().then((module) => (views[name] = module.default))
 for (const name in pages) views[name] = lazy(() => load(name).then((view) => ({ default: view })))
+// what the views show first, in the order they are likely to be opened
+const data = ['/today', '/leads', '/feed', '/followups', '/metrics', '/pipeline/summary', '/preferences', '/health', '/gmail/mail', '/visa', '/companies', '/resume/library', '/document', '/prep', '/vet', '/offers']
 const roleOf = () => location.hash.match(/^#role\/([^?]+)/)?.[1]
 
 class Boundary extends Component {
@@ -215,8 +218,9 @@ export default function App() {
     location.hash = '#today'
   }
   useEffect(() => void document.querySelector('nav [aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [view])
-  // the other views' code loads once the first screen is idle, so switching to one does not wait on the network
-  useEffect(() => void (window.requestIdleCallback ?? setTimeout)(() => Object.keys(pages).forEach(load)), [])
+  // the other views' code and data load once the first screen is idle, so switching to one does not wait on the network
+  useEffect(() => void idle(() => Object.keys(pages).forEach(load)), [])
+  useEffect(() => void (setup && !wizard && idle(() => prepare(market ? [...data, '/insights', '/community'] : data))), [setup && !wizard, market])
   useEffect(() => {
     const title = wizard ? 'Set up' : place && place.name !== view && (switched.length > 1 || !switched.some(([name]) => name === view)) ? `${view} · ${place.name}` : (place?.name ?? view)
     document.title = `${title} · Jobbuffet`

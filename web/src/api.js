@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
 
 export async function get(path) {
   const response = await fetch(path)
-  if (!response.ok) throw Object.assign(Error(`${path} ${response.status}`), { status: response.status, body: await response.json().catch(() => null) })
+  if (!response.ok) throw await failure(path, response)
   return response.json()
 }
 
@@ -10,28 +10,89 @@ export async function get(path) {
 let writes = 0
 export const written = () => writes
 
-export async function post(path, body) {
+// The last answers, so a view opened again shows its data at once and a fresh copy replaces it. `epoch` moves when a write starts
+// and when it ends: an answer asked for before then is never shown, and the ones in `ahead` are fetched again once writing pauses
+const ahead = new Set()
+const answers = new Map()
+const asking = new Map()
+const saving = new Set()
+let epoch = 0
+let pause
+
+export const kept = (path) => (answers.get(path)?.epoch === epoch ? answers.get(path).data : undefined)
+
+async function ask(path, from) {
+  const response = await fetch(path)
+  if (!response.ok) throw await failure(path, response)
+  const last = answers.get(path)
+  const tag = response.headers.get('ETag')
+  // an unchanged answer stays the same object, so nothing renders again
+  const same = tag && tag === last?.tag
+  if (same) response.body.cancel()
+  const data = same ? last.data : await response.json()
+  if (!(answers.get(path)?.epoch > from)) answers.set(path, { data, tag, epoch: from })
+  return data
+}
+
+// keeps an answer that was not a plain GET
+export const keep = (key, data) => void answers.set(key, { data, epoch })
+
+// a fresh copy; views that ask for the same one together share the request
+export function renew(path) {
+  const running = asking.get(path)
+  if (running?.epoch === epoch) return running.request
+  const request = ask(path, epoch).finally(() => asking.get(path)?.request === request && asking.delete(path))
+  asking.set(path, { request, epoch })
+  return request
+}
+
+// one at a time, so a view opened meanwhile does not wait behind them
+export async function prepare(paths) {
+  for (const path of paths) ahead.add(path)
+  for (const path of paths) if (kept(path) === undefined) await renew(path).catch(() => {})
+}
+
+function change(request) {
+  const done = () => {
+    saving.delete(request)
+    epoch++
+    clearTimeout(pause)
+    pause = setTimeout(() => saving.size || prepare([...ahead]), 300)
+  }
+  epoch++
+  saving.add(request)
+  request.then(done, done)
+  return request
+}
+
+const failure = async (path, response) => Object.assign(Error(`${path} ${response.status}`), { status: response.status, body: await response.json().catch(() => null) })
+
+// these draw or check a document and change nothing a view shows; the editor sends some at each pause in typing
+export const post = (path, body) => (/^\/(answers|kit|studio\/(layout|target)|document\/(copy\/)?draft)$/.test(path) ? send(path, body) : change(send(path, body)))
+
+async function send(path, body) {
   const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    const body = await response.json().catch(() => null)
+    const error = await failure(path, response)
     // the demo refuses every write; one notice says so, wherever the write came from
-    if (body?.error === 'demo') dispatchEvent(new Event('demo-write'))
-    throw Object.assign(Error(`${path} ${response.status}`), { status: response.status, body })
+    if (error.body?.error === 'demo') dispatchEvent(new Event('demo-write'))
+    throw error
   }
   writes += 1
   return response.status === 204 ? null : response.json()
 }
 
-export function useResource(path) {
-  const [state, setState] = useState({ loading: true })
+// `again` shows the kept answer while the fresh one loads. A form that starts from the answer must not: it would keep the old one
+export function useResource(path, again = ahead.has(path)) {
+  const [state, setState] = useState(() => (again && kept(path) !== undefined ? { data: kept(path) } : { loading: true }))
   const reload = useCallback(
     () =>
-      get(path).then(
-        (data) => setState({ data }),
+      renew(path).then(
+        (data) => setState((previous) => (previous.data === data ? previous : { data })),
         (error) => setState((previous) => (previous.data ? previous : { error })),
       ),
     [path],
@@ -42,11 +103,21 @@ export function useResource(path) {
   }, [reload])
   const show = useCallback((data) => setState({ data }), [])
   useEffect(() => {
+    // a view opened while a change is being saved asks again once it is
+    const changing = [...saving]
     reload()
+    if (changing.length) Promise.allSettled(changing).then(reload)
     addEventListener('refresh', reload)
     return () => removeEventListener('refresh', reload)
   }, [reload])
   return { ...state, reload, retry, show }
+}
+
+// how many rows of a long list to draw: a screenful with the view, then more at a time, so nothing waits for all of them
+export function useParts(total, part) {
+  const [count, setCount] = useState(part)
+  useEffect(() => void (count < total && startTransition(() => setCount(count + part))), [count, total])
+  return count
 }
 
 // one resource every view shares, fetched once; Settings reloads it on save
@@ -105,11 +176,11 @@ export const [reloadVoice, useVoice] = shared('/voice/status')
 export async function importNetwork(files) {
   let summary
   for (const file of files)
-    summary = await fetch(`/people/import?name=${encodeURIComponent(file.name)}`, {
+    summary = await change(fetch(`/people/import?name=${encodeURIComponent(file.name)}`, {
       method: 'POST',
       headers: { 'Content-Type': file.name.toLowerCase().endsWith('.zip') ? 'application/zip' : 'text/csv' },
       body: file,
-    }).then((response) => (response.ok ? (writes++, response.json()) : response.json().then((body) => Promise.reject(body?.error ?? 'Couldn’t import that file.')))).catch((error) =>
+    }).then((response) => (response.ok ? (writes++, response.json()) : response.json().then((body) => Promise.reject(body?.error ?? 'Couldn’t import that file.'))))).catch((error) =>
       Promise.reject(`${file.name}: ${typeof error === 'string' ? error : 'couldn’t be imported.'}${summary ? ' The files before it were imported.' : ''}`),
     )
   return summary

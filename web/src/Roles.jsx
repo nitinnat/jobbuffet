@@ -1,7 +1,7 @@
 import mascot from './brand/mascot.svg'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { undoWindow, useVerdicts } from './actions'
-import { reloadSearches, useMarkets, useProfile, useResource, useSearches, useSetup, useSponsored } from './api'
+import { reloadSearches, useMarkets, useParts, useProfile, useResource, useSearches, useSetup, useSponsored } from './api'
 import Connections from './Connections'
 import { ShowNew, stillLooking, useFirstScan } from './FirstScan'
 import Info from './Info'
@@ -249,6 +249,7 @@ export default function Roles() {
   const [notes, setNotes] = useState({})
   const [open, setOpen] = useState({})
   const [limit, setLimit] = useState(page)
+  const drawn = useParts(page, 15)
   const [panel, setPanel] = useState(null)
   const { done, toasts, act, undo, offer, notify, dismiss, reason, reopen, locked } = useVerdicts({ where: 'the list' })
   useEffect(() => setLimit(page), [filters])
@@ -407,7 +408,7 @@ export default function Roles() {
 
   return (
     <>
-      <Tile className="mb-3 animate-rise">
+      <Tile className="mb-3">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-[length:var(--text-page)] leading-tight font-black tracking-[-0.03em]">All roles</h1>
@@ -612,7 +613,7 @@ export default function Roles() {
           <Failure what="the roles" retry={feed.retry} />
         ) : rows.length ? (
           <ol>
-            {rows.slice(0, limit).map(({ job, member }) => (
+            {rows.slice(0, drawn < page ? drawn : limit).map(({ job, member }) => (
               <Row
                 key={job.id}
                 job={job}

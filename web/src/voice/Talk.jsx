@@ -27,6 +27,8 @@ const keys = ['↵', '⌘↵', '⌥↵']
 const link = (text) => /^https?:\/\/\S+$/i.test(text) && URL.canParse(text)
 // a message pasted whole: a recruiter's email or LinkedIn note, as opposed to a command or a company's name
 const message = (text) => text.length > 160 || text.includes('\n') || /^(?:hi|hey|hello|dear)\b/i.test(text) || /\S+@\S+\.[a-z]{2,}/i.test(text)
+// a bare address such as cresta.ai, which no command is
+const site = (text) => /^[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}$/i.test(text)
 const plain = (text) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 
 // opens the box from anywhere, optionally with text in it
@@ -182,8 +184,9 @@ export default function Talk({ tab }) {
       }
     }
     return {
-      summary: `No command matched, so “${spoken}” reads as a company`,
+      summary: site(spoken) ? `“${spoken}” reads as a company’s site` : `No command matched, so “${spoken}” reads as a company`,
       offers: [
+        ...(site(spoken) ? [vet(spoken)] : []),
         {
           label: `Open ${spoken}`,
           detail: 'Its company page, if it is in your feed or applications',
@@ -195,7 +198,7 @@ export default function Talk({ tab }) {
             location.hash = `#companies/${encodeURIComponent(row.key)}`
           },
         },
-        vet(spoken),
+        ...(site(spoken) ? [] : [vet(spoken)]),
       ],
     }
   }
@@ -211,6 +214,7 @@ export default function Talk({ tab }) {
     setPhase('thinking')
     const failed = (failure) => ask === asked.current && setError(failure.body?.error ?? 'Couldn’t read that. Try again.')
     if (link(spoken)) return (setPhase(null), setRead(offersFor(spoken, 'link')))
+    if (site(spoken)) return (setPhase(null), setRead(offersFor(spoken, 'company')))
     const known = (found) => found.recognised || (!found.message.kind && found.message.guesses.length > 0)
     if (message(spoken)) {
       const found = await post('/triage', { text: spoken, fields: {} }).catch(failed)

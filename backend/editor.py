@@ -567,8 +567,8 @@ def fit(doc):
 
 def copy(target, posting, stored):
     """The job a target or a posting copy is generated for, and where its edits are kept. A posting copy is made for one
-    target."""
-    if target not in kit.profiles or not isinstance(posting, (str, type(None))):
+    target, and stays open when the target is gone."""
+    if not isinstance(posting, (str, type(None))) or not kit.usable(target, posting):
         raise ValueError('copy')
     try:
         job = stored(posting) if posting else dict(title=kit.profiles[target]['name'])
@@ -590,7 +590,7 @@ def copies(stored):
             job = stored(entry['posting'])
         except KeyError:
             job = {}
-        found.append(dict(posting=entry['posting'], target=entry['target'], number=entry['number'], label=entry['label'],
+        found.append(dict(posting=entry['posting'], target=entry['target'], targetName=kit.profile_of(entry['target'])['name'], number=entry['number'], label=entry['label'],
                           created=entry['created'], company=job.get('company'), title=job.get('title')))
     return sorted(found, key=lambda entry: entry['created'], reverse=True)
 

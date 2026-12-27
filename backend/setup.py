@@ -1,11 +1,12 @@
 import base64
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import db
 import demo
+import immigration
 import importer
 import kit
 import llm
@@ -19,7 +20,7 @@ import user
 
 route = re.compile(r'/setup/(profile|targets|progress|finish|timezone|extract|parse|demo)')
 catalog = json.loads(paths.config('setup.json').read_text())
-limits = dict(file=1_500_000, text=30_000, custom=40)
+limits = dict(file=1_500_000, text=30_000, custom=40, again=timedelta(hours=1))
 fence = re.compile(r'<\s*/?\s*resume\b', re.I)
 text_schema = dict(type='string')
 block_schema = dict(type='object', properties=dict(kind=dict(type='string', enum=['role', 'paragraph']), text=text_schema, date=text_schema,
@@ -66,8 +67,42 @@ def progress(item):
     """Where the wizard is and what was typed in it, kept until it is finished so a reload goes on from there."""
     if type(item.get('step')) is not int or not isinstance(item.get('values'), dict):
         raise ValueError('step and values are required')
-    db.put_document('setup', dict(first=needed(), step=item['step'], values=item['values']))
+    db.put_document('setup', dict(first=needed(), step=item['step'], values=item['values'], since=answers(), at=datetime.now(timezone.utc).isoformat()))
     return dict(saved=True), 200
+
+
+def progressed():
+    """The progress kept, without what has been saved elsewhere since. A setup run again is forgotten after an hour, as it
+    starts from the current answers and not from ones typed and left."""
+    found, now = importer.document('setup'), answers()
+    if not found or not found['first'] and datetime.now(timezone.utc) - datetime.fromisoformat(found.get('at', '2000-01-01T00:00+00:00')) > limits['again']:
+        return None
+    since = found.get('since', now)
+    return dict(step=found['step'], values={key: value for key, value in found['values'].items() if since.get(key) == now.get(key)})
+
+
+def standing():
+    """The track the saved profile and targets come from: the one with the profile's role families that has most of the
+    targets. None when neither the families nor a target is a track's."""
+    profile, targets = importer.document('profile'), importer.document('resume-targets', {})
+    names = lambda roles: [family['name'] for family in roles['families']]
+    shared = lambda key: len(targets.keys() & catalog['tracks'][key]['targets'].keys())
+    roles = json.loads((paths.defaults / 'profile.json').read_text())['roles']
+    same = [key for key, track in catalog['tracks'].items() if profile and names(track.get('roles', roles)) == names(profile['roles'])]
+    track = max(same or catalog['tracks'], key=shared)
+    return track if same or shared(track) else None
+
+
+def answers():
+    """The answers setup starts from, as its form holds them: what is saved now, and for the roles nothing before that."""
+    found, targets, chosen = user.current(), importer.document('resume-targets', {}), {}
+    if saved := importer.document('profile') is not None:
+        chosen = dict(level=found['level']['label'], markets=[market['name'] for market in found['markets']])
+    if saved or targets:
+        chosen |= dict(track=standing(), targets=list(targets))
+    status = immigration.current()['key'] if 'immigration' in importer.document('preferences', {}) else ''
+    return dict(name=found['name'], github=found['links']['github'], remote=bool(found['remote']), status=status,
+                **{name: '' if amount is None else str(amount) for name, amount in found['pay'].items()}, **chosen)
 
 
 def finish(item):
@@ -88,14 +123,15 @@ def timezone_of(item):
 def get(url):
     if url != '/setup':
         return None
-    found = user.current()
-    return dict(needed=needed() and not demo.active(), progress=importer.document('setup'), demo=demo.state(),
+    targets, now = importer.document('resume-targets', {}), answers()
+    listed = catalog['tracks'].get(now.get('track'), dict(targets={}))['targets']
+    return dict(needed=needed() and not demo.active(), progress=progressed(), demo=demo.state(),
                 tracks=[dict(key=key, label=track['label'], detail=track['detail'],
                              targets=[dict(key=name, name=target['name'], detail=target['detail']) for name, target in track['targets'].items()])
                         for key, track in catalog['tracks'].items()],
                 levels=list(catalog['levels']), markets=[market['name'] for market in user.catalogue],
-                profile=dict(name=found['name'], github=found['links']['github'], level=found['level']['label'], remote=bool(found['remote']),
-                             markets=[market['name'] for market in found['markets']], pay=found['pay'], saved=importer.document('profile') is not None)), 200
+                profile=dict(now, saved=importer.document('profile') is not None,
+                             own=[dict(key=key, name=target['name'], detail=target['detail']) for key, target in targets.items() if key not in listed])), 200
 
 
 def market(name):
@@ -108,7 +144,7 @@ def market(name):
 def persona_of(track, chosen, base, families):
     """What the AI is told about the person: the work of the targets chosen, and as wrong nothing their role families name."""
     persona, targets = track.get('persona', base), [track['targets'][key] for key in chosen]
-    if all('work' in target for target in targets):
+    if targets and all('work' in target for target in targets):
         work = '; or '.join(target['work'] for target in targets)
         persona = dict(persona, work=work, builds=work, family=' or '.join(target['name'] for target in targets),
                        kinds=persona['kinds'] | {name: kind for target in targets for name, kind in target.get('kinds', {}).items()})
@@ -118,45 +154,68 @@ def persona_of(track, chosen, base, families):
 def build(item):
     """The profile and starter résumé targets for the answers given: the track's role families and persona, the targets
     chosen from it, the level, markets, remote and pay. Families the chosen targets list become core and the track's
-    other core families adjacent. Elsewhere gets no weight, so the queue holds only the markets chosen."""
+    other core families adjacent. Elsewhere gets no weight, so the queue holds only the markets chosen. An answer that is
+    the one already saved keeps all that is stored for it, such as weights and wording edited since."""
     base = json.loads((paths.defaults / 'profile.json').read_text())
-    track = catalog['tracks'].get(item.get('track'))
+    held, kept = importer.document('profile'), importer.document('resume-targets', {})
+    same = bool(held or kept) and item.get('track') == standing()
+    track = catalog['tracks'].get(item.get('track')) or (dict(targets={}) if same else None)
     if not track or not isinstance(item.get('targets'), list) or not isinstance(item.get('markets'), list):
         raise ValueError('track, targets and markets are required')
-    chosen = [key for key in track['targets'] if key in item['targets']]
+    own = {key: target for key, target in (kit.retired | kept).items() if key not in track['targets']}
+    stored = {key: target for key, target in kept.items() if key in item['targets'] and (same or key in own)}
+    chosen = [*stored, *(key for key in [*track['targets'], *own] if key in item['targets'] and key not in stored)]
     if not chosen:
         raise ValueError('choose at least one kind of role')
-    if item.get('level') not in catalog['levels'] or not isinstance(item.get('remote'), bool) or not isinstance(item.get('pay'), dict):
+    levels = catalog['levels'] | ({held['level']['label']: held['level']} if held else {})
+    if item.get('level') not in levels or not isinstance(item.get('remote'), bool) or not isinstance(item.get('pay'), dict):
         raise ValueError('level, remote and pay are required')
-    wanted = {name for key in chosen for name in track['targets'][key]['families']}
+    made = {key: stored.get(key) or own.get(key) or dict({name: value for name, value in track['targets'][key].items() if name not in ('work', 'kinds')}, projects=[])
+            for key in chosen}
+    asked = lambda targets: {name for target in targets.values() for name in target.get('families', ())}
+    wanted, before = asked(made), asked(kept) if same else None
     roles = track.get('roles', base['roles'])
-    families = [dict(family, tier='core' if family['name'] in wanted and family['tier'] in ('core', 'adjacent', 'ml')
-                     else 'adjacent' if family['tier'] == 'core' else family['tier']) for family in roles['families']]
-    markets = list({found['name']: found for found in map(market, item['markets'])}.values())
-    held = importer.document('profile')
+    tiers = {family['name']: family['tier'] for family in held['roles']['families']} if held and same else {}
+    usual = {family['name']: family['tier'] for family in roles['families']}
+
+    def tier(name):
+        if name in tiers and (name in wanted) == (name in before):
+            return tiers[name]
+        found = usual.get(name) or tiers[name]
+        return 'core' if name in wanted and found in ('core', 'adjacent', 'ml') else 'adjacent' if found == 'core' else found
+
+    roles = held['roles'] if held and same else roles
+    families = [dict(family, tier=tier(family['name'])) for family in roles['families']]
+    places = {row['name']: row for row in held['markets']} if held else {}
+    markets = list({name: places.get(name) or market(name) for name in item['markets']}.values())
     # the same answers keep the stored persona, and with it every AI read made under it
-    persona = held['persona'] if held and held['roles'] == dict(roles, families=families) else persona_of(track, chosen, base['persona'], wanted)
-    profile = dict(base, version=1, name=item.get('name'), links=dict(github=item.get('github')), timezone=item.get('timezone') or user.current()['timezone'],
-                   baseline=next((place for found in markets for place in found['places']), base['baseline']),
-                   remote=base['remote'] if item['remote'] else None, markets=markets, elsewhere=0,
-                   pay=dict(target=item['pay'].get('target'), floor=item['pay'].get('floor')), level=catalog['levels'][item['level']],
-                   roles=dict(roles, families=families), blockedCompanies=user.current()['blockedCompanies'],
-                   persona=persona)
+    picked = [key for key in chosen if key in track['targets']]
+    persona = held['persona'] if held and same and (set(chosen) == set(kept) or not picked) else persona_of(track, picked, base['persona'], wanted)
+    profile = dict(held or dict(base, version=1, elsewhere=0), name=item.get('name'), links=dict(github=item.get('github')),
+                   timezone=item.get('timezone') or user.current()['timezone'], markets=markets,
+                   remote=(held and held['remote'] or base['remote']) if item['remote'] else None,
+                   pay=dict(target=item['pay'].get('target'), floor=item['pay'].get('floor')), level=levels[item['level']],
+                   roles=dict(roles, families=families), blockedCompanies=user.current()['blockedCompanies'], persona=persona)
+    if not held or markets != held['markets']:
+        profile['baseline'] = next((place for found in markets for place in found['places']), base['baseline'])
     if not isinstance(profile['name'], str) or not profile['name'].strip():
         raise ValueError('name is required')
-    return user.validate(profile), {key: dict({name: value for name, value in track['targets'][key].items() if name not in ('work', 'kinds')}, projects=[])
-                                    for key in chosen}
+    return user.validate(profile), made
 
 
 @store.locked
 def save(item):
     profile, targets = build(item)
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    if any(importer.document(name) is not None for name in ('profile', 'resume-targets')):
-        db.copy(Path('backups') / f'setup-{stamp}.db')
+    held = [importer.document(name) for name in ('profile', 'resume-targets')]
+    if held == [profile, targets]:
+        return dict(saved=True, targets=list(targets)), 200
+    if held != [None, None]:
+        db.copy(Path('backups') / f"setup-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.db")
     with db.transaction():
         db.put_document('profile', profile)
         db.put_document('resume-targets', targets)
+        # a role copy made for a target that goes is still drawn from it
+        db.put_document('retired-targets', {**kit.retired, **{key: target for key, target in (held[1] or {}).items() if targets.get(key) != target}})
     kit.reload()
     print('[setup] saved profile', item['track'], len(targets), 'targets', len(profile['markets']), 'markets', 'remote' if profile['remote'] else 'no remote')
     return dict(saved=True, targets=list(targets)), 200
@@ -221,6 +280,18 @@ def save_targets(item):
     return dict(profile=profile), 200
 
 
+def unread(kind, content, error):
+    """Why a file could not be read, and what to do about it."""
+    if error == 'timeout':
+        return 'That file takes too long to read. Save a simpler copy'
+    if 'password' in error.lower():
+        return 'That PDF has a password. Save a copy without one'
+    # Word keeps both a locked .docx and the old .doc in this container
+    if kind == 'docx' and content.startswith(b'\xd0\xcf\x11\xe0'):
+        return 'That Word file has a password or is in the old .doc format. Save it as a plain .docx'
+    return f'That {dict(pdf="PDF", docx="Word file", json="JSON file")[kind]} is damaged. Export it again'
+
+
 def extract(item):
     """The text of an uploaded PDF, Word (.docx) or JSON résumé, and the document the rules read from it."""
     name, data = item.get('name'), item.get('data')
@@ -229,14 +300,18 @@ def extract(item):
     content = base64.b64decode(data, validate=True)
     if len(content) > limits['file']:
         return dict(error='That file is over 1.5 MB.'), 413
-    kind = 'pdf' if content.startswith(b'%PDF') else next((kind for kind in ('docx', 'json') if name.lower().endswith(f'.{kind}')), None)
+    ending = name.lower().rpartition('.')[2]
+    kind = 'pdf' if b'%PDF' in content[:1024] else ending if ending in ('pdf', 'docx', 'json') else None
     if not kind:
-        return dict(error='Choose a PDF, Word (.docx) or JSON file.'), 422
+        known = '.' in name and re.fullmatch('[a-z0-9]{1,8}', ending)
+        return dict(error=(f'That is a .{ending} file. ' if known else '') + 'Choose a PDF, Word (.docx) or JSON file.'), 422
+    if not content:
+        return dict(error='That file is empty.'), 422
     try:
         found = ruled(kind, content)
     except resume_file.Unreadable as error:
         print('[setup] could not read a', kind, error)
-        return dict(error='That file can’t be read. Paste the text instead.', paste=True), 422
+        return dict(error=unread(kind, content, str(error)) + ', or paste the text.', paste=True), 422
     if found.get('error'):
         return dict(error=found['error']), 422
     if not found['document']:

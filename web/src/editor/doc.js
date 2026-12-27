@@ -6,6 +6,15 @@ export const withIds = (doc) => ({
   ...doc,
   sections: doc.sections.map((section) => ({ ...section, blocks: section.blocks.map((block) => ({ ...block, id: fresh() })) })),
 })
+// a document read from a file, where a line that another document has too keeps its id
+export function adopt(doc, other) {
+  const free = other.sections.flatMap((section) => section.blocks)
+  const id = (block) => {
+    const at = free.findIndex((item) => item.kind === block.kind && item.text === block.text && item.date === block.date)
+    return at < 0 ? fresh() : free.splice(at, 1)[0].id
+  }
+  return { ...doc, sections: doc.sections.map((section) => ({ ...section, blocks: section.blocks.map((block) => ({ ...block, id: id(block) })) })) }
+}
 export const paragraph = (bullet) => ({ kind: 'paragraph', text: '', date: '', bullet, id: fresh() })
 export const role = () => ({ kind: 'role', text: '', date: '', bullet: false, id: fresh() })
 export const blank = (name = '') => ({

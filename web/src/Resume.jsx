@@ -197,6 +197,9 @@ function Overview({ library, editing, onEdit }) {
           <Button onClick={() => onEdit('master')} aria-pressed={editing === 'master'}>
             Edit
           </Button>
+          <Button as="a" href="#resume?start=add" variant="quiet" onClick={() => jump('editor')}>
+            Upload new
+          </Button>
           <Button variant="quiet" onClick={() => jump('versions')}>
             Versions
           </Button>
@@ -238,9 +241,8 @@ function Overview({ library, editing, onEdit }) {
   )
 }
 
-function Copies({ library }) {
+function Copies() {
   const copies = useResource('/document/copies')
-  const names = Object.fromEntries((library ?? []).map((item) => [item.key, item.name]))
   if (!copies.data?.length) return null
   return (
     <section aria-labelledby="copies-title" className="mt-8">
@@ -252,7 +254,7 @@ function Copies({ library }) {
               <div className="min-w-0 flex-1 basis-56">
                 <p className="truncate font-semibold">{entry.company ? `${entry.company} · ${entry.title}` : 'A role no longer in your feed'}</p>
                 <p className="text-[12px] text-muted">
-                  From the {names[entry.target] ?? entry.target} target · v{entry.number}, {entry.label} · {short(entry.created)}
+                  From the {entry.targetName} target · v{entry.number}, {entry.label} · {short(entry.created)}
                 </p>
               </div>
               {entry.company && (
@@ -291,7 +293,7 @@ export default function Resume() {
   }, [])
   const person = useProfile()?.profile.name ?? ''
   const [added, setAdded] = useState({})
-  const adding = params.get('start') === 'add' && library.data?.length === 0
+  const adding = params.get('start') === 'add' && Boolean(library.data)
   const job = params.get('job')
   const marked = params.get('target')
   const master = library.data?.[0]
@@ -337,7 +339,6 @@ export default function Resume() {
       <div id="editor" className="scroll-mt-4">
         {adding ? (
           <Import
-            first
             values={{ name: person, ...added }}
             set={(patch) => setAdded((previous) => ({ ...previous, ...patch }))}
             next={() => {
@@ -349,7 +350,7 @@ export default function Resume() {
           <Editor key={editing} copy={copy} stamp={stamp} onPublished={changed} goTo={params.get('line')} />
         )}
       </div>
-      <Versions key={`versions-${editing}`} copy={copy} stamp={stamp} onRestored={restored} />
+      {library.data?.length !== 0 && <Versions key={`versions-${editing}`} copy={copy} stamp={stamp} onRestored={restored} />}
       {library.data?.length !== 0 && (
         <div className="mt-8">
           <Heading title="Targets" />
@@ -375,7 +376,7 @@ export default function Resume() {
               ))}
         </div>
       )}
-      <Copies key={stamp} library={library.data} />
+      <Copies key={stamp} />
       {preview && <Preview item={preview} onClose={() => setPreview(null)} />}
       {job && (
         <Tailor

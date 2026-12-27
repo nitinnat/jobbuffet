@@ -4,7 +4,7 @@ import Modal, { Close, Notice, input } from '../Modal'
 import Info from '../Info'
 import { Failure, Segmented, heading } from '../ui'
 import Ask from './Ask'
-import { blank, changes, describe, keyAt, lines, paragraph, plain, read, role, same, set, withIds, write } from './doc'
+import { adopt, blank, changes, describe, keyAt, lines, paragraph, plain, read, role, same, set, withIds, write } from './doc'
 import Field, { Hints, Issues } from './Field'
 import { Marked, Request, useStudio } from './Studio'
 import { button } from '../ui/bento'
@@ -425,6 +425,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   const [undo, setUndo] = useState(null)
   // the fields an import was unsure of, until the person has been to each
   const [unsure, setUnsure] = useState([])
+  // what was read from the file, which Discard goes back to: { doc, unsure, text }
+  const [imported, setImported] = useState(null)
   const [view, setView] = useState('edit')
   const focus = useRef(null)
   const root = useRef(null)
@@ -484,8 +486,8 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
     return get(copy ? `/document/copy?${query}` : '/document').then(
       (found) => {
         const saved = keep && JSON.parse(localStorage.getItem(saving) ?? 'null')
-        if (found.latest === null && !saved) return start ? begin() : setFailed('empty')
-        const fresh = found.latest === null ? { number: 0, doc: saved.original } : { number: found.number, doc: withIds(found.document) }
+        if (found.latest === null && !saved && !start) return setFailed('empty')
+        const fresh = found.latest === null ? { number: 0, doc: saved?.original ?? blank(name) } : { number: found.number, doc: withIds(found.document) }
         setSource(copy && { name: found.name, generated: found.generated })
         setConflicts(found.conflicts ?? [])
         setSettled(0)
@@ -493,33 +495,37 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
           setBase({ number: saved.base, doc: saved.original })
           setDoc(saved.doc)
           setUnsure(saved.unsure ?? [])
-          setNotice({ text: saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
-        } else {
-          setBase(fresh)
-          setDoc(fresh.doc)
-        }
+          setImported(saved.imported ?? null)
+          setNotice({ text: saved.imported ? 'Restored the résumé you added. It is not saved yet.' : saved.base ? `Restored your unsaved edits to v${saved.base}.` : 'Restored your unsaved draft.' })
+        } else open(fresh, keep && start?.document)
       },
       () => setFailed('error'),
     )
   }
   useEffect(() => void load(true), [])
 
-  // a new résumé starts blank, or from an imported document, which is then the unsaved draft
-  function begin() {
-    const fresh = { number: 0, doc: blank(name) }
-    setFailed(false)
+  // an imported document is an unsaved draft over the saved version, whose number of pages it keeps
+  function open(fresh, file) {
     setBase(fresh)
-    if (start === true) return setDoc(fresh.doc)
-    const found = withIds(start.document)
+    if (!file) {
+      setImported(null)
+      setUnsure([])
+      return setDoc(fresh.doc)
+    }
+    const read = adopt(file, fresh.doc)
+    const found = fresh.doc.layout ? set(read, { pages: fresh.doc.layout.pages }) : read
+    const unsure = start.check.map((at) => keyAt(at, found))
     setDoc(found)
-    setUnsure(start.check.map((at) => keyAt(at, found)))
+    setUnsure(unsure)
+    setImported({ doc: found, unsure, text: start.text })
   }
 
   const dirty = base && doc && (!same(base.doc, doc) || settled > 0)
+  const reworked = imported && !same(imported.doc, doc)
   useEffect(() => {
     if (!base) return
-    keepDraft(saving, dirty && { base: base.number, original: base.doc, doc, unsure })
-  }, [doc, base, unsure])
+    keepDraft(saving, dirty && { base: base.number, original: base.doc, doc, unsure, imported })
+  }, [doc, base, unsure, imported])
 
   useEffect(() => {
     if (!doc) return
@@ -781,8 +787,16 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
       return
     }
     setConfirming(false)
-    setDoc(base.doc)
     setNotice(null)
+    if (reworked) {
+      setDoc(imported.doc)
+      return setUnsure(imported.unsure)
+    }
+    setDoc(base.doc)
+    if (!imported) return
+    setImported(null)
+    setUnsure([])
+    if (!base.number) setFailed('empty')
   }
 
   // the same document sent again has the same id, so a lost answer never makes a second version
@@ -800,6 +814,7 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
   function published(saved) {
     keepDraft(saving, null)
     setPublishing(false)
+    setImported(null)
     setBase({ number: saved.number, doc })
     setSettled(0)
     setNotice({
@@ -927,9 +942,9 @@ export default function Editor({ stamp, onPublished, copy, start, goTo, name }) 
             >
               {view === 'edit' ? 'Preview' : 'Edit'}
             </button>
-            {dirty && (
+            {dirty && (reworked || !imported || !start) && (
               <button onClick={discard} className={button(confirming ? 'urgent' : 'quiet')}>
-                {confirming ? 'Discard all?' : 'Discard'}
+                {!confirming ? 'Discard' : reworked ? 'Discard edits?' : imported && base.number ? `Back to v${base.number}?` : 'Discard all?'}
               </button>
             )}
             <button

@@ -93,8 +93,10 @@ def facts(job):
 
 
 def last(posting_id):
-    """The résumé last picked or shown for a role: its target (None is the suggested one), its length and what it held."""
-    return importer.document('resume-choices', {}).get(posting_id, {})
+    """The résumé last picked or shown for a role: its target (None is the suggested one, also in place of a target that is
+    gone), its length and what it held."""
+    found = importer.document('resume-choices', {}).get(posting_id, {})
+    return found if found.get('target') in (None, 'master', *kit.profiles) else dict(found, target=None)
 
 
 @store.locked
@@ -108,7 +110,7 @@ def choose(posting_id, target, length):
 def showed(posting_id, target, length, held):
     """Notes what the résumé shown held, unless another was picked while it was drawn."""
     found = importer.document('resume-choices', {})
-    now, entry = found.get(posting_id, {}), dict(target=target, length=length, held=held)
+    now, entry = last(posting_id), dict(target=target, length=length, held=held)
     if now != entry and (now.get('target'), now.get('length', 'short')) == (target, length):
         db.put_document('resume-choices', {**found, posting_id: entry})
 
@@ -193,7 +195,7 @@ def built(lead, choice):
         raise ValueError('unknown master version')
     if kind == 'master':
         return resume.pdf(version), resume.master_pdf().name, dict(version=version, target='master', targetName='Master résumé'), held(resume.read(version)['document'])
-    if not kit.profiles or target not in kit.profiles and (target is not None or kind == 'target'):
+    if not kit.profiles or not kit.usable(target, lead.get('id') if kind == 'tailored' else None) and (target is not None or kind == 'target'):
         raise ValueError('unknown résumé target')
     pdf, info = kit.tailor(dict(lead, target=target, length=length) if kind == 'tailored' else
                            dict(title=kit.profiles[target]['name'], target=target, length=length), version)
